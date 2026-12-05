@@ -72,6 +72,9 @@ export const space = {
 /** Horizontal page gutter. */
 export const gutter = 20;
 
+/** Content column cap so tablets and large phones in landscape keep phone proportions. */
+export const maxContentWidth = 560;
+
 export const radii = {
   sm: 10,
   md: 14,

@@ -4,7 +4,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles } from '@/contexts/ThemeContext';
-import { gutter, radii } from '@/constants/theme';
+import { gutter, maxContentWidth, radii } from '@/constants/theme';
 
 const OPEN = { duration: 300, easing: Easing.out(Easing.cubic) };
 const CLOSE = { duration: 200, easing: Easing.in(Easing.cubic) };
@@ -36,13 +36,15 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
       <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrim]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
       </Animated.View>
-      <Animated.View
-        onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-        style={[styles.panel, { paddingBottom: Math.max(insets.bottom, 16) + 16 }, panel]}
-      >
-        <View style={styles.grabber} />
-        {children}
-      </Animated.View>
+      <View pointerEvents="box-none" style={styles.dock}>
+        <Animated.View
+          onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+          style={[styles.panel, { paddingBottom: Math.max(insets.bottom, 16) + 16 }, panel]}
+        >
+          <View style={styles.grabber} />
+          {children}
+        </Animated.View>
+      </View>
     </Modal>
   );
 }
@@ -51,11 +53,16 @@ const useStyles = makeStyles((c) => ({
   scrim: {
     backgroundColor: c.scrim,
   },
-  panel: {
+  dock: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
+    alignItems: 'center',
+  },
+  panel: {
+    width: '100%',
+    maxWidth: maxContentWidth,
     backgroundColor: c.surface,
     borderTopLeftRadius: radii.lg + 6,
     borderTopRightRadius: radii.lg + 6,

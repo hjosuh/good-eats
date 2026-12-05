@@ -15,7 +15,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, gutter, motion, radii, space, type } from '@/constants/theme';
+import { fonts, gutter, maxContentWidth, motion, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { clockTime, localDate, mealLabel } from '@/lib/meals';
 import { postPhotoPath, supabase } from '@/lib/supabase';
@@ -147,7 +147,7 @@ export default function CaptureScreen() {
     const meta = `${mealLabel(now)} · ${clockTime(now)}`;
     const reviewChrome = 56 + 64 + 52 + space.lg * 4;
     const photoWidth = Math.min(
-      width - gutter * 2,
+      Math.min(width, maxContentWidth) - gutter * 2,
       Math.max(220, height - insets.top - insets.bottom - reviewChrome - 24) * 0.8
     );
     return (
@@ -236,7 +236,7 @@ export default function CaptureScreen() {
     );
   }
 
-  const maxViewWidth = width - 28;
+  const maxViewWidth = Math.min(width, maxContentWidth) - 28;
   const maxViewHeight = Math.max(260, height - insets.top - insets.bottom - 220);
   const viewWidth = Math.min(maxViewWidth, maxViewHeight * 0.8);
   const viewHeight = viewWidth * 1.25;
@@ -335,6 +335,9 @@ const useStyles = makeStyles((c) => ({
     justifyContent: 'space-between',
   },
   camTop: {
+    width: '100%',
+    maxWidth: maxContentWidth,
+    alignSelf: 'center',
     paddingHorizontal: gutter,
     paddingBottom: space.md,
     flexDirection: 'row',
@@ -410,6 +413,9 @@ const useStyles = makeStyles((c) => ({
     borderColor: '#000',
   },
   camBottom: {
+    width: '100%',
+    maxWidth: maxContentWidth,
+    alignSelf: 'center',
     paddingHorizontal: space.xxl,
     paddingTop: space.lg,
     gap: space.md,
@@ -503,12 +509,18 @@ const useStyles = makeStyles((c) => ({
   },
   review: {
     flexGrow: 1,
+    width: '100%',
+    maxWidth: maxContentWidth,
+    alignSelf: 'center',
     paddingHorizontal: gutter,
     paddingTop: space.md,
     gap: space.lg,
   },
   reviewTop: {
     height: 56,
+    width: '100%',
+    maxWidth: maxContentWidth,
+    alignSelf: 'center',
     paddingHorizontal: gutter,
     flexDirection: 'row',
     alignItems: 'center',

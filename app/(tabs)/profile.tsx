@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { PhotoViewer, type ViewerPhoto } from '@/components/PhotoViewer';
@@ -7,7 +7,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Screen } from '@/components/ui/Screen';
+import { Screen, useContentWidth } from '@/components/ui/Screen';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, gutter, imageFade, radii, space, type } from '@/constants/theme';
@@ -34,7 +34,7 @@ export default function ProfileScreen() {
   const [total, setTotal] = useState(0);
   const [friendCount, setFriendCount] = useState(0);
   const [viewer, setViewer] = useState<ViewerPhoto | null>(null);
-  const tileWidth = (useWindowDimensions().width - gutter * 2 - GRID_GAP * 2) / 3;
+  const tileWidth = (useContentWidth() - gutter * 2 - GRID_GAP * 2) / 3;
 
   useFocusEffect(
     useCallback(() => {

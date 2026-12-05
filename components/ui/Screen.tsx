@@ -1,8 +1,16 @@
 import { type ReactElement, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  View,
+  useWindowDimensions,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles } from '@/contexts/ThemeContext';
-import { gutter } from '@/constants/theme';
+import { gutter, maxContentWidth } from '@/constants/theme';
 
 type Props = {
   children: ReactNode;
@@ -20,6 +28,11 @@ export function useTabBarSpace() {
   return Math.max(insets.bottom, 14) + 88;
 }
 
+/** Width of the centered content column (the window width on phones). */
+export function useContentWidth() {
+  return Math.min(useWindowDimensions().width, maxContentWidth);
+}
+
 export function Screen({ children, scroll, tabbed, flush, contentStyle, refreshControl }: Props) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -29,22 +42,20 @@ export function Screen({ children, scroll, tabbed, flush, contentStyle, refreshC
 
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      <View style={styles.fill}>
-        <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          {scroll ? (
-            <ScrollView
-              contentContainerStyle={pad}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              refreshControl={refreshControl}
-            >
-              {children}
-            </ScrollView>
-          ) : (
-            <View style={pad}>{children}</View>
-          )}
-        </KeyboardAvoidingView>
-      </View>
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {scroll ? (
+          <ScrollView
+            contentContainerStyle={pad}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            refreshControl={refreshControl}
+          >
+            {children}
+          </ScrollView>
+        ) : (
+          <View style={pad}>{children}</View>
+        )}
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -59,6 +70,9 @@ const useStyles = makeStyles((c) => ({
   },
   content: {
     flexGrow: 1,
+    width: '100%',
+    maxWidth: maxContentWidth,
+    alignSelf: 'center',
   },
   gutter: {
     paddingHorizontal: gutter,

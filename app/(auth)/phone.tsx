@@ -203,13 +203,15 @@ const useStyles = makeStyles((c) => ({
   },
   number: {
     flex: 1,
+    minWidth: 0,
   },
   codeRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    gap: space.sm,
   },
   cell: {
-    width: 48,
+    flex: 1,
+    maxWidth: 56,
     height: 58,
     borderRadius: radii.md,
     backgroundColor: c.fill,
