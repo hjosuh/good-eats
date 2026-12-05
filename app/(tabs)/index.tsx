@@ -1,42 +1,90 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Image, Pressable, RefreshControl, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Avatar } from '@/components/ui/Avatar';
+import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
+import { PostItem, type FeedPost } from '@/components/PostItem';
 import { BrandMark } from '@/components/ui/BrandMark';
+import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, radii, spacing, type } from '@/constants/theme';
-import { buzz } from '@/lib/haptics';
-import { clockTime, dayStreak, greeting, localDate, mealLabel } from '@/lib/meals';
-import { signedFoodUrl, supabase } from '@/lib/supabase';
+import { gutter, imageFade, motion, radii, space, type } from '@/constants/theme';
+import { localDate } from '@/lib/meals';
+import { signPaths } from '@/lib/photos';
+import { supabase } from '@/lib/supabase';
 import type { Post } from '@/lib/types';
 
-type MyPost = Pick<Post, 'id' | 'eaten_on' | 'created_at' | 'food_path' | 'caption'>;
+type Mine = { id: string; food_path: string; created_at: string; url: string | null };
 
-export default function HomeScreen() {
+export default function FeedScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { user, profile } = useAuth();
-  const [posts, setPosts] = useState<MyPost[]>([]);
+  const { user } = useAuth();
   const [loaded, setLoaded] = useState(false);
+  const [mine, setMine] = useState<Mine[]>([]);
+  const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [circlePosted, setCirclePosted] = useState(0);
+  const [friendCount, setFriendCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
-    const since = new Date();
-    since.setDate(since.getDate() - 60);
-    const { data } = await supabase
-      .from('posts')
-      .select('id, eaten_on, created_at, food_path, caption')
-      .eq('user_id', user.id)
-      .gte('eaten_on', localDate(since))
-      .order('created_at', { ascending: false })
-      .limit(200);
-    setPosts((data as MyPost[]) ?? []);
-    setLoaded(true);
+    const today = localDate();
+    try {
+      const [mineRes, friendsRes] = await Promise.all([
+        supabase
+          .from('posts')
+          .select('id, food_path, created_at')
+          .eq('user_id', user.id)
+          .eq('eaten_on', today)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('friendships')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'accepted')
+          .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`),
+      ]);
+      if (mineRes.error) throw mineRes.error;
+      const myPosts = mineRes.data ?? [];
+      setFriendCount(friendsRes.count ?? 0);
+
+      let feed: Post[] = [];
+      if (myPosts.length) {
+        const { data, error: feedError } = await supabase
+          .from('posts')
+          .select('*, profiles:profiles!posts_user_id_fkey(*)')
+          .eq('eaten_on', today)
+          .neq('user_id', user.id)
+          .order('created_at', { ascending: false });
+        if (feedError) throw feedError;
+        feed = (data as Post[]) ?? [];
+      } else {
+        const { data } = await supabase.rpc('circle_posted_today', { d: today });
+        setCirclePosted(typeof data === 'number' ? data : 0);
+      }
+
+      const urls = await signPaths([
+        ...myPosts.map((p) => p.food_path),
+        ...feed.flatMap((p) => [p.food_path, p.selfie_path]),
+      ]);
+      setMine(myPosts.map((p) => ({ ...p, url: urls.get(p.food_path) ?? null })));
+      setPosts(
+        feed.map((p) => ({
+          ...p,
+          foodUrl: urls.get(p.food_path) ?? null,
+          selfieUrl: p.selfie_path ? urls.get(p.selfie_path) ?? null : null,
+        }))
+      );
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load the feed.');
+    } finally {
+      setLoaded(true);
+    }
   }, [user]);
 
   useFocusEffect(
@@ -45,28 +93,19 @@ export default function HomeScreen() {
     }, [load])
   );
 
-  const today = localDate();
-  const todays = posts.filter((p) => p.eaten_on === today);
-  const weekStart = new Date();
-  weekStart.setDate(weekStart.getDate() - 6);
-  const thisWeek = posts.filter((p) => p.eaten_on >= localDate(weekStart)).length;
-  const streak = dayStreak(posts.map((p) => p.eaten_on), today);
-  const name = (profile?.display_name || profile?.username || '').split(' ')[0].toLowerCase();
-
-  function capture() {
-    buzz.shutter();
-    router.push('/capture');
-  }
+  const unlocked = mine.length > 0;
+  const openCamera = () => router.push('/capture');
 
   return (
     <Screen
       scroll
       tabbed
+      flush
       contentStyle={styles.content}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          tintColor={colors.accent}
+          tintColor={colors.textMuted}
           onRefresh={async () => {
             setRefreshing(true);
             await load();
@@ -75,272 +114,179 @@ export default function HomeScreen() {
         />
       }
     >
-      <View style={styles.topRow}>
-        <BrandMark size="nav" />
-        <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push('/(tabs)/profile')}>
-          <Avatar name={name || '?'} seed={user?.id} size={36} />
-        </Pressable>
-      </View>
-
-      <Animated.View entering={FadeInDown.duration(500)}>
-        <Text style={styles.greeting}>
-          {greeting()}
-          {name ? `,\n${name}` : ''}
-        </Text>
-      </Animated.View>
-
-      <Animated.View entering={FadeInDown.delay(80).duration(500)}>
-        <Pressable
+      <View style={styles.header}>
+        <BrandMark size={24} />
+        <PressableScale
           accessibilityRole="button"
-          accessibilityLabel="Post what you're eating"
-          onPress={capture}
-          style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
+          accessibilityLabel="Post a meal"
+          pressedScale={0.92}
+          onPress={openCamera}
+          style={styles.camera}
         >
-          <View style={styles.ctaText}>
-            <Text style={styles.ctaKicker}>{mealLabel()} o’clock</Text>
-            <Text style={styles.ctaTitle}>what are you eating?</Text>
-            <Text style={styles.ctaSub}>snap it. your circle gets a ping.</Text>
-          </View>
-          <View style={styles.ctaIcon}>
-            <Icon ios="camera.fill" md="photo_camera" color={colors.accent} size={26} />
-          </View>
-        </Pressable>
-      </Animated.View>
-
-      <Animated.View entering={FadeInDown.delay(140).duration(500)} style={styles.stats}>
-        <Stat value={todays.length} label="today" />
-        <Stat value={streak} label="day streak" accent={streak >= 3} />
-        <Stat value={thisWeek} label="this week" />
-      </Animated.View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>today’s plates</Text>
-        {loaded && todays.length === 0 ? (
-          <Pressable onPress={capture} style={styles.emptyCard}>
-            <Text style={styles.emptyEmoji}>🍽️</Text>
-            <Text style={styles.emptyText}>nothing yet. what’s for {mealLabel()}?</Text>
-          </Pressable>
-        ) : null}
-        {todays.map((p) => (
-          <MealRow key={p.id} post={p} />
-        ))}
+          <Icon ios="camera.fill" md="photo_camera" color={colors.onAccent} size={18} />
+        </PressableScale>
       </View>
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => (todays.length ? router.push('/(tabs)/friends') : capture())}
-        style={styles.feedCard}
-      >
-        <Icon
-          ios={todays.length ? 'lock.open.fill' : 'lock.fill'}
-          md={todays.length ? 'lock_open' : 'lock'}
-          color={todays.length ? colors.accent : colors.textMuted}
-          size={20}
-        />
-        <Text style={styles.feedText}>
-          {todays.length
-            ? 'feed unlocked. see what everyone’s eating →'
-            : 'post once today to unlock your circle’s feed'}
-        </Text>
-      </Pressable>
+      {!loaded ? (
+        <ActivityIndicator color={colors.textMuted} style={styles.loading} />
+      ) : (
+        <>
+          {unlocked ? (
+            <Animated.View entering={FadeIn.duration(motion.enter)}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
+                {mine.map((p) => (
+                  <Image key={p.id} source={p.url ? { uri: p.url } : null} style={styles.thumb} transition={imageFade(150)} />
+                ))}
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Post another meal"
+                  onPress={openCamera}
+                  style={[styles.thumb, styles.addThumb]}
+                >
+                  <Icon ios="plus" md="add" color={colors.textMuted} size={20} />
+                </PressableScale>
+              </ScrollView>
+              <View style={styles.rule} />
+            </Animated.View>
+          ) : (
+            <Animated.View exiting={FadeOut.duration(motion.exit)} style={styles.lockedWrap}>
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel="Post to unlock today's feed"
+                pressedScale={0.985}
+                onPress={openCamera}
+                style={styles.locked}
+              >
+                <Icon ios="lock.fill" md="lock" color={colors.textMuted} size={22} />
+                <Text style={styles.lockedTitle}>post to see today’s feed</Text>
+                <Text style={styles.lockedMeta}>
+                  {circlePosted > 0
+                    ? `${circlePosted} ${circlePosted === 1 ? 'friend has' : 'friends have'} posted`
+                    : 'your circle sees it when you do'}
+                </Text>
+                <Button label="Open camera" onPress={openCamera} style={styles.lockedButton} />
+              </PressableScale>
+            </Animated.View>
+          )}
+
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+
+          {unlocked && posts.length === 0 ? (
+            <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.empty}>
+              <Text style={styles.emptyText}>
+                {friendCount === 0 ? 'no one in your circle yet' : 'no one else has posted yet'}
+              </Text>
+              <Button
+                variant="plain"
+                size="sm"
+                label={friendCount === 0 ? 'Add friends' : 'Nudge someone'}
+                onPress={() => router.push('/(tabs)/manage')}
+              />
+            </Animated.View>
+          ) : null}
+
+          {unlocked
+            ? posts.map((post, i) => (
+                <Animated.View
+                  key={post.id}
+                  entering={FadeInDown.duration(motion.enter).delay(Math.min(i, 6) * 45)}
+                >
+                  <PostItem post={post} />
+                </Animated.View>
+              ))
+            : null}
+        </>
+      )}
     </Screen>
-  );
-}
-
-function Stat({ value, label, accent }: { value: number; label: string; accent?: boolean }) {
-  const styles = useStyles();
-  return (
-    <View style={[styles.stat, accent && styles.statAccent]}>
-      <Text style={[styles.statValue, accent && styles.statValueAccent]}>
-        {value}
-        {accent ? ' 🔥' : ''}
-      </Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
-  );
-}
-
-function MealRow({ post }: { post: MyPost }) {
-  const styles = useStyles();
-  const [uri, setUri] = useState<string | null>(null);
-  useEffect(() => {
-    signedFoodUrl(post.food_path).then(setUri);
-  }, [post.food_path]);
-  return (
-    <View style={styles.mealRow}>
-      {uri ? <Image source={{ uri }} style={styles.mealThumb} /> : <View style={styles.mealThumb} />}
-      <View style={styles.mealText}>
-        <Text style={styles.mealLabel}>{mealLabel(post.created_at)}</Text>
-        <Text style={styles.mealMeta} numberOfLines={1}>
-          {clockTime(post.created_at)}
-          {post.caption ? ` · ${post.caption}` : ''}
-        </Text>
-      </View>
-    </View>
   );
 }
 
 const useStyles = makeStyles((c) => ({
   content: {
-    paddingTop: spacing.sm,
-    gap: spacing.lg,
+    gap: space.xl + 8,
   },
-  topRow: {
+  header: {
+    paddingHorizontal: gutter,
+    paddingTop: space.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: -space.md,
   },
-  greeting: {
-    ...type.hero,
-    color: c.text,
-  },
-  cta: {
+  camera: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: c.accent,
-    borderRadius: radii.xl,
-    padding: spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    shadowColor: c.accent,
-    shadowOpacity: c.scheme === 'dark' ? 0.25 : 0.3,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 6,
-  },
-  ctaPressed: {
-    transform: [{ scale: 0.985 }],
-    backgroundColor: c.accentPressed,
-  },
-  ctaText: {
-    flex: 1,
-    gap: 4,
-  },
-  ctaKicker: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    color: c.onAccent,
-    opacity: 0.75,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  ctaTitle: {
-    fontFamily: fonts.heavy,
-    fontSize: 24,
-    letterSpacing: -0.6,
-    color: c.onAccent,
-  },
-  ctaSub: {
-    fontFamily: fonts.medium,
-    fontSize: 14,
-    color: c.onAccent,
-    opacity: 0.85,
-  },
-  ctaIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: c.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stats: {
-    flexDirection: 'row',
-    gap: spacing.sm,
+  loading: {
+    marginTop: 80,
   },
-  stat: {
-    flex: 1,
-    backgroundColor: c.surface,
-    borderRadius: radii.lg,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: c.border,
-    gap: 2,
+  strip: {
+    paddingHorizontal: gutter,
+    gap: space.sm,
   },
-  statAccent: {
-    backgroundColor: c.accentSoft,
-    borderColor: 'transparent',
+  thumb: {
+    width: 52,
+    height: 65,
+    borderRadius: radii.sm,
+    backgroundColor: c.fill,
   },
-  statValue: {
-    fontFamily: fonts.heavy,
-    fontSize: 24,
-    letterSpacing: -0.6,
-    color: c.text,
-  },
-  statValueAccent: {
-    color: c.accent,
-  },
-  statLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: 12,
-    color: c.textMuted,
-  },
-  section: {
-    gap: spacing.sm,
-  },
-  sectionTitle: {
-    ...type.heading,
-    color: c.text,
-  },
-  emptyCard: {
-    borderRadius: radii.lg,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: c.border,
-    padding: spacing.lg,
+  addThumb: {
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: c.hairline,
+    backgroundColor: 'transparent',
   },
-  emptyEmoji: {
-    fontSize: 28,
+  rule: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: c.hairline,
+    marginTop: space.xl,
+  },
+  lockedWrap: {
+    paddingHorizontal: gutter,
+  },
+  locked: {
+    aspectRatio: 4 / 5,
+    borderRadius: radii.lg,
+    backgroundColor: c.fill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+    padding: space.xl,
+  },
+  lockedTitle: {
+    ...type.title,
+    color: c.text,
+    textAlign: 'center',
+    marginTop: space.sm,
+  },
+  lockedMeta: {
+    ...type.meta,
+    color: c.textMuted,
+    textAlign: 'center',
+  },
+  lockedButton: {
+    marginTop: space.lg,
+    alignSelf: 'stretch',
+  },
+  empty: {
+    alignItems: 'center',
+    gap: space.xs,
+    paddingTop: space.xl,
   },
   emptyText: {
-    fontFamily: fonts.medium,
-    color: c.textMuted,
-    fontSize: 15,
-  },
-  mealRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 10,
-    borderRadius: radii.lg,
-    backgroundColor: c.surface,
-    borderWidth: 1,
-    borderColor: c.border,
-  },
-  mealThumb: {
-    width: 56,
-    height: 56,
-    borderRadius: radii.sm,
-    backgroundColor: c.surfaceAlt,
-  },
-  mealText: {
-    flex: 1,
-    gap: 2,
-  },
-  mealLabel: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    color: c.text,
-  },
-  mealMeta: {
-    fontFamily: fonts.medium,
-    fontSize: 13,
+    ...type.body,
     color: c.textMuted,
   },
-  feedCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: spacing.md,
-    borderRadius: radii.lg,
-    backgroundColor: c.surfaceAlt,
-  },
-  feedText: {
-    flex: 1,
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    color: c.text,
+  error: {
+    ...type.meta,
+    color: c.danger,
+    paddingHorizontal: gutter,
   },
 }));
+

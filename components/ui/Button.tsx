@@ -1,20 +1,12 @@
 import type { ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  Text,
-  View,
-  type PressableProps,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { ActivityIndicator, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, radii } from '@/constants/theme';
-import { buzz } from '@/lib/haptics';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type Variant = 'primary' | 'secondary' | 'plain' | 'danger';
 
-type Props = PressableProps & {
+type Props = Omit<PressableProps, 'style'> & {
   label: string;
   variant?: Variant;
   size?: 'md' | 'sm';
@@ -23,67 +15,43 @@ type Props = PressableProps & {
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({
-  label,
-  variant = 'primary',
-  size = 'md',
-  loading,
-  disabled,
-  icon,
-  onPress,
-  style,
-  ...rest
-}: Props) {
+export function Button({ label, variant = 'primary', size = 'md', loading, disabled, icon, style, ...rest }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const labelColor =
-    variant === 'primary' ? colors.onAccent : variant === 'danger' ? colors.danger : colors.text;
+  const color =
+    variant === 'primary' ? colors.onAccent : variant === 'danger' ? colors.danger : variant === 'plain' ? colors.accent : colors.text;
 
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled || loading}
-      onPress={(e) => {
-        buzz.select();
-        onPress?.(e);
-      }}
-      style={({ pressed }) => [
-        styles.base,
-        size === 'sm' && styles.small,
-        styles[variant],
-        pressed && variant === 'primary' && styles.primaryPressed,
-        pressed && styles.pressed,
-        (disabled || loading) && styles.disabled,
-        style,
-      ]}
+      style={[styles.base, size === 'sm' && styles.sm, styles[variant], (disabled || loading) && styles.disabled, style]}
       {...rest}
     >
       {loading ? (
-        <ActivityIndicator color={labelColor} />
+        <ActivityIndicator color={color} />
       ) : (
         <View style={styles.inner}>
           {icon}
-          <Text style={[styles.label, size === 'sm' && styles.smallLabel, { color: labelColor }]}>
-            {label}
-          </Text>
+          <Text style={[styles.label, size === 'sm' && styles.smLabel, { color }]}>{label}</Text>
         </View>
       )}
-    </Pressable>
+    </PressableScale>
   );
 }
 
 const useStyles = makeStyles((c) => ({
   base: {
-    minHeight: 54,
+    height: 52,
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 22,
   },
-  small: {
-    minHeight: 38,
-    paddingHorizontal: 16,
+  sm: {
+    height: 34,
+    paddingHorizontal: 14,
   },
   inner: {
     flexDirection: 'row',
@@ -93,32 +61,24 @@ const useStyles = makeStyles((c) => ({
   primary: {
     backgroundColor: c.accent,
   },
-  primaryPressed: {
-    backgroundColor: c.accentPressed,
-  },
   secondary: {
-    backgroundColor: c.surfaceAlt,
+    backgroundColor: c.fill,
   },
-  ghost: {
+  plain: {
     backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: c.border,
   },
   danger: {
-    backgroundColor: c.dangerSoft,
+    backgroundColor: 'transparent',
   },
   disabled: {
-    opacity: 0.45,
-  },
-  pressed: {
-    transform: [{ scale: 0.98 }],
+    opacity: 0.4,
   },
   label: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: 16,
     letterSpacing: -0.2,
   },
-  smallLabel: {
+  smLabel: {
     fontSize: 14,
   },
 }));

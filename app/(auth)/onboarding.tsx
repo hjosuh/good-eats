@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles } from '@/contexts/ThemeContext';
-import { fonts, spacing, type } from '@/constants/theme';
+import { fonts, motion, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { supabase } from '@/lib/supabase';
 
@@ -30,88 +29,73 @@ export default function OnboardingScreen() {
   }, [providedName]);
 
   if (!loading && !user) return <Redirect href="/(auth)/login" />;
-  if (!loading && profile && !profile.username.startsWith('eater_')) {
-    return <Redirect href="/(tabs)" />;
-  }
+  if (!loading && profile && !profile.username.startsWith('eater_')) return <Redirect href="/(tabs)" />;
 
   async function save() {
     if (!user) return;
     setError(null);
-    setSaving(true);
-    try {
-      const clean = normalizeUsername(username);
-      if (clean.length < 3) throw new Error('Username needs at least 3 characters.');
-      if (clean.startsWith('eater_')) throw new Error('Pick something more you than that.');
-      const { error: upsertError } = await supabase.from('profiles').upsert({
-        id: user.id,
-        username: clean,
-        display_name: displayName.trim() || clean,
-      });
-      if (upsertError) {
-        throw new Error(upsertError.code === '23505' ? 'That username is taken.' : upsertError.message);
-      }
-      await refreshProfile();
-      buzz.success();
-      router.replace('/(tabs)');
-    } catch (err) {
-      buzz.error();
-      setError(err instanceof Error ? err.message : 'Could not save profile.');
-    } finally {
-      setSaving(false);
+    const clean = normalizeUsername(username);
+    if (clean.length < 3 || clean.startsWith('eater_')) {
+      setError('At least 3 letters or numbers.');
+      return;
     }
+    setSaving(true);
+    const { error: upsertError } = await supabase
+      .from('profiles')
+      .upsert({ id: user.id, username: clean, display_name: displayName.trim() || clean });
+    if (upsertError) {
+      buzz.error();
+      setError(upsertError.code === '23505' ? 'That username is taken.' : upsertError.message);
+      setSaving(false);
+      return;
+    }
+    await refreshProfile();
+    buzz.success();
+    router.replace('/(tabs)');
   }
 
   return (
-    <Screen scroll contentStyle={styles.content}>
-      <Animated.View entering={FadeIn.duration(500)} style={styles.block}>
-        <BrandMark size="nav" />
-        <Text style={styles.title}>claim your seat</Text>
-        <Text style={styles.copy}>pick a username your friends can find you by.</Text>
-      </Animated.View>
-
-      <Animated.View entering={FadeIn.delay(120)} style={styles.form}>
+    <Screen contentStyle={styles.content}>
+      <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.form}>
+        <Text style={styles.title}>pick a username</Text>
+        <Text style={styles.copy}>it’s how friends find you.</Text>
         <TextField
-          label="Username"
           autoCapitalize="none"
           autoCorrect={false}
+          autoFocus
           value={username}
           onChangeText={(t) => setUsername(normalizeUsername(t))}
-          placeholder="ramen_runner"
+          placeholder="username"
           leading={<Text style={styles.at}>@</Text>}
-          hint="lowercase letters, numbers, underscore"
         />
-        <TextField label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="Alex" />
+        <TextField value={displayName} onChangeText={setDisplayName} placeholder="name (optional)" />
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </Animated.View>
-
       <View style={styles.spacer} />
-      <Button label="Let’s eat" onPress={save} loading={saving} />
+      <Button label="Continue" onPress={save} loading={saving} disabled={username.length < 3} />
     </Screen>
   );
 }
 
 const useStyles = makeStyles((c) => ({
   content: {
-    paddingTop: spacing.xl,
-    gap: spacing.xl,
+    paddingTop: space.xxl,
+    paddingBottom: space.xl,
   },
-  block: {
-    gap: spacing.sm,
+  form: {
+    gap: space.md,
   },
   title: {
-    ...type.title,
+    ...type.display,
     color: c.text,
-    marginTop: spacing.lg,
   },
   copy: {
     ...type.body,
     color: c.textMuted,
-  },
-  form: {
-    gap: spacing.md,
+    marginBottom: space.lg,
   },
   at: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: 16,
     color: c.textMuted,
   },
@@ -119,7 +103,7 @@ const useStyles = makeStyles((c) => ({
     flex: 1,
   },
   error: {
-    fontFamily: fonts.medium,
+    ...type.meta,
     color: c.danger,
   },
 }));

@@ -88,7 +88,7 @@ function ThemedApp() {
         background: colors.bg,
         card: colors.surface,
         text: colors.text,
-        border: colors.border,
+        border: colors.hairline,
       },
     };
   }, [scheme, colors]);

@@ -71,7 +71,8 @@
         {
           "photosPermission": "Good Eats lets you post a food photo from your library."
         }
-      ]
+      ],
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true

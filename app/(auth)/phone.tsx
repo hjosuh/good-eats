@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Screen } from '@/components/ui/Screen';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, radii, spacing, type } from '@/constants/theme';
+import { fonts, motion, radii, space, type } from '@/constants/theme';
 import { sendPhoneCode, toE164, verifyPhoneCode } from '@/lib/auth';
 import { buzz } from '@/lib/haptics';
 
@@ -37,11 +37,10 @@ export default function PhoneScreen() {
     setBusy(true);
     try {
       await sendPhoneCode(target);
-      buzz.success();
       setPhone(target);
       setStep('code');
       setResendIn(RESEND_SECONDS);
-      setTimeout(() => codeRef.current?.focus(), 350);
+      setTimeout(() => codeRef.current?.focus(), 300);
     } catch (err) {
       buzz.error();
       setError(err instanceof Error ? err.message : 'Could not send the code.');
@@ -60,17 +59,16 @@ export default function PhoneScreen() {
     } catch (err) {
       buzz.error();
       setCode('');
-      setError(err instanceof Error ? err.message : 'That code did not work.');
+      setError(err instanceof Error ? err.message : 'That code didn’t work.');
     } finally {
       setBusy(false);
     }
   }
 
-  function onSubmitNumber() {
+  function submitNumber() {
     const e164 = toE164(countryCode, number);
     if (!e164) {
-      buzz.error();
-      setError('Enter your full phone number.');
+      setError('Enter your full number.');
       return;
     }
     send(e164);
@@ -87,17 +85,17 @@ export default function PhoneScreen() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Back"
-        onPress={() => (step === 'code' ? setStep('number') : router.back())}
         hitSlop={12}
+        onPress={() => (step === 'code' ? setStep('number') : router.back())}
         style={styles.back}
       >
-        <Icon ios="chevron.left" md="arrow_back" color={colors.text} size={18} />
+        <Icon ios="chevron.left" md="arrow_back" color={colors.text} size={20} />
       </Pressable>
 
       {step === 'number' ? (
-        <Animated.View key="number" entering={FadeInRight} exiting={FadeOutLeft} style={styles.step}>
-          <Text style={styles.title}>what’s your number?</Text>
-          <Text style={styles.copy}>we’ll text you a code. no passwords, ever.</Text>
+        <Animated.View key="number" entering={FadeIn.duration(motion.enter)} exiting={FadeOut.duration(motion.exit)} style={styles.step}>
+          <Text style={styles.title}>your number</Text>
+          <Text style={styles.copy}>we’ll text you a code.</Text>
           <View style={styles.phoneRow}>
             <TextInput
               value={countryCode}
@@ -118,28 +116,22 @@ export default function PhoneScreen() {
               selectionColor={colors.accent}
               style={[styles.input, styles.number]}
               autoFocus
-              onSubmitEditing={onSubmitNumber}
+              onSubmitEditing={submitNumber}
               accessibilityLabel="Phone number"
             />
           </View>
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <Button label="Send code" onPress={onSubmitNumber} loading={busy} />
+          <View style={styles.spacer} />
+          <Button label="Continue" onPress={submitNumber} loading={busy} disabled={!number.trim()} />
         </Animated.View>
       ) : (
-        <Animated.View key="code" entering={FadeInRight} exiting={FadeOutLeft} style={styles.step}>
+        <Animated.View key="code" entering={FadeIn.duration(motion.enter)} exiting={FadeOut.duration(motion.exit)} style={styles.step}>
           <Text style={styles.title}>enter the code</Text>
           <Text style={styles.copy}>sent to {phone}</Text>
           <Pressable onPress={() => codeRef.current?.focus()} style={styles.codeRow}>
             {Array.from({ length: CODE_LENGTH }).map((_, i) => (
-              <View
-                key={i}
-                style={[
-                  styles.codeCell,
-                  !!code[i] && styles.codeCellFilled,
-                  i === code.length && !busy && styles.codeCellActive,
-                ]}
-              >
-                <Text style={styles.codeDigit}>{code[i] ?? ''}</Text>
+              <View key={i} style={[styles.cell, i === code.length && !busy && styles.cellActive]}>
+                <Text style={styles.digit}>{code[i] ?? ''}</Text>
               </View>
             ))}
           </Pressable>
@@ -151,16 +143,17 @@ export default function PhoneScreen() {
             textContentType="oneTimeCode"
             autoComplete="sms-otp"
             maxLength={CODE_LENGTH}
-            style={styles.hiddenInput}
+            style={styles.hidden}
             editable={!busy}
           />
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Button
-            variant="secondary"
-            label={resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}
+            variant="plain"
+            size="sm"
+            label={resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend code'}
             disabled={resendIn > 0 || busy}
-            loading={busy && code.length === CODE_LENGTH}
             onPress={() => phone && send(phone)}
+            style={styles.resend}
           />
         </Animated.View>
       )}
@@ -170,44 +163,43 @@ export default function PhoneScreen() {
 
 const useStyles = makeStyles((c) => ({
   content: {
-    paddingTop: spacing.md,
-    gap: spacing.xl,
+    paddingTop: space.sm,
+    paddingBottom: space.xl,
   },
   back: {
-    width: 40,
+    width: 32,
     height: 40,
-    borderRadius: 20,
-    backgroundColor: c.surfaceAlt,
-    alignItems: 'center',
     justifyContent: 'center',
   },
   step: {
-    gap: spacing.md,
+    flex: 1,
+    gap: space.md,
+    paddingTop: space.xl,
   },
   title: {
-    ...type.title,
+    ...type.display,
     color: c.text,
   },
   copy: {
     ...type.body,
     color: c.textMuted,
-    marginBottom: spacing.sm,
+    marginBottom: space.lg,
   },
   phoneRow: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    gap: space.sm,
   },
   input: {
-    height: 58,
+    height: 56,
     borderRadius: radii.md,
-    backgroundColor: c.surfaceAlt,
+    backgroundColor: c.fill,
     paddingHorizontal: 16,
     color: c.text,
     fontFamily: fonts.semibold,
     fontSize: 20,
   },
   cc: {
-    width: 78,
+    width: 76,
     textAlign: 'center',
   },
   number: {
@@ -217,37 +209,40 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
-  codeCell: {
+  cell: {
     width: 48,
-    height: 60,
-    borderRadius: radii.sm,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-    backgroundColor: c.surfaceAlt,
+    height: 58,
+    borderRadius: radii.md,
+    backgroundColor: c.fill,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
-  codeCellFilled: {
-    backgroundColor: c.surface,
-    borderColor: c.border,
-  },
-  codeCellActive: {
+  cellActive: {
     borderColor: c.accent,
-    backgroundColor: c.surface,
   },
-  codeDigit: {
-    fontFamily: fonts.heavy,
+  digit: {
+    fontFamily: fonts.bold,
     color: c.text,
-    fontSize: 26,
+    fontSize: 24,
   },
-  hiddenInput: {
+  hidden: {
     position: 'absolute',
     opacity: 0,
     height: 1,
     width: 1,
   },
+  resend: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 0,
+  },
+  spacer: {
+    flex: 1,
+  },
   error: {
-    fontFamily: fonts.medium,
+    ...type.meta,
     color: c.danger,
   },
 }));
+

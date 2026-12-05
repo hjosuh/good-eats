@@ -24,13 +24,3 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 export function postPhotoPath(userId: string, eatenOn: string, postId: string, kind: 'food' | 'selfie') {
   return `${userId}/${eatenOn}/${postId}-${kind}.jpg`;
 }
-
-export async function signedFoodUrl(path: string | null | undefined, expiresIn = 3600) {
-  if (!path) return null;
-  const { data, error } = await supabase.storage.from('food-posts').createSignedUrl(path, expiresIn);
-  if (error) {
-    console.warn('signed url error', error.message);
-    return null;
-  }
-  return data.signedUrl;
-}

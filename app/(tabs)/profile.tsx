@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Image, Platform, Pressable, Text, View } from 'react-native';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { Avatar } from '@/components/ui/Avatar';
-import { Button } from '@/components/ui/Button';
-import { Icon } from '@/components/ui/Icon';
 import { Screen } from '@/components/ui/Screen';
-import { TextField } from '@/components/ui/TextField';
+import { Segmented } from '@/components/ui/Segmented';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme, type ThemePreference } from '@/contexts/ThemeContext';
-import { fonts, radii, spacing, type } from '@/constants/theme';
+import { fonts, gutter, imageFade, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
+import { signPaths } from '@/lib/photos';
 import { registerForPush, type PushStatus } from '@/lib/push';
-import { signedFoodUrl, supabase } from '@/lib/supabase';
-import type { Post } from '@/lib/types';
+import { supabase } from '@/lib/supabase';
 
 const APPEARANCE: { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -20,24 +19,22 @@ const APPEARANCE: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
+type Thumb = { id: string; url: string | null };
+
 export default function ProfileScreen() {
   const styles = useStyles();
   const { colors, preference, setPreference } = useTheme();
   const { profile, refreshProfile, signOut, user } = useAuth();
-  const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [recent, setRecent] = useState<(Post & { preview?: string | null })[]>([]);
+  const [name, setName] = useState(profile?.display_name ?? '');
+  const [thumbs, setThumbs] = useState<Thumb[]>([]);
   const [total, setTotal] = useState(0);
   const [friendCount, setFriendCount] = useState(0);
   const [push, setPush] = useState<PushStatus | null>(null);
+  const tile = (useWindowDimensions().width - 4) / 3;
 
+  useEffect(() => setName(profile?.display_name ?? ''), [profile?.display_name]);
   useEffect(() => {
-    setDisplayName(profile?.display_name ?? '');
-  }, [profile?.display_name]);
-
-  useEffect(() => {
-    registerForPush(false).then(setPush);
+    if (Platform.OS !== 'web') registerForPush(false).then(setPush);
   }, []);
 
   useFocusEffect(
@@ -47,271 +44,221 @@ export default function ProfileScreen() {
         const [posts, friends] = await Promise.all([
           supabase
             .from('posts')
-            .select('*', { count: 'exact' })
+            .select('id, food_path', { count: 'exact' })
             .eq('user_id', user.id)
             .order('created_at', { ascending: false })
-            .limit(9),
+            .limit(30),
           supabase
             .from('friendships')
             .select('id', { count: 'exact', head: true })
             .eq('status', 'accepted')
             .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`),
         ]);
+        const rows = posts.data ?? [];
+        const urls = await signPaths(rows.map((p) => p.food_path));
+        setThumbs(rows.map((p) => ({ id: p.id, url: urls.get(p.food_path) ?? null })));
         setTotal(posts.count ?? 0);
         setFriendCount(friends.count ?? 0);
-        const withUrls = await Promise.all(
-          ((posts.data as Post[]) ?? []).map(async (p) => ({ ...p, preview: await signedFoodUrl(p.food_path) }))
-        );
-        setRecent(withUrls);
       })();
     }, [user])
   );
 
-  async function save() {
-    if (!user) return;
-    setSaving(true);
-    setMessage(null);
-    try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ display_name: displayName.trim() || profile?.username })
-        .eq('id', user.id);
-      if (error) throw error;
-      await refreshProfile();
-      buzz.success();
-      setMessage('saved');
-    } catch (err) {
+  async function saveName() {
+    const next = name.trim() || profile?.username || '';
+    if (!user || next === (profile?.display_name ?? '')) return;
+    const { error } = await supabase.from('profiles').update({ display_name: next }).eq('id', user.id);
+    if (error) {
       buzz.error();
-      setMessage(err instanceof Error ? err.message : 'Could not save.');
-    } finally {
-      setSaving(false);
+      setName(profile?.display_name ?? '');
+      return;
     }
+    buzz.success();
+    refreshProfile();
   }
 
-  const name = profile?.display_name || profile?.username || '';
-  const dirty = displayName.trim() !== (profile?.display_name ?? '');
+  const display = profile?.display_name || profile?.username || '';
+  const pushLabel =
+    push === 'enabled' ? 'On' : push === 'denied' ? 'Off' : push === 'unavailable' ? 'Unavailable' : '';
 
   return (
-    <Screen scroll tabbed contentStyle={styles.content}>
-      <View style={styles.hero}>
-        <Avatar name={name || '?'} seed={user?.id} size={84} />
-        <Text style={styles.name}>{name.toLowerCase()}</Text>
-        <Text style={styles.handle}>@{profile?.username ?? '…'}</Text>
-        <View style={styles.stats}>
-          <View style={styles.stat}>
-            <Text style={styles.statValue}>{total}</Text>
-            <Text style={styles.statLabel}>meals</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.stat}>
-            <Text style={styles.statValue}>{friendCount}</Text>
-            <Text style={styles.statLabel}>circle</Text>
-          </View>
+    <Screen scroll tabbed flush contentStyle={styles.content}>
+      <View style={styles.header}>
+        <Avatar name={display || '?'} size={60} />
+        <View style={styles.headerText}>
+          <Text style={styles.name} numberOfLines={1}>
+            {display.toLowerCase()}
+          </Text>
+          <Text style={styles.meta}>
+            @{profile?.username} · {total} {total === 1 ? 'meal' : 'meals'} · {friendCount}{' '}
+            {friendCount === 1 ? 'friend' : 'friends'}
+          </Text>
         </View>
       </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>recent meals</Text>
-        {recent.length === 0 ? (
-          <Text style={styles.muted}>no posts yet. your plates show up here.</Text>
-        ) : (
-          <View style={styles.grid}>
-            {recent.map((p) =>
-              p.preview ? (
-                <Image key={p.id} source={{ uri: p.preview }} style={styles.thumb} />
-              ) : (
-                <View key={p.id} style={styles.thumb} />
-              )
-            )}
-          </View>
-        )}
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>appearance</Text>
-        <View style={styles.segment}>
-          {APPEARANCE.map((opt) => {
-            const active = preference === opt.value;
-            return (
-              <Pressable
-                key={opt.value}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                onPress={() => {
-                  buzz.select();
-                  setPreference(opt.value);
-                }}
-                style={[styles.segmentItem, active && styles.segmentActive]}
-              >
-                <Text style={[styles.segmentLabel, active && styles.segmentLabelActive]}>{opt.label}</Text>
-              </Pressable>
-            );
-          })}
+      {thumbs.length ? (
+        <View style={styles.grid}>
+          {thumbs.map((t) => (
+            <Image key={t.id} source={t.url ? { uri: t.url } : null} style={[styles.thumb, { width: tile }]} transition={imageFade(150)} />
+          ))}
         </View>
-      </View>
+      ) : (
+        <Text style={styles.empty}>your meals show up here</Text>
+      )}
 
-      {Platform.OS !== 'web' ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>notifications</Text>
-          <View style={styles.card}>
-            <Icon
-              ios={push === 'enabled' ? 'bell.badge.fill' : 'bell.slash'}
-              md={push === 'enabled' ? 'notifications_active' : 'notifications_off'}
-              color={push === 'enabled' ? colors.accent : colors.textMuted}
-            />
-            <Text style={styles.cardText}>
-              {push === 'enabled'
-                ? 'on. you’ll hear when your circle eats or nudges you.'
-                : push === 'denied'
-                  ? 'off. turn them on in settings so you don’t miss a plate.'
-                  : 'not available on this build yet.'}
-            </Text>
-            {push === 'denied' ? (
-              <Button
-                label="Enable"
-                size="sm"
-                onPress={async () => setPush(await registerForPush(true))}
-              />
-            ) : null}
+      <View style={styles.settings}>
+        <Text style={styles.label}>settings</Text>
+        <Row title="Appearance" first>
+          <View style={styles.segment}>
+            <Segmented options={APPEARANCE} value={preference} onChange={setPreference} />
           </View>
-        </View>
-      ) : null}
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>display name</Text>
-        <TextField value={displayName} onChangeText={setDisplayName} placeholder="your name" />
-        {dirty ? <Button label="Save" onPress={save} loading={saving} /> : null}
-        {message ? <Text style={styles.muted}>{message}</Text> : null}
+        </Row>
+        <Row title="Name">
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            onEndEditing={saveName}
+            onSubmitEditing={saveName}
+            returnKeyType="done"
+            placeholder={profile?.username}
+            placeholderTextColor={colors.textFaint}
+            selectionColor={colors.accent}
+            style={styles.nameInput}
+          />
+        </Row>
+        {Platform.OS !== 'web' ? (
+          <Row
+            title="Notifications"
+            onPress={push === 'denied' ? async () => setPush(await registerForPush(true)) : undefined}
+          >
+            <Text style={styles.value}>{pushLabel}</Text>
+          </Row>
+        ) : null}
+        <Row
+          title="Sign out"
+          danger
+          onPress={async () => {
+            await signOut();
+          }}
+        />
       </View>
-
-      <Button
-        variant="danger"
-        label="Sign out"
-        onPress={async () => {
-          buzz.soft();
-          await signOut();
-        }}
-      />
     </Screen>
+  );
+}
+
+function Row({
+  title,
+  first,
+  danger,
+  onPress,
+  children,
+}: {
+  title: string;
+  first?: boolean;
+  danger?: boolean;
+  onPress?: () => void;
+  children?: ReactNode;
+}) {
+  const styles = useStyles();
+  if (!onPress) {
+    return (
+      <View style={[styles.row, !first && styles.divider]}>
+        <Text style={[styles.rowTitle, danger && styles.danger]}>{title}</Text>
+        {children}
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, !first && styles.divider, pressed && styles.rowPressed]}
+    >
+      <Text style={[styles.rowTitle, danger && styles.danger]}>{title}</Text>
+      {children}
+    </Pressable>
   );
 }
 
 const useStyles = makeStyles((c) => ({
   content: {
-    paddingTop: spacing.md,
-    gap: spacing.lg,
+    paddingTop: space.lg,
+    gap: space.xl,
   },
-  hero: {
+  header: {
+    paddingHorizontal: gutter,
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: space.lg,
+  },
+  headerText: {
+    flex: 1,
+    gap: 2,
   },
   name: {
     ...type.title,
     color: c.text,
-    marginTop: spacing.sm,
   },
-  handle: {
-    fontFamily: fonts.medium,
+  meta: {
+    ...type.meta,
     color: c.textMuted,
-    fontSize: 15,
-  },
-  stats: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: spacing.md,
-    paddingVertical: 12,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.lg,
-    backgroundColor: c.surface,
-    borderWidth: 1,
-    borderColor: c.border,
-    gap: spacing.lg,
-  },
-  stat: {
-    alignItems: 'center',
-    minWidth: 64,
-  },
-  statValue: {
-    fontFamily: fonts.heavy,
-    fontSize: 22,
-    color: c.text,
-  },
-  statLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: 12,
-    color: c.textMuted,
-  },
-  statDivider: {
-    width: 1,
-    height: 28,
-    backgroundColor: c.border,
-  },
-  section: {
-    gap: spacing.sm,
-  },
-  sectionTitle: {
-    ...type.heading,
-    color: c.text,
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 2,
   },
   thumb: {
-    width: '32.4%',
-    aspectRatio: 1,
-    borderRadius: radii.sm,
-    backgroundColor: c.surfaceAlt,
+    aspectRatio: 4 / 5,
+    backgroundColor: c.fill,
+  },
+  empty: {
+    ...type.body,
+    color: c.textMuted,
+    paddingHorizontal: gutter,
+  },
+  settings: {
+    paddingHorizontal: gutter,
+    gap: space.xs,
+  },
+  label: {
+    ...type.label,
+    color: c.textMuted,
+  },
+  row: {
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.lg,
+  },
+  rowPressed: {
+    opacity: 0.6,
+  },
+  divider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.hairline,
+  },
+  rowTitle: {
+    ...type.body,
+    fontSize: 16,
+    color: c.text,
+  },
+  danger: {
+    color: c.danger,
+  },
+  value: {
+    ...type.body,
+    color: c.textMuted,
   },
   segment: {
-    flexDirection: 'row',
-    padding: 4,
-    borderRadius: radii.pill,
-    backgroundColor: c.surfaceAlt,
+    width: 210,
   },
-  segmentItem: {
+  nameInput: {
     flex: 1,
-    height: 40,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentActive: {
-    backgroundColor: c.surface,
-    shadowColor: c.shadow,
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  segmentLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    color: c.textMuted,
-  },
-  segmentLabelActive: {
-    color: c.text,
-  },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: spacing.md,
-    borderRadius: radii.lg,
-    backgroundColor: c.surface,
-    borderWidth: 1,
-    borderColor: c.border,
-  },
-  cardText: {
-    flex: 1,
+    textAlign: 'right',
     fontFamily: fonts.medium,
-    fontSize: 14,
-    color: c.text,
-  },
-  muted: {
-    fontFamily: fonts.medium,
+    fontSize: 16,
     color: c.textMuted,
-    fontSize: 14,
+    paddingVertical: space.md,
   },
 }));

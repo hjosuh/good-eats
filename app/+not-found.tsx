@@ -1,7 +1,7 @@
 import { Link, Stack } from 'expo-router';
 import { Text, View } from 'react-native';
 import { makeStyles } from '@/contexts/ThemeContext';
-import { spacing, type } from '@/constants/theme';
+import { space, type } from '@/constants/theme';
 
 export default function NotFoundScreen() {
   const styles = useStyles();
@@ -23,17 +23,17 @@ const useStyles = makeStyles((c) => ({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing.lg,
+    padding: space.xl,
     backgroundColor: c.bg,
-    gap: spacing.md,
+    gap: space.lg,
   },
   title: {
     ...type.title,
     color: c.text,
   },
   link: {
-    ...type.heading,
+    ...type.name,
     color: c.accent,
-    paddingVertical: spacing.sm,
+    paddingVertical: space.sm,
   },
 }));

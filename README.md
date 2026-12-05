@@ -52,8 +52,7 @@ If you need to re-apply on a fresh project, run those files in the Dashboard SQL
 ## Screens
 
 - Auth / onboarding (Apple, Google or phone code, then username claim)
-- Eat — greeting, “what are you eating?” capture, today’s plates, streak
+- Feed — your plates from today, then friends’ 4:5 meal photos with a tap-to-swap selfie; locked until you post today
 - Capture — food → optional selfie → caption (camera or photo library); post as many times a day as you like
-- Feed — friends’ posts from today, unlocked once you’ve posted today
 - Circle — search, requests, accept, nudge friends (5 preset nudges, 1 per minute per friend)
-- You — stats, recent meals, appearance, notifications, display name, sign out
+- You — meal grid, appearance, notifications, display name, sign out

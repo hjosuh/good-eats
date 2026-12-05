@@ -1,19 +1,20 @@
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
-async function safe(fn: () => Promise<void>) {
+function safe(fn: () => Promise<void>) {
   if (Platform.OS === 'web') return;
-  try {
-    await fn();
-  } catch {
-    // Haptics unavailable on some simulators / web
-  }
+  fn().catch(() => {});
 }
 
+/**
+ * Haptics map to physical intent only. Never fire on mount, scroll or refresh.
+ * - tick: a discrete choice changed (tab, segmented control, nudge preset)
+ * - tap: a physical action landed (shutter, selfie swap, camera flip)
+ * - success / error: an async result the user is waiting on
+ */
 export const buzz = {
-  shutter: () => safe(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)),
+  tick: () => safe(() => Haptics.selectionAsync()),
+  tap: () => safe(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)),
   success: () => safe(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
   error: () => safe(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)),
-  soft: () => safe(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
-  select: () => safe(() => Haptics.selectionAsync()),
 };

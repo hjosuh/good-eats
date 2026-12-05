@@ -4,11 +4,17 @@ import * as Notifications from 'expo-notifications';
 import { router, type Href } from 'expo-router';
 import { registerForPush } from '@/lib/push';
 
-const ALLOWED = new Set(['/friends', '/capture', '/manage', '/']);
+const ROUTES: Record<string, Href> = {
+  '/': '/(tabs)',
+  '/friends': '/(tabs)',
+  '/capture': '/capture',
+  '/manage': '/(tabs)/manage',
+};
 
 function openFrom(response: Notifications.NotificationResponse | null | undefined) {
   const url = response?.notification.request.content.data?.url;
-  if (typeof url === 'string' && ALLOWED.has(url)) router.push(url as Href);
+  const href = typeof url === 'string' ? ROUTES[url] : undefined;
+  if (href) router.push(href);
 }
 
 /** Registers the device for push once signed in and routes notification taps. */
