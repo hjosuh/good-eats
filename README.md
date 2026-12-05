@@ -12,10 +12,18 @@ BeReal-style food check-in on Expo + Supabase. Snap today’s meal in a short da
 
 ```bash
 cd good-eats
-cp .env.example .env   # already filled for project ojkctrhedoyndhduuqch in this workspace
+cp .env.example .env   # copies the project URL + anon key
 npm install
-npx expo start
+npx expo start -c
 ```
+
+If phone sign-in says **Invalid API key**, your `.env` still has a placeholder.
+Open `.env` and confirm `EXPO_PUBLIC_SUPABASE_ANON_KEY` starts with `eyJ…` (not `your-anon-key`),
+then restart Metro with `-c`.
+
+Phone test numbers (no real SMS): Supabase Dashboard → Authentication → Providers → Phone →
+**Test Phone Numbers and OTPs**, e.g. `15551234567=123456`, then use `+1 555 123 4567` / `123456` in the app.
+Twilio credentials must still be present (placeholders are fine for test numbers only).
 
 Use Expo Go on a device for camera + haptics. Web works for auth/UI smoke tests (camera limited).
 
