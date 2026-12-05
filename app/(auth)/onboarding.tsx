@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -21,6 +21,11 @@ export default function OnboardingScreen() {
   const [displayName, setDisplayName] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const providedName = profile?.display_name;
+  useEffect(() => {
+    if (providedName && providedName !== 'New Eater') setDisplayName((d) => d || providedName);
+  }, [providedName]);
 
   if (!loading && !user) return <Redirect href="/(auth)/login" />;
   if (!loading && profile && !profile.username.startsWith('eater_')) {

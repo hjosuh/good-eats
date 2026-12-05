@@ -12,7 +12,9 @@
       "infoPlist": {
         "NSCameraUsageDescription": "Good Eats needs the camera to capture today's meal.",
         "NSPhotoLibraryUsageDescription": "Good Eats can use your library if camera capture is unavailable."
-      }
+      },
+      "bundleIdentifier": "com.hjosuh.goodeats",
+      "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
@@ -26,7 +28,8 @@
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE"
       ],
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.hjosuh.goodeats"
     },
     "web": {
       "bundler": "metro",
@@ -35,6 +38,8 @@
     },
     "plugins": [
       "expo-router",
+      "expo-apple-authentication",
+      "expo-web-browser",
       "expo-secure-store",
       [
         "expo-camera",

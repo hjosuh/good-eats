@@ -36,6 +36,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (loading) return;
+    if ((segments[0] as string) === 'auth-callback') return;
 
     const inAuth = segments[0] === '(auth)';
 

@@ -1,129 +1,200 @@
-import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { BrandMark } from '@/components/ui/BrandMark';
-import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
-import { TextField } from '@/components/ui/TextField';
-import { colors, fonts, spacing } from '@/constants/theme';
+import { colors, fonts, radii, spacing } from '@/constants/theme';
+import { AuthCancelled, isNativeAppleAvailable, signInWithApple, signInWithGoogle } from '@/lib/auth';
 import { buzz } from '@/lib/haptics';
-import { supabase } from '@/lib/supabase';
+
+type Provider = 'apple' | 'google';
 
 export default function LoginScreen() {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [message, setMessage] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [nativeApple, setNativeApple] = useState(false);
+  const [busy, setBusy] = useState<Provider | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  async function submit() {
-    setMessage(null);
-    setLoading(true);
+  useEffect(() => {
+    isNativeAppleAvailable().then(setNativeApple);
+  }, []);
+
+  async function run(provider: Provider) {
+    setError(null);
+    setBusy(provider);
     try {
-      if (!email.trim() || password.length < 6) {
-        throw new Error('Use a valid email and a password with at least 6 characters.');
-      }
-      if (mode === 'signin') {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-        if (error) throw error;
-        buzz.success();
-      } else {
-        const { error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-        });
-        if (error) throw error;
-        buzz.success();
-        setMessage('Account created. If email confirmation is on, check your inbox.');
-      }
+      await (provider === 'apple' ? signInWithApple() : signInWithGoogle());
+      buzz.success();
     } catch (err) {
+      if (err instanceof AuthCancelled) return;
       buzz.error();
-      setMessage(err instanceof Error ? err.message : 'Something went wrong.');
+      setError(err instanceof Error ? err.message : 'Sign-in failed.');
     } finally {
-      setLoading(false);
+      setBusy(null);
     }
   }
 
   return (
-    <Screen scroll contentStyle={styles.content}>
+    <Screen contentStyle={styles.content}>
       <Animated.View entering={FadeInDown.duration(700)} style={styles.hero}>
         <BrandMark size="hero" />
       </Animated.View>
 
-      <Animated.View entering={FadeInDown.delay(120).duration(650)} style={styles.form}>
-        <Text style={styles.kicker}>{mode === 'signin' ? 'Welcome back' : 'Join the table'}</Text>
-        <TextField
-          label="Email"
-          autoCapitalize="none"
-          keyboardType="email-address"
-          autoComplete="email"
-          value={email}
-          onChangeText={setEmail}
-          placeholder="you@email.com"
+      <Animated.View entering={FadeInDown.delay(150).duration(650)} style={styles.actions}>
+        {nativeApple ? (
+          <AppleAuthentication.AppleAuthenticationButton
+            buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+            cornerRadius={radii.md}
+            style={styles.appleButton}
+            onPress={() => run('apple')}
+          />
+        ) : (
+          <ProviderButton
+            label="Continue with Apple"
+            loading={busy === 'apple'}
+            disabled={busy !== null}
+            onPress={() => run('apple')}
+          />
+        )}
+
+        <ProviderButton
+          label="Continue with Google"
+          glyph="G"
+          loading={busy === 'google'}
+          disabled={busy !== null}
+          onPress={() => run('google')}
         />
-        <TextField
-          label="Password"
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-          placeholder="••••••••"
+
+        <ProviderButton
+          label="Continue with phone"
+          glyph="#"
+          variant="outline"
+          disabled={busy !== null}
+          onPress={() => router.push('/(auth)/phone')}
         />
-        {message ? <Text style={styles.message}>{message}</Text> : null}
-        <Button
-          label={mode === 'signin' ? 'Sign in' : 'Create account'}
-          onPress={submit}
-          loading={loading}
-        />
-        <Button
-          variant="ghost"
-          label={mode === 'signin' ? 'Need an account? Sign up' : 'Have an account? Sign in'}
-          onPress={() => {
-            setMode(mode === 'signin' ? 'signup' : 'signin');
-            setMessage(null);
-          }}
-        />
+
+        {error ? <Text style={styles.error}>{error}</Text> : null}
       </Animated.View>
 
-      <View style={styles.footer}>
-        <Text style={styles.footerText}>Post your meal in a short daily window to unlock friends.</Text>
-      </View>
+      <Text style={styles.footer}>
+        Post your meal in a short daily window to unlock what your friends are eating.
+      </Text>
     </Screen>
+  );
+}
+
+function ProviderButton({
+  label,
+  glyph,
+  onPress,
+  loading,
+  disabled,
+  variant = 'solid',
+}: {
+  label: string;
+  glyph?: string;
+  onPress: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+  variant?: 'solid' | 'outline';
+}) {
+  const outline = variant === 'outline';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={() => {
+        buzz.select();
+        onPress();
+      }}
+      style={({ pressed }) => [
+        styles.provider,
+        outline ? styles.providerOutline : styles.providerSolid,
+        disabled && !loading && styles.disabled,
+        pressed && styles.pressed,
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={outline ? colors.cream : colors.charcoal} />
+      ) : (
+        <View style={styles.providerInner}>
+          {glyph ? <Text style={[styles.glyph, outline && styles.textOutline]}>{glyph}</Text> : null}
+          <Text style={[styles.providerLabel, outline && styles.textOutline]}>{label}</Text>
+        </View>
+      )}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   content: {
     justifyContent: 'space-between',
-    paddingTop: spacing.xxl,
-    gap: spacing.xl,
+    paddingTop: spacing.xxl * 1.5,
   },
   hero: {
     paddingTop: spacing.xl,
   },
-  form: {
-    gap: spacing.md,
+  actions: {
+    gap: spacing.sm,
   },
-  kicker: {
-    fontFamily: fonts.displaySoft,
-    color: colors.amber,
-    fontSize: 28,
-    marginBottom: 4,
+  appleButton: {
+    height: 54,
+    width: '100%',
   },
-  message: {
+  provider: {
+    height: 54,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  providerSolid: {
+    backgroundColor: colors.cream,
+  },
+  providerOutline: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.charcoalElevated,
+  },
+  providerInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  glyph: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 18,
+    color: colors.charcoal,
+  },
+  providerLabel: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 17,
+    color: colors.charcoal,
+  },
+  textOutline: {
+    color: colors.cream,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  pressed: {
+    transform: [{ scale: 0.98 }],
+    opacity: 0.92,
+  },
+  error: {
     fontFamily: fonts.body,
-    color: colors.creamMuted,
-    fontSize: 14,
+    color: colors.danger,
+    textAlign: 'center',
+    marginTop: spacing.xs,
   },
   footer: {
-    paddingBottom: spacing.lg,
-  },
-  footerText: {
     fontFamily: fonts.body,
     color: colors.creamMuted,
     fontSize: 13,
     lineHeight: 18,
+    textAlign: 'center',
+    paddingBottom: spacing.lg,
   },
 });
