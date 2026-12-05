@@ -1,6 +1,6 @@
 import { type ReactElement, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles } from '@/contexts/ThemeContext';
 import { gutter } from '@/constants/theme';
 
@@ -28,8 +28,8 @@ export function Screen({ children, scroll, tabbed, flush, contentStyle, refreshC
   const pad = [styles.content, !flush && styles.gutter, contentStyle, { paddingBottom: bottomPad }];
 
   return (
-    <View style={styles.root}>
-      <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
+    <View style={[styles.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
+      <View style={styles.fill}>
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           {scroll ? (
             <ScrollView
@@ -44,7 +44,7 @@ export function Screen({ children, scroll, tabbed, flush, contentStyle, refreshC
             <View style={pad}>{children}</View>
           )}
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </View>
     </View>
   );
 }

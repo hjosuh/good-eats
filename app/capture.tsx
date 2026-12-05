@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Crypto from 'expo-crypto';
 import { Image } from 'expo-image';
@@ -145,8 +145,13 @@ export default function CaptureScreen() {
 
   if (step === 'review') {
     const meta = `${mealLabel(now)} · ${clockTime(now)}`;
+    const reviewChrome = 56 + 64 + 52 + space.lg * 4;
+    const photoWidth = Math.min(
+      width - gutter * 2,
+      Math.max(220, height - insets.top - insets.bottom - reviewChrome - 24) * 0.8
+    );
     return (
-      <Screen scroll contentStyle={styles.review}>
+      <View style={[styles.reviewRoot, { paddingTop: Math.max(insets.top, 12) + 6 }]}>
         <View style={styles.reviewTop}>
           <PressableScale
             accessibilityRole="button"
@@ -172,38 +177,46 @@ export default function CaptureScreen() {
           </PressableScale>
         </View>
 
-        <Animated.View entering={FadeIn.duration(motion.enter)}>
-          <MealPhoto
-            food={food?.uri ?? null}
-            selfie={selfie?.uri}
-            onPress={
-              food?.uri
-                ? () => {
-                    buzz.tick();
-                    setPreviewOpen(true);
-                  }
-                : undefined
-            }
-          />
-        </Animated.View>
+        <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView
+            contentContainerStyle={[styles.review, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <Animated.View entering={FadeIn.duration(motion.enter)} style={{ width: photoWidth, alignSelf: 'center' }}>
+              <MealPhoto
+                food={food?.uri ?? null}
+                selfie={selfie?.uri}
+                onPress={
+                  food?.uri
+                    ? () => {
+                        buzz.tick();
+                        setPreviewOpen(true);
+                      }
+                    : undefined
+                }
+              />
+            </Animated.View>
 
-        <View style={styles.captionWrap}>
-          <TextInput
-            value={caption}
-            onChangeText={setCaption}
-            maxLength={140}
-            placeholder="add a caption..."
-            placeholderTextColor={colors.textFaint}
-            selectionColor={colors.accent}
-            style={styles.caption}
-            returnKeyType="done"
-            submitBehavior="blurAndSubmit"
-          />
-        </View>
+            <View style={styles.captionWrap}>
+              <TextInput
+                value={caption}
+                onChangeText={setCaption}
+                maxLength={140}
+                placeholder="add a caption..."
+                placeholderTextColor={colors.textFaint}
+                selectionColor={colors.accent}
+                style={styles.caption}
+                returnKeyType="done"
+                submitBehavior="blurAndSubmit"
+              />
+            </View>
 
-        <View style={styles.spacer} />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Button label="Post meal" onPress={publish} loading={busy} />
+            <View style={styles.spacer} />
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <Button label="Post meal" onPress={publish} loading={busy} />
+          </ScrollView>
+        </KeyboardAvoidingView>
 
         <PhotoViewer
           photo={
@@ -219,7 +232,7 @@ export default function CaptureScreen() {
           }
           onClose={() => setPreviewOpen(false)}
         />
-      </Screen>
+      </View>
     );
   }
 
@@ -481,12 +494,22 @@ const useStyles = makeStyles((c) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  reviewRoot: {
+    flex: 1,
+    backgroundColor: c.bg,
+  },
+  fill: {
+    flex: 1,
+  },
   review: {
-    paddingTop: space.sm,
-    gap: space.lg + 2,
+    flexGrow: 1,
+    paddingHorizontal: gutter,
+    paddingTop: space.md,
+    gap: space.lg,
   },
   reviewTop: {
-    paddingTop: space.xs,
+    height: 56,
+    paddingHorizontal: gutter,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
