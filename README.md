@@ -8,7 +8,8 @@ Food check-ins with your circle on Expo + Supabase. Post whenever you eat; your 
 - Supabase Auth, Postgres (RLS), Storage
 - expo-camera, expo-haptics, expo-notifications (Expo push sent from Postgres via pg_net)
 - iOS: native tab bar (Liquid Glass on iOS 26). Android/web: floating pill tab bar
-- Light + dark theme (System / Light / Dark in the You tab)
+- Light + dark theme (System / Light / Dark in Settings)
+- Layouts fit phones from 320pt wide up to Pro Max; tablets get a centered phone-width column
 
 ## Run
 
@@ -53,6 +54,8 @@ If you need to re-apply on a fresh project, run those files in the Dashboard SQL
 
 - Auth / onboarding (Apple, Google or phone code, then username claim)
 - Feed — your plates from today, then friends’ 4:5 meal photos with a tap-to-swap selfie; locked until you post today
+- Photo viewer — tap any meal photo (feed, your plates, profile grid, capture review) to expand it full screen
 - Capture — food → optional selfie → caption (camera or photo library); post as many times a day as you like
 - Circle — search, requests, accept, nudge friends (5 preset nudges, 1 per minute per friend)
-- You — meal grid, appearance, notifications, display name, sign out
+- You — profile card and meal grid; gear button opens Settings
+- Settings — username, display name, appearance, notifications (native), sign out
