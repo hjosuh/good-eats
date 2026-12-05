@@ -1,191 +1,242 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Image,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as Crypto from 'expo-crypto';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
-import { colors, fonts, radii, spacing } from '@/constants/theme';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
+import { fonts, radii, spacing, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
-import { foodPublicPath, supabase } from '@/lib/supabase';
-import { utcToday } from '@/lib/windows';
+import { clockTime, localDate, mealLabel } from '@/lib/meals';
+import { postPhotoPath, supabase } from '@/lib/supabase';
+import { uploadJpeg, type Shot } from '@/lib/upload';
 
 type Step = 'food' | 'selfie' | 'caption';
 
 export default function CaptureScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const cameraRef = useRef<CameraView>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<'back' | 'front'>('back');
   const [step, setStep] = useState<Step>('food');
-  const [foodUri, setFoodUri] = useState<string | null>(null);
-  const [selfieUri, setSelfieUrl] = useState<string | null>(null);
+  const [food, setFood] = useState<Shot | null>(null);
+  const [selfie, setSelfie] = useState<Shot | null>(null);
   const [caption, setCaption] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { width } = useWindowDimensions();
-  const [flashOn, setFlashOn] = useState(false);
+  const [flash, setFlash] = useState(false);
+  const [now] = useState(() => new Date());
 
   useEffect(() => {
     if (step === 'selfie') setFacing('front');
     if (step === 'food') setFacing('back');
   }, [step]);
 
-  async function snap() {
-    if (!cameraRef.current) return;
-    try {
-      setFlashOn(true);
-      buzz.shutter();
-      const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.8,
-        skipProcessing: true,
-      });
-      setTimeout(() => setFlashOn(false), 120);
-      if (!photo?.uri) throw new Error('No photo captured.');
-      if (step === 'food') {
-        setFoodUri(photo.uri);
-        setStep('selfie');
-      } else if (step === 'selfie') {
-        setSelfieUrl(photo.uri);
-        setStep('caption');
-      }
-    } catch (err) {
-      buzz.error();
-      setError(err instanceof Error ? err.message : 'Capture failed.');
-      setFlashOn(false);
+  function accept(shot: Shot) {
+    if (step === 'food') {
+      setFood(shot);
+      setStep('selfie');
+    } else {
+      setSelfie(shot);
+      setStep('caption');
     }
   }
 
-  async function uploadUri(uri: string, path: string) {
-    const response = await fetch(uri);
-    const blob = await response.blob();
-    const { error: uploadError } = await supabase.storage.from('food-posts').upload(path, blob, {
-      contentType: 'image/jpeg',
-      upsert: true,
-    });
-    if (uploadError) throw uploadError;
-    return path;
+  async function snap() {
+    if (!cameraRef.current) return;
+    setError(null);
+    try {
+      setFlash(true);
+      buzz.shutter();
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
+      setTimeout(() => setFlash(false), 140);
+      if (!photo?.uri) throw new Error('No photo captured.');
+      accept({ uri: photo.uri, width: photo.width });
+    } catch (err) {
+      buzz.error();
+      setFlash(false);
+      setError(err instanceof Error ? err.message : 'Capture failed.');
+    }
+  }
+
+  async function pickFromLibrary() {
+    buzz.select();
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
+    const asset = result.assets?.[0];
+    if (!result.canceled && asset) accept({ uri: asset.uri, width: asset.width });
   }
 
   async function publish() {
-    if (!user || !foodUri) return;
+    if (!user || !food) return;
     setPublishing(true);
     setError(null);
     try {
-      const day = utcToday();
-      const foodPath = foodPublicPath(user.id, day, 'food');
-      await uploadUri(foodUri, foodPath);
-      let selfiePath: string | null = null;
-      if (selfieUri) {
-        selfiePath = foodPublicPath(user.id, day, 'selfie');
-        await uploadUri(selfieUri, selfiePath);
-      }
+      const postId = Crypto.randomUUID();
+      const eatenOn = localDate();
+      const foodPath = await uploadJpeg(postPhotoPath(user.id, eatenOn, postId, 'food'), food);
+      const selfiePath = selfie
+        ? await uploadJpeg(postPhotoPath(user.id, eatenOn, postId, 'selfie'), selfie)
+        : null;
 
-      const { error: insertError } = await supabase.from('posts').upsert(
-        {
-          user_id: user.id,
-          window_date: day,
-          food_path: foodPath,
-          selfie_path: selfiePath,
-          caption: caption.trim() || null,
-        },
-        { onConflict: 'user_id,window_date' }
-      );
+      const { error: insertError } = await supabase.from('posts').insert({
+        id: postId,
+        user_id: user.id,
+        eaten_on: eatenOn,
+        food_path: foodPath,
+        selfie_path: selfiePath,
+        caption: caption.trim() || null,
+      });
       if (insertError) throw insertError;
 
       buzz.success();
       router.replace('/(tabs)/friends');
     } catch (err) {
       buzz.error();
-      setError(err instanceof Error ? err.message : 'Could not publish.');
+      setError(err instanceof Error ? err.message : 'Could not post.');
     } finally {
       setPublishing(false);
     }
   }
 
-  if (!permission) {
-    return <View style={styles.permission} />;
-  }
+  if (!permission) return <View style={styles.camRoot} />;
 
   if (!permission.granted) {
     return (
-      <View style={styles.permission}>
-        <Text style={styles.permissionTitle}>Camera access</Text>
-        <Text style={styles.permissionCopy}>Good Eats needs the camera to snap today’s meal.</Text>
+      <Screen contentStyle={styles.permission}>
+        <Text style={styles.permEmoji}>📸</Text>
+        <Text style={styles.permTitle}>camera time</Text>
+        <Text style={styles.permCopy}>good eats needs your camera to snap what you’re eating.</Text>
         <Button label="Allow camera" onPress={requestPermission} />
-        <Button variant="ghost" label="Cancel" onPress={() => router.back()} />
-      </View>
+        <Button variant="secondary" label="Choose from photos" onPress={pickFromLibrary} />
+        <Button variant="ghost" label="Not now" onPress={() => router.back()} />
+      </Screen>
     );
   }
 
   if (step === 'caption') {
     return (
-      <View style={styles.review}>
+      <Screen scroll contentStyle={styles.review}>
+        <View style={styles.reviewTop}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            onPress={() => router.back()}
+            style={styles.roundBtn}
+          >
+            <Icon ios="xmark" md="close" color={colors.text} size={16} />
+          </Pressable>
+          <View style={styles.mealChip}>
+            <Text style={styles.mealChipText}>
+              {mealLabel(now)} · {clockTime(now.toISOString())}
+            </Text>
+          </View>
+          <View style={styles.roundBtnSpacer} />
+        </View>
+
         <Animated.View entering={FadeIn} style={styles.reviewMedia}>
-          {foodUri ? <Image source={{ uri: foodUri }} style={styles.reviewFood} /> : null}
-          {selfieUri ? <Image source={{ uri: selfieUri }} style={styles.reviewSelfie} /> : null}
+          {food ? <Image source={{ uri: food.uri }} style={styles.reviewFood} /> : null}
+          {selfie ? <Image source={{ uri: selfie.uri }} style={styles.reviewSelfie} /> : null}
         </Animated.View>
+
         <TextField
-          label="Caption"
           value={caption}
           onChangeText={setCaption}
           maxLength={140}
-          placeholder="What’s on the plate?"
+          placeholder="what’s on the plate?"
+          returnKeyType="done"
         />
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Button label="Post to the table" onPress={publish} loading={publishing} />
+        <Button label="Post it" onPress={publish} loading={publishing} />
         <Button
           variant="ghost"
-          label="Retake food"
+          label="Retake"
+          disabled={publishing}
           onPress={() => {
-            setFoodUri(null);
-            setSelfieUrl(null);
+            setFood(null);
+            setSelfie(null);
             setStep('food');
           }}
         />
-      </View>
+      </Screen>
     );
   }
 
   return (
-    <View style={styles.root}>
+    <View style={styles.camRoot}>
       <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing} />
-      {flashOn ? <Animated.View entering={ZoomIn.duration(80)} style={styles.flash} /> : null}
+      {flash ? <Animated.View entering={FadeIn.duration(60)} exiting={FadeOut} style={styles.flash} /> : null}
 
-      <View style={[styles.topBar, { width }]}>
-        <Button variant="ghost" label="Close" onPress={() => router.back()} style={styles.chip} />
-        <Text style={styles.stepLabel}>{step === 'food' ? 'Food' : 'Selfie (optional)'}</Text>
+      <View style={[styles.camTop, { paddingTop: insets.top + 8 }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          onPress={() => router.back()}
+          style={styles.glassBtn}
+        >
+          <Icon ios="xmark" md="close" color="#fff" size={16} />
+        </Pressable>
+        <View style={styles.stepPill}>
+          <Text style={styles.stepText}>{step === 'food' ? 'snap your food' : 'now you (optional)'}</Text>
+        </View>
         {step === 'selfie' ? (
-          <Button
-            variant="ghost"
-            label="Skip"
-            onPress={() => setStep('caption')}
-            style={styles.chip}
-          />
+          <Pressable accessibilityRole="button" onPress={() => setStep('caption')} style={styles.glassBtnWide}>
+            <Text style={styles.skip}>skip</Text>
+          </Pressable>
         ) : (
-          <View style={styles.chipSpacer} />
+          <View style={styles.glassSpacer} />
         )}
       </View>
 
-      <View style={styles.bottom}>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Animated.View entering={FadeIn}>
-          <Button label={step === 'food' ? 'Shutter' : 'Snap selfie'} onPress={snap} />
-        </Animated.View>
+      <View style={[styles.camBottom, { paddingBottom: insets.bottom + 24 }]}>
+        {error ? <Text style={styles.camError}>{error}</Text> : null}
+        <View style={styles.controls}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Choose from photos"
+            onPress={pickFromLibrary}
+            style={styles.sideBtn}
+          >
+            <Icon ios="photo.on.rectangle" md="photo_library" color="#fff" size={22} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={step === 'food' ? 'Take photo' : 'Take selfie'}
+            onPress={snap}
+            style={({ pressed }) => [styles.shutter, pressed && styles.shutterPressed]}
+          >
+            <View style={styles.shutterInner} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Flip camera"
+            onPress={() => {
+              buzz.select();
+              setFacing((f) => (f === 'back' ? 'front' : 'back'));
+            }}
+            style={styles.sideBtn}
+          >
+            <Icon ios="arrow.triangle.2.circlepath.camera" md="cameraswitch" color="#fff" size={22} />
+          </Pressable>
+        </View>
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
+const glass = 'rgba(0,0,0,0.38)';
+
+const useStyles = makeStyles((c) => ({
+  camRoot: {
     flex: 1,
     backgroundColor: '#000',
     justifyContent: 'space-between',
@@ -193,64 +244,144 @@ const styles = StyleSheet.create({
   flash: {
     ...StyleSheet.absoluteFill,
     backgroundColor: '#fff',
-    opacity: 0.85,
   },
-  topBar: {
-    paddingTop: 56,
+  camTop: {
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  stepLabel: {
-    fontFamily: fonts.bodyBold,
-    color: colors.cream,
-    fontSize: 14,
-    textTransform: 'uppercase',
-    letterSpacing: 1.2,
-  },
-  chip: {
-    minHeight: 40,
-    paddingHorizontal: 12,
-    backgroundColor: 'rgba(20,17,15,0.45)',
-  },
-  chipSpacer: {
-    width: 84,
-  },
-  bottom: {
-    padding: spacing.lg,
-    paddingBottom: 40,
-    gap: spacing.sm,
-  },
-  permission: {
-    flex: 1,
-    backgroundColor: colors.charcoal,
+  glassBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: glass,
+    alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing.lg,
+  },
+  glassBtnWide: {
+    height: 40,
+    minWidth: 40,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: glass,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  glassSpacer: {
+    width: 40,
+  },
+  stepPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    backgroundColor: glass,
+  },
+  stepText: {
+    fontFamily: fonts.bold,
+    color: '#fff',
+    fontSize: 14,
+  },
+  skip: {
+    fontFamily: fonts.bold,
+    color: '#fff',
+    fontSize: 14,
+  },
+  camBottom: {
+    paddingHorizontal: spacing.lg,
     gap: spacing.md,
   },
-  permissionTitle: {
-    fontFamily: fonts.displaySoft,
-    color: colors.cream,
-    fontSize: 28,
+  camError: {
+    fontFamily: fonts.medium,
+    color: '#fff',
+    textAlign: 'center',
+    backgroundColor: 'rgba(214,69,69,0.85)',
+    borderRadius: radii.sm,
+    padding: spacing.sm,
+    overflow: 'hidden',
   },
-  permissionCopy: {
-    fontFamily: fonts.body,
-    color: colors.creamMuted,
-    fontSize: 15,
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sideBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: glass,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shutter: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    borderWidth: 5,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shutterPressed: {
+    transform: [{ scale: 0.93 }],
+  },
+  shutterInner: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#fff',
+  },
+  permission: {
+    justifyContent: 'center',
+    gap: spacing.md,
+  },
+  permEmoji: {
+    fontSize: 48,
+  },
+  permTitle: {
+    ...type.title,
+    color: c.text,
+  },
+  permCopy: {
+    ...type.body,
+    color: c.textMuted,
     marginBottom: spacing.sm,
   },
   review: {
-    flex: 1,
-    backgroundColor: colors.charcoal,
-    padding: spacing.lg,
-    paddingTop: 64,
+    paddingTop: spacing.sm,
     gap: spacing.md,
   },
+  reviewTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  roundBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: c.surfaceAlt,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roundBtnSpacer: {
+    width: 40,
+  },
+  mealChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    backgroundColor: c.accentSoft,
+  },
+  mealChipText: {
+    fontFamily: fonts.bold,
+    color: c.accent,
+    fontSize: 14,
+  },
   reviewMedia: {
-    borderRadius: radii.lg,
+    borderRadius: radii.xl,
     overflow: 'hidden',
-    backgroundColor: colors.charcoalSoft,
+    backgroundColor: c.surfaceAlt,
   },
   reviewFood: {
     width: '100%',
@@ -263,12 +394,12 @@ const styles = StyleSheet.create({
     width: 92,
     height: 118,
     borderRadius: radii.sm,
-    borderWidth: 2,
-    borderColor: colors.cream,
+    borderWidth: 2.5,
+    borderColor: '#fff',
   },
   error: {
-    fontFamily: fonts.body,
-    color: colors.danger,
+    fontFamily: fonts.medium,
+    color: c.danger,
     textAlign: 'center',
   },
-});
+}));

@@ -1,17 +1,23 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { BrandMark } from '@/components/ui/BrandMark';
+import { Icon } from '@/components/ui/Icon';
 import { Screen } from '@/components/ui/Screen';
-import { colors, fonts, radii, spacing } from '@/constants/theme';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
+import { fonts, radii, spacing } from '@/constants/theme';
 import { AuthCancelled, isNativeAppleAvailable, signInWithApple, signInWithGoogle } from '@/lib/auth';
 import { buzz } from '@/lib/haptics';
 
 type Provider = 'apple' | 'google';
 
+const PLATES = ['🍜', '🥯', '🌮', '🍣', '🥗', '🍕'];
+
 export default function LoginScreen() {
+  const styles = useStyles();
+  const { colors, scheme } = useTheme();
   const [nativeApple, setNativeApple] = useState(false);
   const [busy, setBusy] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,22 +43,35 @@ export default function LoginScreen() {
 
   return (
     <Screen contentStyle={styles.content}>
-      <Animated.View entering={FadeInDown.duration(700)} style={styles.hero}>
+      <Animated.View entering={FadeInDown.duration(600)} style={styles.hero}>
+        <View style={styles.plates}>
+          {PLATES.map((p, i) => (
+            <View key={p} style={[styles.plate, i % 2 === 1 && styles.plateOffset]}>
+              <Text style={styles.plateEmoji}>{p}</Text>
+            </View>
+          ))}
+        </View>
         <BrandMark size="hero" />
       </Animated.View>
 
-      <Animated.View entering={FadeInDown.delay(150).duration(650)} style={styles.actions}>
+      <Animated.View entering={FadeInDown.delay(150).duration(600)} style={styles.actions}>
         {nativeApple ? (
           <AppleAuthentication.AppleAuthenticationButton
             buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
-            cornerRadius={radii.md}
+            buttonStyle={
+              scheme === 'dark'
+                ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+                : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+            }
+            cornerRadius={radii.pill}
             style={styles.appleButton}
             onPress={() => run('apple')}
           />
         ) : (
           <ProviderButton
             label="Continue with Apple"
+            icon={<Icon ios="apple.logo" md="phone_iphone" color={colors.bg} size={18} />}
+            variant="solid"
             loading={busy === 'apple'}
             disabled={busy !== null}
             onPress={() => run('apple')}
@@ -61,7 +80,8 @@ export default function LoginScreen() {
 
         <ProviderButton
           label="Continue with Google"
-          glyph="G"
+          icon={<Text style={styles.googleG}>G</Text>}
+          variant="soft"
           loading={busy === 'google'}
           disabled={busy !== null}
           onPress={() => run('google')}
@@ -69,38 +89,37 @@ export default function LoginScreen() {
 
         <ProviderButton
           label="Continue with phone"
-          glyph="#"
-          variant="outline"
+          icon={<Icon ios="phone.fill" md="call" color={colors.text} size={18} />}
+          variant="soft"
           disabled={busy !== null}
           onPress={() => router.push('/(auth)/phone')}
         />
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
+        <Text style={styles.footer}>post whenever you eat. your circle gets a ping.</Text>
       </Animated.View>
-
-      <Text style={styles.footer}>
-        Post your meal in a short daily window to unlock what your friends are eating.
-      </Text>
     </Screen>
   );
 }
 
 function ProviderButton({
   label,
-  glyph,
+  icon,
   onPress,
   loading,
   disabled,
-  variant = 'solid',
+  variant,
 }: {
   label: string;
-  glyph?: string;
+  icon: React.ReactNode;
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  variant?: 'solid' | 'outline';
+  variant: 'solid' | 'soft';
 }) {
-  const outline = variant === 'outline';
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const solid = variant === 'solid';
   return (
     <Pressable
       accessibilityRole="button"
@@ -112,33 +131,55 @@ function ProviderButton({
       }}
       style={({ pressed }) => [
         styles.provider,
-        outline ? styles.providerOutline : styles.providerSolid,
+        solid ? styles.providerSolid : styles.providerSoft,
         disabled && !loading && styles.disabled,
         pressed && styles.pressed,
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={outline ? colors.cream : colors.charcoal} />
+        <ActivityIndicator color={solid ? colors.bg : colors.text} />
       ) : (
         <View style={styles.providerInner}>
-          {glyph ? <Text style={[styles.glyph, outline && styles.textOutline]}>{glyph}</Text> : null}
-          <Text style={[styles.providerLabel, outline && styles.textOutline]}>{label}</Text>
+          {icon}
+          <Text style={[styles.providerLabel, solid && styles.providerLabelSolid]}>{label}</Text>
         </View>
       )}
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((c) => ({
   content: {
     justifyContent: 'space-between',
-    paddingTop: spacing.xxl * 1.5,
+    paddingTop: spacing.xl,
   },
   hero: {
-    paddingTop: spacing.xl,
+    gap: spacing.xl,
+    paddingTop: spacing.lg,
+  },
+  plates: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  plate: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: c.surface,
+    borderWidth: 1,
+    borderColor: c.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  plateOffset: {
+    marginTop: 14,
+  },
+  plateEmoji: {
+    fontSize: 24,
   },
   actions: {
     gap: spacing.sm,
+    paddingBottom: spacing.md,
   },
   appleButton: {
     height: 54,
@@ -146,55 +187,54 @@ const styles = StyleSheet.create({
   },
   provider: {
     height: 54,
-    borderRadius: radii.md,
+    borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   providerSolid: {
-    backgroundColor: colors.cream,
+    backgroundColor: c.text,
   },
-  providerOutline: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.charcoalElevated,
+  providerSoft: {
+    backgroundColor: c.surface,
+    borderWidth: 1.5,
+    borderColor: c.border,
   },
   providerInner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  glyph: {
-    fontFamily: fonts.bodyBold,
+  googleG: {
+    fontFamily: fonts.heavy,
     fontSize: 18,
-    color: colors.charcoal,
+    color: '#4285F4',
   },
   providerLabel: {
-    fontFamily: fonts.bodyBold,
-    fontSize: 17,
-    color: colors.charcoal,
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    color: c.text,
+    letterSpacing: -0.2,
   },
-  textOutline: {
-    color: colors.cream,
+  providerLabelSolid: {
+    color: c.bg,
   },
   disabled: {
     opacity: 0.5,
   },
   pressed: {
     transform: [{ scale: 0.98 }],
-    opacity: 0.92,
   },
   error: {
-    fontFamily: fonts.body,
-    color: colors.danger,
+    fontFamily: fonts.medium,
+    color: c.danger,
     textAlign: 'center',
     marginTop: spacing.xs,
   },
   footer: {
-    fontFamily: fonts.body,
-    color: colors.creamMuted,
+    fontFamily: fonts.medium,
+    color: c.textFaint,
     fontSize: 13,
-    lineHeight: 18,
     textAlign: 'center',
-    paddingBottom: spacing.lg,
+    marginTop: spacing.sm,
   },
-});
+}));

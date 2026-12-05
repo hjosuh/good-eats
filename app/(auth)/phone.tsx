@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
 import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
 import { Screen } from '@/components/ui/Screen';
-import { colors, fonts, radii, spacing } from '@/constants/theme';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
+import { fonts, radii, spacing, type } from '@/constants/theme';
 import { sendPhoneCode, toE164, verifyPhoneCode } from '@/lib/auth';
 import { buzz } from '@/lib/haptics';
 
@@ -12,6 +14,8 @@ const RESEND_SECONDS = 30;
 const CODE_LENGTH = 6;
 
 export default function PhoneScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [step, setStep] = useState<'number' | 'code'>('number');
   const [countryCode, setCountryCode] = useState('+1');
   const [number, setNumber] = useState('');
@@ -82,21 +86,24 @@ export default function PhoneScreen() {
     <Screen contentStyle={styles.content}>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="Back"
         onPress={() => (step === 'code' ? setStep('number') : router.back())}
         hitSlop={12}
+        style={styles.back}
       >
-        <Text style={styles.back}>‹ Back</Text>
+        <Icon ios="chevron.left" md="arrow_back" color={colors.text} size={18} />
       </Pressable>
 
       {step === 'number' ? (
         <Animated.View key="number" entering={FadeInRight} exiting={FadeOutLeft} style={styles.step}>
-          <Text style={styles.title}>What’s your number?</Text>
-          <Text style={styles.copy}>We’ll text you a code. No passwords, ever.</Text>
+          <Text style={styles.title}>what’s your number?</Text>
+          <Text style={styles.copy}>we’ll text you a code. no passwords, ever.</Text>
           <View style={styles.phoneRow}>
             <TextInput
               value={countryCode}
               onChangeText={(t) => setCountryCode('+' + t.replace(/\D/g, '').slice(0, 3))}
               keyboardType="phone-pad"
+              selectionColor={colors.accent}
               style={[styles.input, styles.cc]}
               accessibilityLabel="Country code"
             />
@@ -107,7 +114,8 @@ export default function PhoneScreen() {
               textContentType="telephoneNumber"
               autoComplete="tel"
               placeholder="555 123 4567"
-              placeholderTextColor={colors.creamMuted}
+              placeholderTextColor={colors.textFaint}
+              selectionColor={colors.accent}
               style={[styles.input, styles.number]}
               autoFocus
               onSubmitEditing={onSubmitNumber}
@@ -119,13 +127,17 @@ export default function PhoneScreen() {
         </Animated.View>
       ) : (
         <Animated.View key="code" entering={FadeInRight} exiting={FadeOutLeft} style={styles.step}>
-          <Text style={styles.title}>Enter the code</Text>
-          <Text style={styles.copy}>Sent to {phone}</Text>
+          <Text style={styles.title}>enter the code</Text>
+          <Text style={styles.copy}>sent to {phone}</Text>
           <Pressable onPress={() => codeRef.current?.focus()} style={styles.codeRow}>
             {Array.from({ length: CODE_LENGTH }).map((_, i) => (
               <View
                 key={i}
-                style={[styles.codeCell, i === code.length && !busy && styles.codeCellActive]}
+                style={[
+                  styles.codeCell,
+                  !!code[i] && styles.codeCellFilled,
+                  i === code.length && !busy && styles.codeCellActive,
+                ]}
               >
                 <Text style={styles.codeDigit}>{code[i] ?? ''}</Text>
               </View>
@@ -144,7 +156,7 @@ export default function PhoneScreen() {
           />
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Button
-            variant="ghost"
+            variant="secondary"
             label={resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}
             disabled={resendIn > 0 || busy}
             loading={busy && code.length === CODE_LENGTH}
@@ -156,28 +168,29 @@ export default function PhoneScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((c) => ({
   content: {
-    paddingTop: spacing.lg,
+    paddingTop: spacing.md,
     gap: spacing.xl,
   },
   back: {
-    fontFamily: fonts.bodyMedium,
-    color: colors.creamMuted,
-    fontSize: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: c.surfaceAlt,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   step: {
     gap: spacing.md,
   },
   title: {
-    fontFamily: fonts.displaySoft,
-    color: colors.cream,
-    fontSize: 34,
+    ...type.title,
+    color: c.text,
   },
   copy: {
-    fontFamily: fonts.body,
-    color: colors.creamMuted,
-    fontSize: 15,
+    ...type.body,
+    color: c.textMuted,
     marginBottom: spacing.sm,
   },
   phoneRow: {
@@ -185,18 +198,16 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   input: {
-    height: 56,
+    height: 58,
     borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.charcoalSoft,
+    backgroundColor: c.surfaceAlt,
     paddingHorizontal: 16,
-    color: colors.cream,
-    fontFamily: fonts.bodyMedium,
+    color: c.text,
+    fontFamily: fonts.semibold,
     fontSize: 20,
   },
   cc: {
-    width: 76,
+    width: 78,
     textAlign: 'center',
   },
   number: {
@@ -210,18 +221,23 @@ const styles = StyleSheet.create({
     width: 48,
     height: 60,
     borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.charcoalSoft,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    backgroundColor: c.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  codeCellFilled: {
+    backgroundColor: c.surface,
+    borderColor: c.border,
+  },
   codeCellActive: {
-    borderColor: colors.amber,
+    borderColor: c.accent,
+    backgroundColor: c.surface,
   },
   codeDigit: {
-    fontFamily: fonts.display,
-    color: colors.cream,
+    fontFamily: fonts.heavy,
+    color: c.text,
     fontSize: 26,
   },
   hiddenInput: {
@@ -231,7 +247,7 @@ const styles = StyleSheet.create({
     width: 1,
   },
   error: {
-    fontFamily: fonts.body,
-    color: colors.danger,
+    fontFamily: fonts.medium,
+    color: c.danger,
   },
-});
+}));

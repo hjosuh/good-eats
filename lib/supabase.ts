@@ -20,8 +20,9 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
 });
 
-export function foodPublicPath(userId: string, windowDate: string, kind: 'food' | 'selfie') {
-  return `${userId}/${windowDate}/${kind}.jpg`;
+/** Storage RLS reads the user id and eaten-on date from the first two folders. */
+export function postPhotoPath(userId: string, eatenOn: string, postId: string, kind: 'food' | 'selfie') {
+  return `${userId}/${eatenOn}/${postId}-${kind}.jpg`;
 }
 
 export async function signedFoodUrl(path: string | null | undefined, expiresIn = 3600) {

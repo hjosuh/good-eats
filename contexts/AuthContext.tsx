@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
+import { unregisterPush } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 import type { Profile } from '@/lib/types';
 
@@ -70,6 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session?.user?.id, refreshProfile]);
 
   const signOut = useCallback(async () => {
+    await unregisterPush().catch(() => {});
     await supabase.auth.signOut();
     setProfile(null);
   }, []);

@@ -3,27 +3,37 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StyleSheet,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
-import { colors, spacing } from '@/constants/theme';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { makeStyles } from '@/contexts/ThemeContext';
+import { spacing } from '@/constants/theme';
 
 type Props = {
   children: ReactNode;
   scroll?: boolean;
+  /** Leaves room for the floating / native tab bar. */
+  tabbed?: boolean;
   style?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
-  refreshControl?: ReactElement;
+  refreshControl?: ReactElement<any>;
 };
 
-export function Screen({ children, scroll, style, contentStyle, refreshControl }: Props) {
+export function useTabBarSpace() {
+  const insets = useSafeAreaInsets();
+  return Math.max(insets.bottom, 12) + 92;
+}
+
+export function Screen({ children, scroll, tabbed, style, contentStyle, refreshControl }: Props) {
+  const styles = useStyles();
+  const tabSpace = useTabBarSpace();
+  const bottom = tabbed ? { paddingBottom: tabSpace } : null;
+
   const body = scroll ? (
     <ScrollView
-      contentContainerStyle={[styles.content, contentStyle]}
+      contentContainerStyle={[styles.content, bottom, contentStyle]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       refreshControl={refreshControl}
@@ -31,20 +41,14 @@ export function Screen({ children, scroll, style, contentStyle, refreshControl }
       {children}
     </ScrollView>
   ) : (
-    <View style={[styles.content, contentStyle]}>{children}</View>
+    <View style={[styles.content, bottom, contentStyle]}>{children}</View>
   );
 
   return (
     <View style={styles.root}>
-      <LinearGradient
-        colors={['#1A1511', colors.charcoal, '#0E0C0A']}
-        locations={[0, 0.45, 1]}
-        style={StyleSheet.absoluteFill}
-      />
-      <View pointerEvents="none" style={styles.glow} />
       <SafeAreaView style={[styles.safe, style]} edges={['top', 'left', 'right']}>
         <KeyboardAvoidingView
-          style={{ flex: 1 }}
+          style={styles.safe}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           {body}
@@ -54,26 +58,17 @@ export function Screen({ children, scroll, style, contentStyle, refreshControl }
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((c) => ({
   root: {
     flex: 1,
-    backgroundColor: colors.charcoal,
+    backgroundColor: c.bg,
   },
   safe: {
     flex: 1,
   },
   content: {
     flexGrow: 1,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.lg - 4,
     paddingBottom: spacing.xl,
   },
-  glow: {
-    position: 'absolute',
-    top: -80,
-    right: -40,
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: 'rgba(232, 165, 75, 0.12)',
-  },
-});
+}));

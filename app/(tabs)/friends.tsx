@@ -1,18 +1,21 @@
-import { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { RefreshControl, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { PostCard } from '@/components/PostCard';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { useAuth } from '@/contexts/AuthContext';
-import { colors, fonts, spacing } from '@/constants/theme';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
+import { fonts, radii, spacing, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
+import { localDate } from '@/lib/meals';
 import { supabase } from '@/lib/supabase';
 import type { Post } from '@/lib/types';
-import { utcToday } from '@/lib/windows';
 
-export default function FriendsFeedScreen() {
+export default function FeedScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const { user } = useAuth();
   const [posted, setPosted] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -24,17 +27,15 @@ export default function FriendsFeedScreen() {
     if (!user) return;
     setMessage(null);
     try {
-      const today = utcToday();
-      const { data: mine } = await supabase
+      const today = localDate();
+      const { count } = await supabase
         .from('posts')
-        .select('id')
+        .select('id', { count: 'exact', head: true })
         .eq('user_id', user.id)
-        .eq('window_date', today)
-        .maybeSingle();
+        .eq('eaten_on', today);
 
-      const hasPosted = !!mine;
+      const hasPosted = (count ?? 0) > 0;
       setPosted(hasPosted);
-
       if (!hasPosted) {
         setPosts([]);
         return;
@@ -43,10 +44,9 @@ export default function FriendsFeedScreen() {
       const { data, error } = await supabase
         .from('posts')
         .select('*, profiles:profiles!posts_user_id_fkey(*)')
-        .eq('window_date', today)
+        .eq('eaten_on', today)
         .neq('user_id', user.id)
         .order('created_at', { ascending: false });
-
       if (error) throw error;
       setPosts((data as Post[]) ?? []);
     } catch (err) {
@@ -56,9 +56,11 @@ export default function FriendsFeedScreen() {
     }
   }, [user]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
   async function onRefresh() {
     setRefreshing(true);
@@ -70,35 +72,37 @@ export default function FriendsFeedScreen() {
   return (
     <Screen
       scroll
+      tabbed
       contentStyle={styles.content}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.amber} />
-      }
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
     >
-      <Animated.View entering={FadeIn}>
-        <Text style={styles.title}>Friends</Text>
-        <Text style={styles.subtitle}>Today’s table — unlocked after you post.</Text>
+      <Animated.View entering={FadeIn} style={styles.header}>
+        <Text style={styles.title}>feed</Text>
+        <Text style={styles.subtitle}>what your circle ate today</Text>
       </Animated.View>
 
       {message ? <Text style={styles.error}>{message}</Text> : null}
 
       {!posted && !loading ? (
         <View style={styles.gate}>
-          <Text style={styles.gateTitle}>Feed locked</Text>
-          <Text style={styles.gateCopy}>
-            Snap your meal first. Friends’ posts stay hidden until you’re on the table.
-          </Text>
-          <Button label="Go to Today" onPress={() => router.push('/(tabs)')} />
+          <Text style={styles.gateEmoji}>🔒</Text>
+          <Text style={styles.gateTitle}>no peeking yet</Text>
+          <Text style={styles.gateCopy}>post what you’re eating and today’s feed opens up.</Text>
+          <Button label="Snap my food" onPress={() => router.push('/capture')} style={styles.gateBtn} />
         </View>
       ) : null}
 
       {posted && posts.length === 0 && !loading ? (
         <View style={styles.gate}>
-          <Text style={styles.gateTitle}>Quiet so far</Text>
-          <Text style={styles.gateCopy}>
-            No friend meals yet. Add people in Circle, or wait for them to post.
-          </Text>
-          <Button variant="ghost" label="Manage circle" onPress={() => router.push('/(tabs)/manage')} />
+          <Text style={styles.gateEmoji}>🦗</Text>
+          <Text style={styles.gateTitle}>quiet table</Text>
+          <Text style={styles.gateCopy}>nobody in your circle has posted today. give them a nudge.</Text>
+          <Button
+            variant="secondary"
+            label="Go to circle"
+            onPress={() => router.push('/(tabs)/manage')}
+            style={styles.gateBtn}
+          />
         </View>
       ) : null}
 
@@ -109,40 +113,53 @@ export default function FriendsFeedScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((c) => ({
   content: {
-    paddingTop: spacing.lg,
+    paddingTop: spacing.sm,
     gap: spacing.md,
   },
+  header: {
+    gap: 2,
+    marginBottom: spacing.xs,
+  },
   title: {
-    fontFamily: fonts.displaySoft,
-    color: colors.cream,
-    fontSize: 34,
+    ...type.hero,
+    color: c.text,
   },
   subtitle: {
-    fontFamily: fonts.body,
-    color: colors.creamMuted,
-    fontSize: 14,
-    marginBottom: spacing.sm,
+    fontFamily: fonts.medium,
+    color: c.textMuted,
+    fontSize: 15,
   },
   gate: {
+    alignItems: 'center',
     gap: spacing.sm,
-    paddingVertical: spacing.xl,
+    padding: spacing.xl,
+    marginTop: spacing.lg,
+    borderRadius: radii.xl,
+    backgroundColor: c.surface,
+    borderWidth: 1,
+    borderColor: c.border,
+  },
+  gateEmoji: {
+    fontSize: 40,
   },
   gateTitle: {
-    fontFamily: fonts.displaySoft,
-    color: colors.amber,
-    fontSize: 26,
+    ...type.title,
+    fontSize: 24,
+    color: c.text,
   },
   gateCopy: {
-    fontFamily: fonts.body,
-    color: colors.creamMuted,
-    fontSize: 15,
-    lineHeight: 22,
+    ...type.body,
+    color: c.textMuted,
+    textAlign: 'center',
     marginBottom: spacing.sm,
   },
-  error: {
-    fontFamily: fonts.body,
-    color: colors.danger,
+  gateBtn: {
+    alignSelf: 'stretch',
   },
-});
+  error: {
+    fontFamily: fonts.medium,
+    color: c.danger,
+  },
+}));

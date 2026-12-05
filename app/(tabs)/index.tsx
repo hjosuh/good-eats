@@ -1,225 +1,346 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Image, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
-import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
+import { Image, Pressable, RefreshControl, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { Avatar } from '@/components/ui/Avatar';
 import { BrandMark } from '@/components/ui/BrandMark';
-import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
 import { Screen } from '@/components/ui/Screen';
 import { useAuth } from '@/contexts/AuthContext';
-import { colors, fonts, radii, spacing } from '@/constants/theme';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
+import { fonts, radii, spacing, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
-import { scheduleWindowReminder } from '@/lib/notifications';
+import { clockTime, dayStreak, greeting, localDate, mealLabel } from '@/lib/meals';
 import { signedFoodUrl, supabase } from '@/lib/supabase';
-import type { DailyWindow, Post } from '@/lib/types';
-import { ensureTodayWindow, formatCountdown, phaseForWindow, utcToday } from '@/lib/windows';
+import type { Post } from '@/lib/types';
 
-export default function TodayScreen() {
-  const { user } = useAuth();
-  const [windowRow, setWindowRow] = useState<DailyWindow | null>(null);
-  const [myPost, setMyPost] = useState<Post | null>(null);
-  const [foodPreview, setFoodPreview] = useState<string | null>(null);
-  const [now, setNow] = useState(new Date());
+type MyPost = Pick<Post, 'id' | 'eaten_on' | 'created_at' | 'food_path' | 'caption'>;
+
+export default function HomeScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const { user, profile } = useAuth();
+  const [posts, setPosts] = useState<MyPost[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
-    setError(null);
-    try {
-      const win = await ensureTodayWindow();
-      setWindowRow(win);
-      await scheduleWindowReminder(win);
-
-      const { data: post, error: postError } = await supabase
-        .from('posts')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('window_date', utcToday())
-        .maybeSingle();
-      if (postError) throw postError;
-      setMyPost(post);
-      if (post?.food_path) {
-        setFoodPreview(await signedFoodUrl(post.food_path));
-      } else {
-        setFoodPreview(null);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load today’s window.');
-    }
+    const since = new Date();
+    since.setDate(since.getDate() - 60);
+    const { data } = await supabase
+      .from('posts')
+      .select('id, eaten_on, created_at, food_path, caption')
+      .eq('user_id', user.id)
+      .gte('eaten_on', localDate(since))
+      .order('created_at', { ascending: false })
+      .limit(200);
+    setPosts((data as MyPost[]) ?? []);
+    setLoaded(true);
   }, [user]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
+  const today = localDate();
+  const todays = posts.filter((p) => p.eaten_on === today);
+  const weekStart = new Date();
+  weekStart.setDate(weekStart.getDate() - 6);
+  const thisWeek = posts.filter((p) => p.eaten_on >= localDate(weekStart)).length;
+  const streak = dayStreak(posts.map((p) => p.eaten_on), today);
+  const name = (profile?.display_name || profile?.username || '').split(' ')[0].toLowerCase();
 
-  const phase = phaseForWindow(windowRow, now);
-
-  async function onRefresh() {
-    setRefreshing(true);
-    buzz.soft();
-    await load();
-    setRefreshing(false);
+  function capture() {
+    buzz.shutter();
+    router.push('/capture');
   }
 
   return (
     <Screen
       scroll
+      tabbed
       contentStyle={styles.content}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.amber} />
+        <RefreshControl
+          refreshing={refreshing}
+          tintColor={colors.accent}
+          onRefresh={async () => {
+            setRefreshing(true);
+            await load();
+            setRefreshing(false);
+          }}
+        />
       }
     >
-      <Animated.View entering={FadeIn.duration(450)} style={styles.header}>
+      <View style={styles.topRow}>
         <BrandMark size="nav" />
-        <Text style={styles.dateLabel}>{utcToday()}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push('/(tabs)/profile')}>
+          <Avatar name={name || '?'} seed={user?.id} size={36} />
+        </Pressable>
+      </View>
+
+      <Animated.View entering={FadeInDown.duration(500)}>
+        <Text style={styles.greeting}>
+          {greeting()}
+          {name ? `,\n${name}` : ''}
+        </Text>
       </Animated.View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      {myPost ? (
-        <Animated.View entering={FadeInDown.springify()} style={styles.posted}>
-          <Text style={styles.phaseTitle}>You’re in</Text>
-          <Text style={styles.phaseCopy}>Friends’ meals are unlocked for today. Keep the flavor going.</Text>
-          {foodPreview ? (
-            <Image source={{ uri: foodPreview }} style={styles.preview} />
-          ) : null}
-          {myPost.caption ? <Text style={styles.caption}>{myPost.caption}</Text> : null}
-          <Button label="See friends" onPress={() => router.push('/(tabs)/friends')} />
-        </Animated.View>
-      ) : (
-        <Animated.View
-          key={phase}
-          entering={phase === 'open' ? ZoomIn.springify() : FadeInDown.duration(500)}
-          style={styles.panel}
+      <Animated.View entering={FadeInDown.delay(80).duration(500)}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Post what you're eating"
+          onPress={capture}
+          style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
         >
-          {phase === 'before' && windowRow ? (
-            <>
-              <Text style={styles.eyebrow}>Window opens in</Text>
-              <Text style={styles.countdown}>{formatCountdown(windowRow.opens_at, now)}</Text>
-              <Text style={styles.phaseCopy}>
-                When it hits, you’ll have 15 minutes to snap what you’re eating.
-              </Text>
-            </>
-          ) : null}
+          <View style={styles.ctaText}>
+            <Text style={styles.ctaKicker}>{mealLabel()} o’clock</Text>
+            <Text style={styles.ctaTitle}>what are you eating?</Text>
+            <Text style={styles.ctaSub}>snap it. your circle gets a ping.</Text>
+          </View>
+          <View style={styles.ctaIcon}>
+            <Icon ios="camera.fill" md="photo_camera" color={colors.accent} size={26} />
+          </View>
+        </Pressable>
+      </Animated.View>
 
-          {phase === 'open' && windowRow ? (
-            <>
-              <Text style={styles.eyebrowOpen}>Window is open</Text>
-              <Text style={styles.countdownOpen}>{formatCountdown(windowRow.closes_at, now)}</Text>
-              <Text style={styles.phaseCopy}>Food photo required. Selfie optional. Caption optional.</Text>
-              <Button
-                label="Capture meal"
-                onPress={() => {
-                  buzz.shutter();
-                  router.push('/capture');
-                }}
-              />
-            </>
-          ) : null}
+      <Animated.View entering={FadeInDown.delay(140).duration(500)} style={styles.stats}>
+        <Stat value={todays.length} label="today" />
+        <Stat value={streak} label="day streak" accent={streak >= 3} />
+        <Stat value={thisWeek} label="this week" />
+      </Animated.View>
 
-          {phase === 'after' ? (
-            <>
-              <Text style={styles.phaseTitle}>Missed today’s window</Text>
-              <Text style={styles.phaseCopy}>
-                The table closed for today. Come back tomorrow — a new window will open.
-              </Text>
-              <Button
-                variant="ghost"
-                label="Late capture (dev)"
-                onPress={() => router.push('/capture')}
-              />
-            </>
-          ) : null}
-        </Animated.View>
-      )}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>today’s plates</Text>
+        {loaded && todays.length === 0 ? (
+          <Pressable onPress={capture} style={styles.emptyCard}>
+            <Text style={styles.emptyEmoji}>🍽️</Text>
+            <Text style={styles.emptyText}>nothing yet. what’s for {mealLabel()}?</Text>
+          </Pressable>
+        ) : null}
+        {todays.map((p) => (
+          <MealRow key={p.id} post={p} />
+        ))}
+      </View>
 
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => (todays.length ? router.push('/(tabs)/friends') : capture())}
+        style={styles.feedCard}
+      >
+        <Icon
+          ios={todays.length ? 'lock.open.fill' : 'lock.fill'}
+          md={todays.length ? 'lock_open' : 'lock'}
+          color={todays.length ? colors.accent : colors.textMuted}
+          size={20}
+        />
+        <Text style={styles.feedText}>
+          {todays.length
+            ? 'feed unlocked. see what everyone’s eating →'
+            : 'post once today to unlock your circle’s feed'}
+        </Text>
+      </Pressable>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
+function Stat({ value, label, accent }: { value: number; label: string; accent?: boolean }) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.stat, accent && styles.statAccent]}>
+      <Text style={[styles.statValue, accent && styles.statValueAccent]}>
+        {value}
+        {accent ? ' 🔥' : ''}
+      </Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function MealRow({ post }: { post: MyPost }) {
+  const styles = useStyles();
+  const [uri, setUri] = useState<string | null>(null);
+  useEffect(() => {
+    signedFoodUrl(post.food_path).then(setUri);
+  }, [post.food_path]);
+  return (
+    <View style={styles.mealRow}>
+      {uri ? <Image source={{ uri }} style={styles.mealThumb} /> : <View style={styles.mealThumb} />}
+      <View style={styles.mealText}>
+        <Text style={styles.mealLabel}>{mealLabel(post.created_at)}</Text>
+        <Text style={styles.mealMeta} numberOfLines={1}>
+          {clockTime(post.created_at)}
+          {post.caption ? ` · ${post.caption}` : ''}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const useStyles = makeStyles((c) => ({
   content: {
-    paddingTop: spacing.lg,
-    gap: spacing.md,
+    paddingTop: spacing.sm,
+    gap: spacing.lg,
   },
-  header: {
+  topRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'flex-end',
   },
-  dateLabel: {
-    fontFamily: fonts.bodyMedium,
-    color: colors.creamMuted,
-    fontSize: 13,
+  greeting: {
+    ...type.hero,
+    color: c.text,
   },
-  panel: {
-    marginTop: spacing.md,
+  cta: {
+    backgroundColor: c.accent,
+    borderRadius: radii.xl,
     padding: spacing.lg,
-    borderRadius: radii.lg,
-    backgroundColor: colors.charcoalElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    shadowColor: c.accent,
+    shadowOpacity: c.scheme === 'dark' ? 0.25 : 0.3,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 6,
+  },
+  ctaPressed: {
+    transform: [{ scale: 0.985 }],
+    backgroundColor: c.accentPressed,
+  },
+  ctaText: {
+    flex: 1,
+    gap: 4,
+  },
+  ctaKicker: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: c.onAccent,
+    opacity: 0.75,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  ctaTitle: {
+    fontFamily: fonts.heavy,
+    fontSize: 24,
+    letterSpacing: -0.6,
+    color: c.onAccent,
+  },
+  ctaSub: {
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    color: c.onAccent,
+    opacity: 0.85,
+  },
+  ctaIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: c.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stats: {
+    flexDirection: 'row',
     gap: spacing.sm,
   },
-  posted: {
-    marginTop: spacing.md,
-    gap: spacing.md,
-  },
-  eyebrow: {
-    fontFamily: fonts.bodyMedium,
-    color: colors.creamMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 1.2,
-    fontSize: 12,
-  },
-  eyebrowOpen: {
-    fontFamily: fonts.bodyBold,
-    color: colors.amber,
-    textTransform: 'uppercase',
-    letterSpacing: 1.4,
-    fontSize: 12,
-  },
-  countdown: {
-    fontFamily: fonts.display,
-    color: colors.cream,
-    fontSize: 48,
-    letterSpacing: -1,
-  },
-  countdownOpen: {
-    fontFamily: fonts.display,
-    color: colors.amberHot,
-    fontSize: 52,
-    letterSpacing: -1,
-  },
-  phaseTitle: {
-    fontFamily: fonts.displaySoft,
-    color: colors.cream,
-    fontSize: 32,
-  },
-  phaseCopy: {
-    fontFamily: fonts.body,
-    color: colors.creamMuted,
-    fontSize: 15,
-    lineHeight: 22,
-    marginBottom: spacing.sm,
-  },
-  preview: {
-    width: '100%',
-    aspectRatio: 4 / 5,
+  stat: {
+    flex: 1,
+    backgroundColor: c.surface,
     borderRadius: radii.lg,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: c.border,
+    gap: 2,
   },
-  caption: {
-    fontFamily: fonts.body,
-    color: colors.cream,
+  statAccent: {
+    backgroundColor: c.accentSoft,
+    borderColor: 'transparent',
+  },
+  statValue: {
+    fontFamily: fonts.heavy,
+    fontSize: 24,
+    letterSpacing: -0.6,
+    color: c.text,
+  },
+  statValueAccent: {
+    color: c.accent,
+  },
+  statLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    color: c.textMuted,
+  },
+  section: {
+    gap: spacing.sm,
+  },
+  sectionTitle: {
+    ...type.heading,
+    color: c.text,
+  },
+  emptyCard: {
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: c.border,
+    padding: spacing.lg,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyEmoji: {
+    fontSize: 28,
+  },
+  emptyText: {
+    fontFamily: fonts.medium,
+    color: c.textMuted,
     fontSize: 15,
   },
-  error: {
-    fontFamily: fonts.body,
-    color: colors.danger,
+  mealRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 10,
+    borderRadius: radii.lg,
+    backgroundColor: c.surface,
+    borderWidth: 1,
+    borderColor: c.border,
   },
-});
+  mealThumb: {
+    width: 56,
+    height: 56,
+    borderRadius: radii.sm,
+    backgroundColor: c.surfaceAlt,
+  },
+  mealText: {
+    flex: 1,
+    gap: 2,
+  },
+  mealLabel: {
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    color: c.text,
+  },
+  mealMeta: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: c.textMuted,
+  },
+  feedCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: c.surfaceAlt,
+  },
+  feedText: {
+    flex: 1,
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: c.text,
+  },
+}));

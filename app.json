@@ -6,19 +6,19 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "goodeats",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "Good Eats needs the camera to capture today's meal.",
-        "NSPhotoLibraryUsageDescription": "Good Eats can use your library if camera capture is unavailable."
+        "NSCameraUsageDescription": "Good Eats uses the camera to snap what you're eating.",
+        "NSPhotoLibraryUsageDescription": "Good Eats lets you post a food photo from your library."
       },
       "bundleIdentifier": "com.hjosuh.goodeats",
       "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#14110F",
+        "backgroundColor": "#0F7B6C",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -51,7 +51,7 @@
         "expo-notifications",
         {
           "icon": "./assets/images/icon.png",
-          "color": "#E8A54B"
+          "color": "#0F7B6C"
         }
       ],
       [
@@ -59,7 +59,17 @@
         {
           "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#14110F"
+          "imageWidth": 180,
+          "backgroundColor": "#FAFAF7",
+          "dark": {
+            "backgroundColor": "#0E1110"
+          }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Good Eats lets you post a food photo from your library."
         }
       ]
     ],
