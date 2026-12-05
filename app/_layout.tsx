@@ -45,7 +45,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     }
 
     if (needsOnboarding(profile?.username)) {
-      if (!segments.includes('onboarding')) router.replace('/(auth)/onboarding');
+      if (!(segments as string[]).includes('onboarding')) router.replace('/(auth)/onboarding');
       return;
     }
 
