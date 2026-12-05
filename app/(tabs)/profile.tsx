@@ -1,41 +1,40 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useCallback, useState } from 'react';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { PhotoViewer, type ViewerPhoto } from '@/components/PhotoViewer';
 import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
-import { Segmented } from '@/components/ui/Segmented';
 import { useAuth } from '@/contexts/AuthContext';
-import { makeStyles, useTheme, type ThemePreference } from '@/contexts/ThemeContext';
-import { fonts, gutter, imageFade, space, type } from '@/constants/theme';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
+import { fonts, gutter, imageFade, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
+import { mealLabel, shortDate } from '@/lib/meals';
 import { signPaths } from '@/lib/photos';
-import { registerForPush, type PushStatus } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
 
-const APPEARANCE: { value: ThemePreference; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-];
+type MealTile = {
+  id: string;
+  foodUrl: string | null;
+  selfieUrl: string | null;
+  caption: string | null;
+  created_at: string;
+};
 
-type Thumb = { id: string; url: string | null };
+const GRID_GAP = 8;
 
 export default function ProfileScreen() {
   const styles = useStyles();
-  const { colors, preference, setPreference } = useTheme();
-  const { profile, refreshProfile, signOut, user } = useAuth();
-  const [name, setName] = useState(profile?.display_name ?? '');
-  const [thumbs, setThumbs] = useState<Thumb[]>([]);
+  const { colors } = useTheme();
+  const { profile, user } = useAuth();
+  const [tiles, setTiles] = useState<MealTile[]>([]);
   const [total, setTotal] = useState(0);
   const [friendCount, setFriendCount] = useState(0);
-  const [push, setPush] = useState<PushStatus | null>(null);
-  const tile = (useWindowDimensions().width - 4) / 3;
-
-  useEffect(() => setName(profile?.display_name ?? ''), [profile?.display_name]);
-  useEffect(() => {
-    if (Platform.OS !== 'web') registerForPush(false).then(setPush);
-  }, []);
+  const [viewer, setViewer] = useState<ViewerPhoto | null>(null);
+  const tileWidth = (useWindowDimensions().width - gutter * 2 - GRID_GAP * 2) / 3;
 
   useFocusEffect(
     useCallback(() => {
@@ -44,10 +43,10 @@ export default function ProfileScreen() {
         const [posts, friends] = await Promise.all([
           supabase
             .from('posts')
-            .select('id, food_path', { count: 'exact' })
+            .select('id, food_path, selfie_path, caption, created_at', { count: 'exact' })
             .eq('user_id', user.id)
             .order('created_at', { ascending: false })
-            .limit(30),
+            .limit(36),
           supabase
             .from('friendships')
             .select('id', { count: 'exact', head: true })
@@ -55,142 +54,157 @@ export default function ProfileScreen() {
             .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`),
         ]);
         const rows = posts.data ?? [];
-        const urls = await signPaths(rows.map((p) => p.food_path));
-        setThumbs(rows.map((p) => ({ id: p.id, url: urls.get(p.food_path) ?? null })));
+        const urls = await signPaths(rows.flatMap((p) => [p.food_path, p.selfie_path]));
+        setTiles(
+          rows.map((p) => ({
+            id: p.id,
+            foodUrl: urls.get(p.food_path) ?? null,
+            selfieUrl: p.selfie_path ? urls.get(p.selfie_path) ?? null : null,
+            caption: p.caption,
+            created_at: p.created_at,
+          }))
+        );
         setTotal(posts.count ?? 0);
         setFriendCount(friends.count ?? 0);
       })();
     }, [user])
   );
 
-  async function saveName() {
-    const next = name.trim() || profile?.username || '';
-    if (!user || next === (profile?.display_name ?? '')) return;
-    const { error } = await supabase.from('profiles').update({ display_name: next }).eq('id', user.id);
-    if (error) {
-      buzz.error();
-      setName(profile?.display_name ?? '');
-      return;
-    }
-    buzz.success();
-    refreshProfile();
-  }
-
   const display = profile?.display_name || profile?.username || '';
-  const pushLabel =
-    push === 'enabled' ? 'On' : push === 'denied' ? 'Off' : push === 'unavailable' ? 'Unavailable' : '';
 
   return (
-    <Screen scroll tabbed flush contentStyle={styles.content}>
-      <View style={styles.header}>
-        <Avatar name={display || '?'} size={60} />
-        <View style={styles.headerText}>
+    <Screen scroll tabbed contentStyle={styles.content}>
+      <View style={styles.topBar}>
+        <Text style={styles.screenTitle}>you</Text>
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel="Settings"
+          pressedScale={0.92}
+          onPress={() => {
+            buzz.tick();
+            router.push('/settings');
+          }}
+          style={styles.settingsBtn}
+        >
+          <Icon ios="gearshape" md="settings" color={colors.text} size={20} />
+        </PressableScale>
+      </View>
+
+      <View style={styles.heroCard}>
+        <Avatar name={display || '?'} size={62} />
+        <View style={styles.heroText}>
           <Text style={styles.name} numberOfLines={1}>
             {display.toLowerCase()}
           </Text>
-          <Text style={styles.meta}>
-            @{profile?.username} · {total} {total === 1 ? 'meal' : 'meals'} · {friendCount}{' '}
-            {friendCount === 1 ? 'friend' : 'friends'}
+          <Text style={styles.handle} numberOfLines={1}>
+            @{profile?.username}
           </Text>
-        </View>
-      </View>
-
-      {thumbs.length ? (
-        <View style={styles.grid}>
-          {thumbs.map((t) => (
-            <Image key={t.id} source={t.url ? { uri: t.url } : null} style={[styles.thumb, { width: tile }]} transition={imageFade(150)} />
-          ))}
-        </View>
-      ) : (
-        <Text style={styles.empty}>your meals show up here</Text>
-      )}
-
-      <View style={styles.settings}>
-        <Text style={styles.label}>settings</Text>
-        <Row title="Appearance" first>
-          <View style={styles.segment}>
-            <Segmented options={APPEARANCE} value={preference} onChange={setPreference} />
+          <View style={styles.stats}>
+            <Text style={styles.stat}>
+              <Text style={styles.statNum}>{total}</Text> {total === 1 ? 'meal' : 'meals'}
+            </Text>
+            <Text style={styles.dot}>·</Text>
+            <Text style={styles.stat}>
+              <Text style={styles.statNum}>{friendCount}</Text> {friendCount === 1 ? 'friend' : 'friends'}
+            </Text>
           </View>
-        </Row>
-        <Row title="Name">
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            onEndEditing={saveName}
-            onSubmitEditing={saveName}
-            returnKeyType="done"
-            placeholder={profile?.username}
-            placeholderTextColor={colors.textFaint}
-            selectionColor={colors.accent}
-            style={styles.nameInput}
-          />
-        </Row>
-        {Platform.OS !== 'web' ? (
-          <Row
-            title="Notifications"
-            onPress={push === 'denied' ? async () => setPush(await registerForPush(true)) : undefined}
-          >
-            <Text style={styles.value}>{pushLabel}</Text>
-          </Row>
-        ) : null}
-        <Row
-          title="Sign out"
-          danger
-          onPress={async () => {
-            await signOut();
-          }}
-        />
+        </View>
       </View>
-    </Screen>
-  );
-}
 
-function Row({
-  title,
-  first,
-  danger,
-  onPress,
-  children,
-}: {
-  title: string;
-  first?: boolean;
-  danger?: boolean;
-  onPress?: () => void;
-  children?: ReactNode;
-}) {
-  const styles = useStyles();
-  if (!onPress) {
-    return (
-      <View style={[styles.row, !first && styles.divider]}>
-        <Text style={[styles.rowTitle, danger && styles.danger]}>{title}</Text>
-        {children}
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.label}>your plates</Text>
+          {total > 0 ? <Text style={styles.count}>{total}</Text> : null}
+        </View>
+
+        {tiles.length ? (
+          <View style={styles.grid}>
+            {tiles.map((t) => (
+              <PressableScale
+                key={t.id}
+                accessibilityRole="button"
+                accessibilityLabel="Open meal photo"
+                pressedScale={0.96}
+                onPress={() => {
+                  if (!t.foodUrl) return;
+                  buzz.tick();
+                  setViewer({
+                    foodUrl: t.foodUrl,
+                    selfieUrl: t.selfieUrl,
+                    authorName: display,
+                    meta: `${mealLabel(t.created_at)} · ${shortDate(t.created_at)}`,
+                    caption: t.caption,
+                  });
+                }}
+                style={[styles.tile, { width: tileWidth }]}
+              >
+                <Image
+                  source={t.foodUrl ? { uri: t.foodUrl } : null}
+                  style={styles.tileImage}
+                  contentFit="cover"
+                  transition={imageFade(150)}
+                />
+              </PressableScale>
+            ))}
+          </View>
+        ) : (
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIcon}>
+              <Icon ios="camera.fill" md="photo_camera" color={colors.textMuted} size={20} />
+            </View>
+            <Text style={styles.emptyTitle}>no plates yet</Text>
+            <Text style={styles.emptyCopy}>every meal you post shows up here.</Text>
+            <Button
+              label="Post a meal"
+              size="sm"
+              onPress={() => router.push('/capture')}
+              style={styles.emptyBtn}
+            />
+          </View>
+        )}
       </View>
-    );
-  }
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, !first && styles.divider, pressed && styles.rowPressed]}
-    >
-      <Text style={[styles.rowTitle, danger && styles.danger]}>{title}</Text>
-      {children}
-    </Pressable>
+
+      <PhotoViewer photo={viewer} onClose={() => setViewer(null)} />
+    </Screen>
   );
 }
 
 const useStyles = makeStyles((c) => ({
   content: {
-    paddingTop: space.lg,
+    paddingTop: space.sm,
     gap: space.xl,
   },
-  header: {
-    paddingHorizontal: gutter,
+  topBar: {
+    paddingTop: space.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  screenTitle: {
+    ...type.display,
+    color: c.text,
+  },
+  settingsBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.lg,
+    padding: space.lg + 2,
+    borderRadius: radii.lg,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
   },
-  headerText: {
+  heroText: {
     flex: 1,
     gap: 2,
   },
@@ -198,67 +212,91 @@ const useStyles = makeStyles((c) => ({
     ...type.title,
     color: c.text,
   },
-  meta: {
+  handle: {
     ...type.meta,
     color: c.textMuted,
   },
-  grid: {
+  stats: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 2,
+    alignItems: 'center',
+    gap: space.sm,
+    marginTop: space.xs + 2,
   },
-  thumb: {
-    aspectRatio: 4 / 5,
-    backgroundColor: c.fill,
-  },
-  empty: {
-    ...type.body,
+  stat: {
+    ...type.meta,
     color: c.textMuted,
-    paddingHorizontal: gutter,
   },
-  settings: {
-    paddingHorizontal: gutter,
-    gap: space.xs,
+  statNum: {
+    fontFamily: fonts.bold,
+    color: c.text,
+  },
+  dot: {
+    ...type.meta,
+    color: c.textFaint,
+  },
+  section: {
+    gap: space.md,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
   },
   label: {
     ...type.label,
     color: c.textMuted,
   },
-  row: {
-    minHeight: 54,
+  count: {
+    ...type.meta,
+    color: c.textFaint,
+  },
+  grid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: GRID_GAP,
+  },
+  tile: {
+    aspectRatio: 4 / 5,
+    borderRadius: radii.md,
+    overflow: 'hidden',
+    backgroundColor: c.fill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
+  },
+  tileImage: {
+    width: '100%',
+    height: '100%',
+  },
+  emptyCard: {
+    padding: space.xl + 8,
+    borderRadius: radii.lg,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.lg,
+    gap: space.xs + 2,
   },
-  rowPressed: {
-    opacity: 0.6,
+  emptyIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: c.fill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: space.xs,
   },
-  divider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: c.hairline,
-  },
-  rowTitle: {
-    ...type.body,
+  emptyTitle: {
+    ...type.name,
     fontSize: 16,
     color: c.text,
   },
-  danger: {
-    color: c.danger,
-  },
-  value: {
-    ...type.body,
+  emptyCopy: {
+    ...type.meta,
     color: c.textMuted,
+    textAlign: 'center',
   },
-  segment: {
-    width: 210,
-  },
-  nameInput: {
-    flex: 1,
-    textAlign: 'right',
-    fontFamily: fonts.medium,
-    fontSize: 16,
-    color: c.textMuted,
-    paddingVertical: space.md,
+  emptyBtn: {
+    marginTop: space.md,
   },
 }));

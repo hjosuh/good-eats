@@ -6,6 +6,7 @@ export type Palette = {
   scheme: ColorScheme;
   bg: string;
   surface: string;
+  card: string;
   fill: string;
   text: string;
   textMuted: string;
@@ -16,6 +17,7 @@ export type Palette = {
   onAccent: string;
   hairline: string;
   danger: string;
+  dangerSoft: string;
   scrim: string;
 };
 
@@ -24,33 +26,37 @@ export const palettes: Record<ColorScheme, Palette> = {
     scheme: 'light',
     bg: '#FFFFFF',
     surface: '#FFFFFF',
-    fill: '#F3F3F0',
+    card: '#F7F7F5',
+    fill: '#F2F2EE',
     text: '#0D1412',
-    textMuted: '#6A716E',
-    textFaint: '#A3A9A6',
+    textMuted: '#666E6B',
+    textFaint: '#9FA6A3',
     accent: '#0B5F54',
     accentPressed: '#084A41',
-    accentSoft: '#E6F0EE',
+    accentSoft: '#E6F1EF',
     onAccent: '#FFFFFF',
-    hairline: 'rgba(13, 20, 18, 0.1)',
+    hairline: 'rgba(13, 20, 18, 0.08)',
     danger: '#C93C3C',
-    scrim: 'rgba(6, 10, 9, 0.4)',
+    dangerSoft: 'rgba(201, 60, 60, 0.09)',
+    scrim: 'rgba(6, 10, 9, 0.45)',
   },
   dark: {
     scheme: 'dark',
-    bg: '#07090A',
-    surface: '#111415',
-    fill: '#191D1E',
-    text: '#F2F4F3',
-    textMuted: '#8D9592',
-    textFaint: '#596260',
+    bg: '#080A0B',
+    surface: '#121617',
+    card: '#131719',
+    fill: '#1C2123',
+    text: '#F3F5F4',
+    textMuted: '#8E9794',
+    textFaint: '#596360',
     accent: '#3AA894',
     accentPressed: '#2F8E7D',
-    accentSoft: 'rgba(58, 168, 148, 0.14)',
+    accentSoft: 'rgba(58, 168, 148, 0.15)',
     onAccent: '#04110E',
-    hairline: 'rgba(242, 244, 243, 0.09)',
-    danger: '#EB6B6B',
-    scrim: 'rgba(0, 0, 0, 0.6)',
+    hairline: 'rgba(243, 245, 244, 0.09)',
+    danger: '#EF6F6F',
+    dangerSoft: 'rgba(239, 111, 111, 0.13)',
+    scrim: 'rgba(0, 0, 0, 0.65)',
   },
 };
 
@@ -64,12 +70,13 @@ export const space = {
 };
 
 /** Horizontal page gutter. */
-export const gutter = 16;
+export const gutter = 20;
 
 export const radii = {
   sm: 10,
   md: 14,
   lg: 18,
+  xl: 22,
   pill: 999,
 };
 
@@ -83,11 +90,11 @@ export const fonts = {
 
 export const type = {
   display: { fontFamily: fonts.heavy, fontSize: 32, letterSpacing: -1.1, lineHeight: 36 },
-  title: { fontFamily: fonts.bold, fontSize: 24, letterSpacing: -0.7, lineHeight: 29 },
+  title: { fontFamily: fonts.bold, fontSize: 22, letterSpacing: -0.6, lineHeight: 27 },
   name: { fontFamily: fonts.semibold, fontSize: 15, letterSpacing: -0.2 },
-  body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21 },
+  body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22 },
   meta: { fontFamily: fonts.medium, fontSize: 13 },
-  label: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase' },
+  label: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
 } as const;
 
 export const motion = {

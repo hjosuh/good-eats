@@ -62,7 +62,9 @@ const useStyles = makeStyles((c) => ({
     backgroundColor: c.accent,
   },
   secondary: {
-    backgroundColor: c.fill,
+    backgroundColor: c.scheme === 'dark' ? c.fill : '#FFFFFF',
+    borderWidth: 1,
+    borderColor: c.hairline,
   },
   plain: {
     backgroundColor: 'transparent',

@@ -1,4 +1,4 @@
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { fonts } from '@/constants/theme';
 
@@ -11,6 +11,8 @@ export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
         height: size,
         borderRadius: size / 2,
         backgroundColor: colors.fill,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.hairline,
         alignItems: 'center',
         justifyContent: 'center',
       }}

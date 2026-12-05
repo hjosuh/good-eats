@@ -128,7 +128,6 @@ function Provider({
 const useStyles = makeStyles((c) => ({
   content: {
     justifyContent: 'space-between',
-    paddingBottom: space.xl,
   },
   hero: {
     flex: 1,

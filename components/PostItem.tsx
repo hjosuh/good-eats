@@ -8,14 +8,14 @@ import type { Post } from '@/lib/types';
 
 export type FeedPost = Post & { foodUrl: string | null; selfieUrl: string | null };
 
-export function PostItem({ post }: { post: FeedPost }) {
+export function PostItem({ post, onOpenPhoto }: { post: FeedPost; onOpenPhoto?: (post: FeedPost) => void }) {
   const styles = useStyles();
   const name = post.profiles?.display_name || post.profiles?.username || 'friend';
 
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
-        <Avatar name={name} size={32} />
+        <Avatar name={name} size={34} />
         <Text style={styles.name} numberOfLines={1}>
           {name.toLowerCase()}
         </Text>
@@ -23,7 +23,11 @@ export function PostItem({ post }: { post: FeedPost }) {
           {mealLabel(post.created_at)} · {timeAgo(post.created_at)}
         </Text>
       </View>
-      <MealPhoto food={post.foodUrl} selfie={post.selfieUrl} />
+      <MealPhoto
+        food={post.foodUrl}
+        selfie={post.selfieUrl}
+        onPress={post.foodUrl && onOpenPhoto ? () => onOpenPhoto(post) : undefined}
+      />
       {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
     </View>
   );
@@ -52,5 +56,6 @@ const useStyles = makeStyles((c) => ({
   caption: {
     ...type.body,
     color: c.text,
+    paddingHorizontal: 2,
   },
 }));

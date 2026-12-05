@@ -80,7 +80,6 @@ export default function OnboardingScreen() {
 const useStyles = makeStyles((c) => ({
   content: {
     paddingTop: space.xxl,
-    paddingBottom: space.xl,
   },
   form: {
     gap: space.md,

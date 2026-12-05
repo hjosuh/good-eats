@@ -164,7 +164,6 @@ export default function PhoneScreen() {
 const useStyles = makeStyles((c) => ({
   content: {
     paddingTop: space.sm,
-    paddingBottom: space.xl,
   },
   back: {
     width: 32,

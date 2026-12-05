@@ -10,7 +10,7 @@ import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { motion, space, type } from '@/constants/theme';
+import { motion, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { supabase } from '@/lib/supabase';
 import type { Friendship, Profile } from '@/lib/types';
@@ -177,7 +177,7 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.section}>
       <Text style={styles.label}>{label}</Text>
-      <View>{children}</View>
+      <View style={styles.card}>{children}</View>
     </Animated.View>
   );
 }
@@ -186,19 +186,17 @@ function Person({ profile, first, children }: { profile?: Profile | null; first?
   const styles = useStyles();
   const name = profile?.display_name || profile?.username || 'friend';
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, !first && styles.divider]}>
       <Avatar name={name} size={40} />
-      <View style={[styles.rowBody, !first && styles.divider]}>
-        <View style={styles.rowText}>
-          <Text style={styles.name} numberOfLines={1}>
-            {name.toLowerCase()}
-          </Text>
-          <Text style={styles.handle} numberOfLines={1}>
-            @{profile?.username}
-          </Text>
-        </View>
-        {children}
+      <View style={styles.rowText}>
+        <Text style={styles.name} numberOfLines={1}>
+          {name.toLowerCase()}
+        </Text>
+        <Text style={styles.handle} numberOfLines={1}>
+          @{profile?.username}
+        </Text>
       </View>
+      {children}
     </View>
   );
 }
@@ -211,22 +209,26 @@ const useStyles = makeStyles((c) => ({
   title: {
     ...type.display,
     color: c.text,
+    paddingTop: space.xs,
   },
   section: {
-    gap: space.xs,
+    gap: space.sm,
   },
   label: {
     ...type.label,
     color: c.textMuted,
+    paddingLeft: 4,
+  },
+  card: {
+    borderRadius: radii.lg,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
+    paddingHorizontal: space.lg,
   },
   row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-  },
-  rowBody: {
-    flex: 1,
-    minHeight: 64,
+    minHeight: 66,
+    paddingVertical: space.sm,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
@@ -237,7 +239,7 @@ const useStyles = makeStyles((c) => ({
   },
   rowText: {
     flex: 1,
-    gap: 1,
+    gap: 2,
   },
   name: {
     ...type.name,
@@ -254,7 +256,7 @@ const useStyles = makeStyles((c) => ({
   muted: {
     ...type.body,
     color: c.textMuted,
-    paddingVertical: space.md,
+    paddingVertical: space.lg,
   },
   error: {
     ...type.meta,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { makeStyles } from '@/contexts/ThemeContext';
 import { fonts, radii } from '@/constants/theme';
@@ -58,31 +58,35 @@ const useStyles = makeStyles((c) => ({
   track: {
     flexDirection: 'row',
     padding: PAD,
-    borderRadius: radii.pill,
-    backgroundColor: c.fill,
+    borderRadius: radii.md,
+    backgroundColor: c.scheme === 'dark' ? c.bg : c.fill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
   },
   thumb: {
     position: 'absolute',
     top: PAD,
     bottom: PAD,
     left: PAD,
-    borderRadius: radii.pill,
-    backgroundColor: c.scheme === 'dark' ? c.textFaint : c.surface,
+    borderRadius: radii.md - 3,
+    backgroundColor: c.scheme === 'dark' ? '#282F31' : '#FFFFFF',
+    borderWidth: c.scheme === 'dark' ? StyleSheet.hairlineWidth : 0,
+    borderColor: 'rgba(255,255,255,0.08)',
     shadowColor: '#000',
-    shadowOpacity: c.scheme === 'dark' ? 0 : 0.08,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
+    shadowOpacity: c.scheme === 'dark' ? 0.25 : 0.08,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   item: {
     flex: 1,
-    height: 32,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
   },
   text: {
     fontFamily: fonts.medium,
-    fontSize: 13,
+    fontSize: 14,
     color: c.textMuted,
   },
   textActive: {

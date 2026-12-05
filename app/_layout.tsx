@@ -106,6 +106,7 @@ function ThemedApp() {
         >
           <Stack.Screen name="(auth)" />
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen
             name="capture"
             options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}

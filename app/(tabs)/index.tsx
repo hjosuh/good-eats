@@ -3,6 +3,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View }
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
+import { PhotoViewer, type ViewerPhoto } from '@/components/PhotoViewer';
 import { PostItem, type FeedPost } from '@/components/PostItem';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
@@ -12,17 +13,26 @@ import { Screen } from '@/components/ui/Screen';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { gutter, imageFade, motion, radii, space, type } from '@/constants/theme';
-import { localDate } from '@/lib/meals';
+import { buzz } from '@/lib/haptics';
+import { localDate, mealLabel, timeAgo } from '@/lib/meals';
 import { signPaths } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import type { Post } from '@/lib/types';
 
-type Mine = { id: string; food_path: string; created_at: string; url: string | null };
+type Mine = {
+  id: string;
+  food_path: string;
+  selfie_path: string | null;
+  caption: string | null;
+  created_at: string;
+  foodUrl: string | null;
+  selfieUrl: string | null;
+};
 
 export default function FeedScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [loaded, setLoaded] = useState(false);
   const [mine, setMine] = useState<Mine[]>([]);
   const [posts, setPosts] = useState<FeedPost[]>([]);
@@ -30,6 +40,7 @@ export default function FeedScreen() {
   const [friendCount, setFriendCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<ViewerPhoto | null>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -38,7 +49,7 @@ export default function FeedScreen() {
       const [mineRes, friendsRes] = await Promise.all([
         supabase
           .from('posts')
-          .select('id, food_path, created_at')
+          .select('id, food_path, selfie_path, caption, created_at')
           .eq('user_id', user.id)
           .eq('eaten_on', today)
           .order('created_at', { ascending: false }),
@@ -68,10 +79,16 @@ export default function FeedScreen() {
       }
 
       const urls = await signPaths([
-        ...myPosts.map((p) => p.food_path),
+        ...myPosts.flatMap((p) => [p.food_path, p.selfie_path]),
         ...feed.flatMap((p) => [p.food_path, p.selfie_path]),
       ]);
-      setMine(myPosts.map((p) => ({ ...p, url: urls.get(p.food_path) ?? null })));
+      setMine(
+        myPosts.map((p) => ({
+          ...p,
+          foodUrl: urls.get(p.food_path) ?? null,
+          selfieUrl: p.selfie_path ? urls.get(p.selfie_path) ?? null : null,
+        }))
+      );
       setPosts(
         feed.map((p) => ({
           ...p,
@@ -95,6 +112,12 @@ export default function FeedScreen() {
 
   const unlocked = mine.length > 0;
   const openCamera = () => router.push('/capture');
+  const myName = profile?.display_name || profile?.username || 'you';
+
+  function openViewer(photo: ViewerPhoto) {
+    buzz.tick();
+    setViewer(photo);
+  }
 
   return (
     <Screen
@@ -115,7 +138,7 @@ export default function FeedScreen() {
       }
     >
       <View style={styles.header}>
-        <BrandMark size={24} />
+        <BrandMark size={26} />
         <PressableScale
           accessibilityRole="button"
           accessibilityLabel="Post a meal"
@@ -135,13 +158,37 @@ export default function FeedScreen() {
             <Animated.View entering={FadeIn.duration(motion.enter)}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
                 {mine.map((p) => (
-                  <Image key={p.id} source={p.url ? { uri: p.url } : null} style={styles.thumb} transition={imageFade(150)} />
+                  <PressableScale
+                    key={p.id}
+                    accessibilityRole="button"
+                    accessibilityLabel="View your meal"
+                    pressedScale={0.94}
+                    onPress={() =>
+                      p.foodUrl &&
+                      openViewer({
+                        foodUrl: p.foodUrl,
+                        selfieUrl: p.selfieUrl,
+                        authorName: myName,
+                        meta: `${mealLabel(p.created_at)} · ${timeAgo(p.created_at)}`,
+                        caption: p.caption,
+                      })
+                    }
+                    style={styles.thumbWrap}
+                  >
+                    <Image
+                      source={p.foodUrl ? { uri: p.foodUrl } : null}
+                      style={styles.thumbImage}
+                      contentFit="cover"
+                      transition={imageFade(150)}
+                    />
+                  </PressableScale>
                 ))}
                 <PressableScale
                   accessibilityRole="button"
                   accessibilityLabel="Post another meal"
+                  pressedScale={0.94}
                   onPress={openCamera}
-                  style={[styles.thumb, styles.addThumb]}
+                  style={[styles.thumbWrap, styles.addThumb]}
                 >
                   <Icon ios="plus" md="add" color={colors.textMuted} size={20} />
                 </PressableScale>
@@ -157,7 +204,9 @@ export default function FeedScreen() {
                 onPress={openCamera}
                 style={styles.locked}
               >
-                <Icon ios="lock.fill" md="lock" color={colors.textMuted} size={22} />
+                <View style={styles.lockBadge}>
+                  <Icon ios="lock.fill" md="lock" color={colors.textMuted} size={20} />
+                </View>
                 <Text style={styles.lockedTitle}>post to see today’s feed</Text>
                 <Text style={styles.lockedMeta}>
                   {circlePosted > 0
@@ -185,38 +234,54 @@ export default function FeedScreen() {
             </Animated.View>
           ) : null}
 
-          {unlocked
-            ? posts.map((post, i) => (
+          {unlocked && posts.length > 0 ? (
+            <View style={styles.feedList}>
+              {posts.map((post, i) => (
                 <Animated.View
                   key={post.id}
                   entering={FadeInDown.duration(motion.enter).delay(Math.min(i, 6) * 45)}
                 >
-                  <PostItem post={post} />
+                  <PostItem
+                    post={post}
+                    onOpenPhoto={(p) =>
+                      p.foodUrl &&
+                      openViewer({
+                        foodUrl: p.foodUrl,
+                        selfieUrl: p.selfieUrl,
+                        authorName: p.profiles?.display_name || p.profiles?.username || 'friend',
+                        meta: `${mealLabel(p.created_at)} · ${timeAgo(p.created_at)}`,
+                        caption: p.caption,
+                      })
+                    }
+                  />
                 </Animated.View>
-              ))
-            : null}
+              ))}
+            </View>
+          ) : null}
         </>
       )}
+
+      <PhotoViewer photo={viewer} onClose={() => setViewer(null)} />
     </Screen>
   );
 }
 
 const useStyles = makeStyles((c) => ({
   content: {
-    gap: space.xl + 8,
+    paddingTop: space.sm,
   },
   header: {
     paddingHorizontal: gutter,
-    paddingTop: space.sm,
+    paddingTop: space.xs,
+    paddingBottom: space.lg,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: -space.md,
   },
   camera: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: c.accent,
     alignItems: 'center',
     justifyContent: 'center',
@@ -226,13 +291,20 @@ const useStyles = makeStyles((c) => ({
   },
   strip: {
     paddingHorizontal: gutter,
-    gap: space.sm,
+    gap: space.sm + 2,
   },
-  thumb: {
-    width: 52,
-    height: 65,
-    borderRadius: radii.sm,
+  thumbWrap: {
+    width: 60,
+    height: 75,
+    borderRadius: radii.md,
+    overflow: 'hidden',
     backgroundColor: c.fill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
+  },
+  thumbImage: {
+    width: '100%',
+    height: '100%',
   },
   addThumb: {
     alignItems: 'center',
@@ -245,25 +317,40 @@ const useStyles = makeStyles((c) => ({
   rule: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: c.hairline,
-    marginTop: space.xl,
+    marginTop: space.lg + 4,
+    marginBottom: space.xl,
+  },
+  feedList: {
+    gap: space.xl + 8,
   },
   lockedWrap: {
     paddingHorizontal: gutter,
+    paddingTop: space.xs,
   },
   locked: {
     aspectRatio: 4 / 5,
-    borderRadius: radii.lg,
-    backgroundColor: c.fill,
+    borderRadius: radii.xl,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.sm,
-    padding: space.xl,
+    padding: space.xl + 8,
+  },
+  lockBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: c.fill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: space.xs,
   },
   lockedTitle: {
     ...type.title,
     color: c.text,
     textAlign: 'center',
-    marginTop: space.sm,
   },
   lockedMeta: {
     ...type.meta,
@@ -272,7 +359,8 @@ const useStyles = makeStyles((c) => ({
   },
   lockedButton: {
     marginTop: space.lg,
-    alignSelf: 'stretch',
+    width: '100%',
+    maxWidth: 240,
   },
   empty: {
     alignItems: 'center',
@@ -287,6 +375,6 @@ const useStyles = makeStyles((c) => ({
     ...type.meta,
     color: c.danger,
     paddingHorizontal: gutter,
+    marginBottom: space.md,
   },
 }));
-

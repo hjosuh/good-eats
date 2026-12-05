@@ -17,13 +17,15 @@ type Props = {
 
 export function useTabBarSpace() {
   const insets = useSafeAreaInsets();
-  return Math.max(insets.bottom, 12) + 84;
+  return Math.max(insets.bottom, 14) + 88;
 }
 
 export function Screen({ children, scroll, tabbed, flush, contentStyle, refreshControl }: Props) {
   const styles = useStyles();
+  const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
-  const pad = [styles.content, !flush && styles.gutter, tabbed && { paddingBottom: tabSpace }, contentStyle];
+  const bottomPad = tabbed ? tabSpace : Math.max(insets.bottom, 16) + 20;
+  const pad = [styles.content, !flush && styles.gutter, contentStyle, { paddingBottom: bottomPad }];
 
   return (
     <View style={styles.root}>
@@ -57,7 +59,6 @@ const useStyles = makeStyles((c) => ({
   },
   content: {
     flexGrow: 1,
-    paddingBottom: 32,
   },
   gutter: {
     paddingHorizontal: gutter,

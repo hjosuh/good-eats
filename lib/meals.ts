@@ -28,3 +28,7 @@ export function timeAgo(iso: string, now = Date.now()) {
 export function clockTime(at: Date | string) {
   return new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
 }
+
+export function shortDate(at: Date | string) {
+  return new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' }).toLowerCase();
+}

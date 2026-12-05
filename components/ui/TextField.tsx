@@ -34,16 +34,16 @@ const useStyles = makeStyles((c) => ({
   field: {
     height: 48,
     borderRadius: radii.md,
-    backgroundColor: c.fill,
+    backgroundColor: c.card,
     paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     borderWidth: 1,
-    borderColor: 'transparent',
+    borderColor: c.hairline,
   },
   focused: {
-    borderColor: c.hairline,
+    borderColor: c.accent,
     backgroundColor: c.surface,
   },
   input: {
