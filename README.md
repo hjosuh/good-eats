@@ -154,6 +154,18 @@ one-time steps first: upload the very first `.aab` by hand in Play Console → T
 and give EAS a Google service account JSON key (Play Console access, upload with `npx eas credentials -p android`
 → Google Service Account). Never commit that key.
 
+When the Expo account runs out of free build credits ("This account has used its builds from the Free plan
+this month"), build on a Mac instead; local builds use no credits, keep EAS-managed signing and still bump the
+remote build number. iOS needs Xcode, CocoaPods and fastlane (`brew install cocoapods fastlane`); Android needs
+JDK 17 (`brew install openjdk@17`) and the Android SDK with its licenses accepted.
+
+```bash
+npx eas build --platform ios --profile production --local --output ~/Downloads/good-eats-ios.ipa
+npx eas submit --platform ios --profile production --path ~/Downloads/good-eats-ios.ipa   # submissions are not limited
+JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ANDROID_HOME=~/Library/Android/sdk \
+  npx eas build --platform android --profile android-apk --local --output ~/Downloads/good-eats.apk
+```
+
 The database sends pushes itself (`private.send_push`, via `pg_net`). The `jhou` Expo account has enhanced
 push security on, so Expo answers `403 UNAUTHORIZED` unless the request carries an access token. Production
 uses the token of a Viewer-only robot user, **good eats push (supabase)**, stored in Supabase Vault as
