@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ListFormSheet } from '@/components/recs/ListFormSheet';
+import { useSafetySheet } from '@/components/SafetySheet';
 import {
   AvatarStack,
   Card,
@@ -227,6 +228,11 @@ function PlaceListView({ id: rawId }: { id: string }) {
     }, [load])
   );
 
+  const safety = useSafetySheet(() => {
+    if (router.canGoBack()) router.back();
+    else load();
+  });
+
   const owner = !!list && list.owner_id === user?.id;
   const member = !!list && !owner && members.some((m) => m.id === user?.id);
   const canEdit = owner || member;
@@ -376,6 +382,16 @@ function PlaceListView({ id: rawId }: { id: string }) {
             {owner ? (
               <IconButton ios="pencil" md="edit" label="edit list" onPress={() => setFormOpen(true)} />
             ) : null}
+            {!canEdit && user && list.kind === 'custom' ? (
+              <IconButton
+                ios="ellipsis"
+                md="more_horiz"
+                label="report or block"
+                onPress={() =>
+                  safety.open({ type: 'list', id: list.id, userId: list.owner_id, name: personName(list.owner) })
+                }
+              />
+            ) : null}
           </>
         }
       />
@@ -477,6 +493,7 @@ function PlaceListView({ id: rawId }: { id: string }) {
           onChange={setMembers}
         />
       ) : null}
+      {safety.sheet}
     </Screen>
   );
 }

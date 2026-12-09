@@ -65,6 +65,42 @@ Database regression checks: run `psql -v ON_ERROR_STOP=1 -f tests/db-policies.sq
 empty, disposable local PostgreSQL database only. The test builds an auth/storage fixture, applies
 the migrations, checks response/photo/avatar permissions and metadata constraints, then rolls back.
 
+## Legal pages
+
+The app's legal links use the published policy pages:
+
+- Privacy: `https://hourzn.github.io/good-eats-policy/`
+- Terms: `https://hourzn.github.io/good-eats-policy/terms/`
+- Account deletion: `https://hourzn.github.io/good-eats-policy/#delete-account`
+
+`lib/legal.ts` supplies the in-app links. The corresponding source documents in `docs/` should stay aligned
+with actual behavior, providers, retention, and permissions, and their effective dates should be updated
+when practices change.
+
+Still open: a private support email (contact is a public GitHub issue for now). Confirm regional legal
+obligations before publishing.
+
+## Safety and account deletion
+
+Store rules (Apple 1.2 / 5.1.1(v), Google Play UGC) need report, block and in-app deletion:
+
+- **Report**: the `…` menu on others' plates, comments, reviews, lists and profiles, plus `report` on a
+  reaction selfie (`components/SafetySheet.tsx`, `lib/safety.ts`). `report_content` stores a row in
+  `content_reports`, hides the item from the reporter, and pushes every `app_admins` member. Triage in the
+  dashboard: `select * from content_reports where status = 'open'`, then remove the content or user and set
+  `status` to `actioned` or `dismissed`. The legal pages promise review within 24 hours.
+- **Block**: the app deletes the friendship row, then calls `block_foodie`. Restrictive RLS on posts,
+  comments, reactions, reviews, lists, recs and friendships hides both sides; the blocked user can't see the
+  blocker's profile. Unblock in Settings or on the profile.
+- **Delete account**: Settings → legal → delete account opens a confirm sheet, then calls the
+  `delete-account` Edge Function (`verify_jwt` off; it checks the bearer token itself). The user to delete
+  comes only from that token, never from the request body, so nobody can delete someone else. It removes the user's storage files, revokes Sign in with Apple
+  when given an authorization code, then deletes the auth user, which cascades through every table.
+  Apple revocation needs these Edge Function secrets (Dashboard → Edge Functions → Secrets):
+  `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (the `.p8` contents) and optionally
+  `APPLE_CLIENT_ID` (defaults to `com.hjosuh.goodeats`). Without them deletion still works but revocation
+  is skipped.
+
 ## Push notifications
 
 Pushes ("maya just ate 🍽️", nudges) need an EAS project id:
@@ -73,9 +109,17 @@ Pushes ("maya just ate 🍽️", nudges) need an EAS project id:
 npx eas init        # writes extra.eas.projectId into app.json
 ```
 
-Then sign in on a physical iPhone (Expo Go works on iOS). Android push needs a development build
-(`npx eas build --profile development --platform android`); Expo Go on Android no longer supports push.
-Without a project id the app runs normally and simply skips push registration.
+Without a project id the app runs normally and simply skips push registration. Android push works in
+standalone APKs and development builds, not in Expo Go on Android. It needs two separate Firebase files:
+
+- Download `google-services.json` for `com.hjosuh.goodeats` from Firebase Project settings → General
+  and put it next to `app.json` before building. This client config is bundled into the Android app.
+- In Expo project settings → Credentials → Android → `com.hjosuh.goodeats`, configure the **FCM V1
+  service account key** for the same Firebase project. Keep this private JSON out of the repo;
+  it is not the client config or the Google Play submission key.
+
+After installing the rebuilt APK, sign in, allow notifications, and have another foodie send a nudge
+while the app is in the background to verify delivery.
 
 To get an installable Android APK (universal, any device; sideload it, no Play Store needed):
 
@@ -210,7 +254,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
 - Lists — your been, want-to-try and custom lists, plus shared and featured lists. A list shows ranked spots with scores. Spots are added from a spot's "add to list" sheet. You can edit a list, share it with foodies (they can add spots too), make it public, or feature it (admins)
 - Foodie profile — top spots, all rated spots and their lists, visible to everyone; taste match once you are foodies. An incoming request shows **accept** and **decline** buttons
 - You — profile card with a tappable profile photo (take, choose, or remove), a spot count, been and lists tiles, month-grouped Memories and a photo Calendar with daily plate counts; load older months without a 36-post cutoff
-- Settings — a borderless list: username, display name (edit in place), appearance, notifications (native), sign out, app version
+- Settings — a borderless list: username, display name (edit in place), appearance, notifications (native), blocked foodies, legal links + delete account (confirm sheet), sign out, app version
 
 On startup, auth routing waits for both the saved session and that user's profile before choosing
 home or username onboarding. The launch screen matches the app icon (the white "good eats." wordmark on

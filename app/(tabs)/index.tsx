@@ -15,6 +15,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { songPreviewsSupported, useSongFocus } from '@/contexts/SongPreviewContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { gutter, imageFade, motion, radii, space, type } from '@/constants/theme';
+import { useSafetySheet } from '@/components/SafetySheet';
 import { buzz } from '@/lib/haptics';
 import { errorText } from '@/lib/copy';
 import { localDate } from '@/lib/meals';
@@ -109,6 +110,8 @@ export default function FeedScreen() {
       setLoaded(true);
     }
   }, [user]);
+
+  const safety = useSafetySheet(() => load());
 
   useFocusEffect(
     useCallback(() => {
@@ -283,6 +286,14 @@ export default function FeedScreen() {
                   <PostItem
                     post={post}
                     onOpen={(p, action) => openViewer(p.id, false, action)}
+                    onMore={(p) =>
+                      safety.open({
+                        type: 'post',
+                        id: p.id,
+                        userId: p.user_id,
+                        name: p.profiles?.display_name || p.profiles?.username || 'foodie',
+                      })
+                    }
                   />
                 </Animated.View>
               ))}
@@ -293,7 +304,11 @@ export default function FeedScreen() {
 
       <PostViewer posts={viewer?.own ? mine : posts} startId={viewer?.id ?? null} startAction={viewer?.action}
         authorName={viewer?.own ? myName : undefined} authorAvatar={profile?.avatar_url}
-        onClose={closeViewer} />
+        onClose={closeViewer} onHidden={() => {
+          closeViewer();
+          load();
+        }} />
+      {safety.sheet}
     </Screen>
   );
 }

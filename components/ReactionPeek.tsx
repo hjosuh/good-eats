@@ -27,6 +27,7 @@ export type ReactionPeekData = {
   name: string;
   createdAt: string;
   own: boolean;
+  userId: string;
   origin: PeekOrigin | null;
 };
 
@@ -45,11 +46,14 @@ export function ReactionPeek({
   peek,
   onClose,
   onEdit,
+  onReport,
 }: {
   peek: ReactionPeekData | null;
   onClose: () => void;
   /** Shown as "change reaction" on your own reaction. */
   onEdit?: () => void;
+  /** Shown as "report" on someone else's reaction. */
+  onReport?: (peek: ReactionPeekData) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -183,6 +187,18 @@ export function ReactionPeek({
           >
             <Icon ios="face.smiling" md="sentiment_satisfied" color="rgba(255,255,255,0.85)" size={14} />
             <Text style={styles.editText}>change reaction</Text>
+          </PressableScale>
+        ) : null}
+        {!shown.own && onReport ? (
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={`report or block ${shown.name}`}
+            pressedScale={0.95}
+            onPress={() => onReport(shown)}
+            style={styles.editPill}
+          >
+            <Icon ios="flag" md="flag" color="rgba(255,255,255,0.85)" size={13} />
+            <Text style={styles.editText}>report</Text>
           </PressableScale>
         ) : null}
       </Animated.View>

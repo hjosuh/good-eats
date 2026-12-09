@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { makeRedirectUri } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
+import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -122,4 +123,33 @@ export async function verifyPhoneCode(phone: string, token: string) {
   const { data, error } = await supabase.auth.verifyOtp({ phone, token, type: 'sms' });
   if (error) throw error;
   return data.session;
+}
+
+/**
+ * Permanently deletes the signed-in account and everything in it. Apple accounts on iOS re-confirm
+ * with Apple first so the server can revoke the app's Sign in with Apple tokens too.
+ */
+export async function deleteAccount(user: User) {
+  const providers: unknown = user.app_metadata?.providers ?? [user.app_metadata?.provider];
+  const usesApple = Array.isArray(providers) && providers.includes('apple');
+  let appleCode: string | undefined;
+  if (usesApple && (await isNativeAppleAvailable())) {
+    try {
+      const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+      appleCode = credential.authorizationCode ?? undefined;
+    } catch (err) {
+      if ((err as { code?: string }).code === 'ERR_REQUEST_CANCELED') throw new AuthCancelled();
+      throw err;
+    }
+  }
+
+  const { data, error } = await supabase.functions.invoke<{ deleted: boolean }>('delete-account', {
+    body: appleCode ? { apple_authorization_code: appleCode } : {},
+  });
+  if (error) {
+    const context = (error as { context?: Response }).context;
+    const body = context && typeof context.json === 'function' ? await context.json().catch(() => null) : null;
+    throw new Error(body?.error || 'could not delete your account. please try again.');
+  }
+  if (!data?.deleted) throw new Error('could not delete your account. please try again.');
 }

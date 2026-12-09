@@ -7,6 +7,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { ScoreBadge } from '@/components/recs/kit';
+import { useSafetySheet } from '@/components/SafetySheet';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, imageFade, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
@@ -37,15 +38,19 @@ export function ReviewCard({
   review,
   first,
   onEdit,
+  onHidden,
 }: {
   review: ReviewCardData;
   first?: boolean;
   onEdit?: () => void;
+  /** Shows a report / block menu on others' reviews; called once one is sent. */
+  onHidden?: () => void;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [viewing, setViewing] = useState<number | null>(null);
   const name = personName({ display_name: review.displayName, username: review.username });
+  const safety = useSafetySheet(() => onHidden?.());
 
   return (
     <View style={[styles.card, !first && styles.divider]}>
@@ -94,6 +99,17 @@ export function ReviewCard({
           </PressableScale>
         ) : null}
         <ScoreBadge score={review.score} size="sm" />
+        {!review.mine && onHidden ? (
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={`report or block ${name}`}
+            hitSlop={10}
+            pressedScale={0.9}
+            onPress={() => safety.open({ type: 'review', id: review.id, userId: review.userId, name })}
+          >
+            <Icon ios="ellipsis" md="more_horiz" size={16} color={colors.textMuted} />
+          </PressableScale>
+        ) : null}
       </View>
 
       {review.body ? <Text style={styles.body}>{review.body}</Text> : null}
@@ -139,6 +155,7 @@ export function ReviewCard({
       ) : null}
 
       <PhotoPager photos={review.photos} index={viewing} onClose={() => setViewing(null)} />
+      {safety.sheet}
     </View>
   );
 }

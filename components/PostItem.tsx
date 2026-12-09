@@ -24,9 +24,12 @@ export const FEED_RESPONSES =
 export function PostItem({
   post,
   onOpen,
+  onMore,
 }: {
   post: FeedPost;
   onOpen?: (post: FeedPost, action?: ResponseAction) => void;
+  /** Report / block menu for someone else's plate. */
+  onMore?: (post: FeedPost) => void;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -48,6 +51,17 @@ export function PostItem({
         <Text style={styles.meta}>
           {mealLabel(post.created_at)} · {timeAgo(post.created_at)}
         </Text>
+        {onMore && user && user.id !== post.user_id ? (
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={`report or block ${name.toLowerCase()}`}
+            hitSlop={10}
+            pressedScale={0.9}
+            onPress={() => onMore(post)}
+          >
+            <Icon ios="ellipsis" md="more_horiz" size={18} color={colors.textMuted} />
+          </PressableScale>
+        ) : null}
       </View>
 
       <MealPhoto

@@ -18,6 +18,8 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
+import { useSafetySheet } from '@/components/SafetySheet';
+import { useAuth } from '@/contexts/AuthContext';
 import { songPreviewsSupported, useSongFocus } from '@/contexts/SongPreviewContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { gutter, maxContentWidth, space, type } from '@/constants/theme';
@@ -32,6 +34,7 @@ export function PostViewer({
   authorName,
   authorAvatar,
   onClose,
+  onHidden,
   onLoadMore,
   loadingMore,
   error,
@@ -43,6 +46,8 @@ export function PostViewer({
   authorName?: string;
   authorAvatar?: string | null;
   onClose: () => void;
+  /** After reporting or blocking someone here, so the caller can refetch what's still visible. */
+  onHidden?: () => void;
   onLoadMore?: () => void;
   loadingMore?: boolean;
   error?: string | null;
@@ -56,6 +61,8 @@ export function PostViewer({
   const pending = useRef<{ target: HostInstance; at: number } | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const songOwner = useId();
+  const { user } = useAuth();
+  const safety = useSafetySheet(() => onHidden?.());
   const [visibleId, setVisibleId] = useState<string | null>(startId);
   const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const first = viewableItems.find((token) => token.isViewable);
@@ -190,6 +197,17 @@ export function PostViewer({
                       {mealLabel(post.created_at)} · {date.toLowerCase()} · {clockTime(post.created_at)}
                     </Text>
                   </View>
+                  {user && post.user_id !== user.id ? (
+                    <PressableScale
+                      accessibilityRole="button"
+                      accessibilityLabel={`report or block ${name.toLowerCase()}`}
+                      hitSlop={10}
+                      pressedScale={0.9}
+                      onPress={() => safety.open({ type: 'post', id: post.id, userId: post.user_id, name })}
+                    >
+                      <Icon ios="ellipsis" md="more_horiz" size={18} color={colors.textMuted} />
+                    </PressableScale>
+                  ) : null}
                 </View>
 
                 <MealPhoto food={post.foodUrl} selfie={post.selfieUrl} />
@@ -233,6 +251,7 @@ export function PostViewer({
           }
         />
       </KeyboardAvoidingView>
+      {safety.sheet}
     </Modal>
   );
 }

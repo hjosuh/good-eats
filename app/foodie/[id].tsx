@@ -12,12 +12,15 @@ import {
   Section,
   StackHeader,
 } from '@/components/recs/kit';
+import { useSafetySheet } from '@/components/SafetySheet';
 import { Avatar } from '@/components/ui/Avatar';
+import { Icon } from '@/components/ui/Icon';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
-import { makeStyles } from '@/contexts/ThemeContext';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { motion, radii, space, type } from '@/constants/theme';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
@@ -37,6 +40,7 @@ import {
   type Rated,
   type TasteMatch,
 } from '@/lib/recs';
+import { isBlocked, unblockFoodie } from '@/lib/safety';
 import { matchLabel } from '@/lib/scores';
 
 const TOP = 5;
@@ -54,10 +58,12 @@ type State = {
   match: TasteMatch | null;
   rated: Rated[] | null;
   lists: PlaceList[] | null;
+  blocked: boolean;
 };
 
 function Foodie({ id }: { id: string }) {
   const styles = useStyles();
+  const { colors } = useTheme();
   const { user } = useAuth();
   const [state, setState] = useState<State | null>(null);
   const [missing, setMissing] = useState(false);
@@ -68,7 +74,11 @@ function Foodie({ id }: { id: string }) {
     if (!user) return;
     setError(null);
     try {
-      const [profile, link] = await Promise.all([loadProfile(id), foodieLink(user.id, id)]);
+      const [profile, link, blocked] = await Promise.all([
+        loadProfile(id),
+        foodieLink(user.id, id),
+        isBlocked(user.id, id),
+      ]);
       if (!profile) {
         setMissing(true);
         return;
@@ -86,6 +96,7 @@ function Foodie({ id }: { id: string }) {
         match: matches.find((m) => m.user_id === id) ?? null,
         rated,
         lists,
+        blocked,
       });
     } catch (err) {
       setError(errorText(err, 'could not load this foodie.'));
@@ -97,6 +108,24 @@ function Foodie({ id }: { id: string }) {
       load();
     }, [load])
   );
+
+  const safety = useSafetySheet(() => load());
+
+  async function unblock() {
+    if (!user || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await unblockFoodie(user.id, id);
+      buzz.success();
+      await load();
+    } catch (err) {
+      buzz.error();
+      setError(errorText(err, 'could not unblock them.'));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function connect() {
     if (!user || !state || busy) return;
@@ -151,10 +180,25 @@ function Foodie({ id }: { id: string }) {
   const name = personName(profile);
   const close = state?.link.state === 'foodies';
   const rated = state?.rated ?? null;
+  const blocked = !!state?.blocked;
 
   return (
     <Screen scroll contentStyle={styles.content}>
-      <StackHeader />
+      <StackHeader
+        right={
+          state && !blocked ? (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={`report or block ${name}`}
+              hitSlop={10}
+              pressedScale={0.9}
+              onPress={() => safety.open({ type: 'profile', id, userId: id, name })}
+            >
+              <Icon ios="ellipsis" md="more_horiz" size={20} color={colors.text} />
+            </PressableScale>
+          ) : null
+        }
+      />
       {!state ? (
         <HeroSkeleton />
       ) : (
@@ -180,7 +224,14 @@ function Foodie({ id }: { id: string }) {
         </Animated.View>
       )}
 
-      {state && !close ? (
+      {state && blocked ? (
+        <View style={styles.blockedBox}>
+          <Text style={styles.blockedText}>
+            you blocked {name}. you won't see each other's plates, comments, reactions or reviews.
+          </Text>
+          <Button label="unblock" variant="secondary" loading={busy} onPress={unblock} />
+        </View>
+      ) : state && !close ? (
         state.link.state === 'incoming' ? (
           <View style={styles.actions}>
             <Button label="decline" variant="secondary" disabled={busy} onPress={decline} style={styles.action} />
@@ -232,6 +283,7 @@ function Foodie({ id }: { id: string }) {
           <ListShelf lists={state.lists} />
         </Section>
       ) : null}
+      {safety.sheet}
     </Screen>
   );
 }
@@ -328,6 +380,14 @@ const useStyles = makeStyles((c) => ({
   matchBody: {
     ...type.meta,
     color: c.textMuted,
+  },
+  blockedBox: {
+    gap: space.md,
+  },
+  blockedText: {
+    ...type.meta,
+    color: c.textMuted,
+    textAlign: 'center',
   },
   flex: {
     flex: 1,

@@ -337,6 +337,7 @@ export default function RecsScreen() {
                         mine: r.user_id === user?.id,
                         foodie: r.foodie,
                       }}
+                      onHidden={load}
                     />
                   ))}
                 </Card>

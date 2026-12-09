@@ -462,6 +462,7 @@ export default function PlaceScreen() {
                 key={r.id}
                 first={i === 0}
                 onEdit={r.mine ? () => writeReview() : undefined}
+                onHidden={load}
                 review={{
                   id: r.id,
                   userId: r.user_id,

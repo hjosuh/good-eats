@@ -1,19 +1,25 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import Constants from 'expo-constants';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
+import { Sheet } from '@/components/ui/Sheet';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme, type ThemePreference } from '@/contexts/ThemeContext';
-import { fonts, motion, space, type } from '@/constants/theme';
+import { fonts, motion, radii, space, type } from '@/constants/theme';
+import { AuthCancelled, deleteAccount } from '@/lib/auth';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
-import { DELETE_ACCOUNT_URL, PRIVACY_URL, TERMS_URL, openLegal } from '@/lib/legal';
+import { PRIVACY_URL, TERMS_URL, openLegal } from '@/lib/legal';
 import { registerForPush, type PushStatus } from '@/lib/push';
+import { blockedFoodies, unblockFoodie } from '@/lib/safety';
+import type { Profile } from '@/lib/types';
 import { supabase } from '@/lib/supabase';
 
 const APPEARANCE: { value: ThemePreference; label: string }[] = [
@@ -35,6 +41,68 @@ export default function SettingsScreen() {
   const [push, setPush] = useState<PushStatus | null>(null);
   const nameRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [blocked, setBlocked] = useState<Pick<Profile, 'id' | 'username' | 'display_name' | 'avatar_url'>[] | null>(
+    null
+  );
+  const [unblocking, setUnblocking] = useState<string | null>(null);
+  const [safetyError, setSafetyError] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return;
+      blockedFoodies(user.id)
+        .then(setBlocked)
+        .catch((err) => setSafetyError(errorText(err, 'could not load blocked foodies.')));
+    }, [user])
+  );
+
+  async function unblock(id: string) {
+    if (!user || unblocking) return;
+    setUnblocking(id);
+    setSafetyError(null);
+    try {
+      await unblockFoodie(user.id, id);
+      buzz.success();
+      setBlocked((list) => list?.filter((p) => p.id !== id) ?? list);
+    } catch (err) {
+      buzz.error();
+      setSafetyError(errorText(err, 'could not unblock them.'));
+    } finally {
+      setUnblocking(null);
+    }
+  }
+
+  function openDelete() {
+    if (!user || deleting) return;
+    buzz.tick();
+    setDeleteError(null);
+    setDeleteOpen(true);
+  }
+
+  async function runDelete() {
+    if (!user || deleting) return;
+    buzz.tick();
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteAccount(user);
+      buzz.success();
+      setDeleteOpen(false);
+      await signOut();
+    } catch (err) {
+      if (!(err instanceof AuthCancelled)) {
+        buzz.error();
+        setDeleteError(errorText(err, 'could not delete your account. please try again.'));
+      }
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  const signedInWithApple = Platform.OS === 'ios' && (user?.app_metadata?.providers ?? []).includes('apple');
 
   useEffect(() => setName(profile?.display_name ?? ''), [profile?.display_name]);
   useEffect(() => {
@@ -173,10 +241,59 @@ export default function SettingsScreen() {
         </Group>
       ) : null}
 
+      <Group label="blocked foodies">
+        {blocked === null ? (
+          <View style={styles.row}>
+            <ActivityIndicator color={colors.textFaint} />
+          </View>
+        ) : blocked.length === 0 ? (
+          <View style={styles.row}>
+            <Text style={styles.rowValue}>no one. block someone from their profile or any post.</Text>
+          </View>
+        ) : (
+          blocked.map((p) => {
+            const who = (p.display_name || p.username).toLowerCase();
+            return (
+              <View key={p.id} style={styles.row}>
+                <View style={styles.blockedWho}>
+                  <Avatar name={who} path={p.avatar_url} size={28} />
+                  <Text style={styles.rowLabel} numberOfLines={1}>
+                    {who}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`unblock ${who}`}
+                  disabled={!!unblocking}
+                  hitSlop={8}
+                  onPress={() => unblock(p.id)}
+                  style={({ pressed }) => pressed && styles.rowPressed}
+                >
+                  {unblocking === p.id ? (
+                    <ActivityIndicator color={colors.textFaint} />
+                  ) : (
+                    <Text style={styles.enableLink}>unblock</Text>
+                  )}
+                </Pressable>
+              </View>
+            );
+          })
+        )}
+        {safetyError ? <Text style={styles.error}>{safetyError}</Text> : null}
+      </Group>
+
       <Group label="legal">
         <LinkRow label="privacy policy" url={PRIVACY_URL} />
         <LinkRow label="terms of service" url={TERMS_URL} />
-        <LinkRow label="request account deletion" url={DELETE_ACCOUNT_URL} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="delete account"
+          onPress={openDelete}
+          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+        >
+          <Text style={styles.deleteText}>delete account</Text>
+          <Icon ios="trash" md="delete" color={colors.danger} size={14} />
+        </Pressable>
       </Group>
 
       <View style={styles.footer}>
@@ -193,6 +310,50 @@ export default function SettingsScreen() {
         </Pressable>
         <Text style={styles.version}>good eats{VERSION ? ` ${VERSION}` : ''}</Text>
       </View>
+
+      <Sheet open={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)}>
+        <View style={styles.deleteHead}>
+          <Icon ios="exclamationmark.triangle.fill" md="warning" color={colors.danger} size={22} />
+          <Text style={styles.deleteTitle}>delete your account?</Text>
+        </View>
+        <Text style={styles.deleteBody}>
+          are you sure? all of your data will be permanently deleted: your profile and @{profile?.username}, every plate
+          and selfie, your reactions, comments, reviews, ratings and lists, and your foodies. it can't be recovered or
+          undone.
+        </Text>
+        {signedInWithApple ? (
+          <Text style={styles.deleteBody}>apple will ask you to confirm it's you, then we'll unlink good eats from your apple id.</Text>
+        ) : null}
+        {deleteError ? (
+          <Text accessibilityRole="alert" style={styles.deleteError}>
+            {deleteError}
+          </Text>
+        ) : null}
+        <View style={styles.deleteActions}>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="yes, delete my account"
+            disabled={deleting}
+            onPress={runDelete}
+            style={[styles.deleteConfirm, deleting && styles.deleteConfirmBusy]}
+          >
+            {deleting ? (
+              <View style={styles.deleteBusy}>
+                <ActivityIndicator color="#FFFFFF" />
+                <Text style={styles.deleteConfirmText}>deleting everything…</Text>
+              </View>
+            ) : (
+              <Text style={styles.deleteConfirmText}>yes, delete my account</Text>
+            )}
+          </PressableScale>
+          <Button
+            label="keep my account"
+            variant="secondary"
+            disabled={deleting}
+            onPress={() => setDeleteOpen(false)}
+          />
+        </View>
+      </Sheet>
     </Screen>
   );
 }
@@ -320,6 +481,62 @@ const useStyles = makeStyles((c) => ({
     fontSize: 16,
     letterSpacing: -0.2,
     color: c.danger,
+  },
+  deleteText: {
+    fontFamily: fonts.medium,
+    fontSize: 16,
+    letterSpacing: -0.2,
+    color: c.danger,
+  },
+  deleteHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  deleteTitle: {
+    ...type.title,
+    color: c.text,
+  },
+  deleteBody: {
+    ...type.body,
+    color: c.textMuted,
+    marginTop: space.md,
+  },
+  deleteError: {
+    ...type.meta,
+    color: c.danger,
+    marginTop: space.md,
+  },
+  deleteActions: {
+    gap: space.sm,
+    marginTop: space.xl,
+  },
+  deleteConfirm: {
+    height: 52,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: c.danger,
+  },
+  deleteConfirmBusy: {
+    opacity: 0.75,
+  },
+  deleteBusy: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  deleteConfirmText: {
+    fontFamily: fonts.semibold,
+    fontSize: 16,
+    letterSpacing: -0.2,
+    color: '#FFFFFF',
+  },
+  blockedWho: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm + 2,
   },
   version: {
     ...type.meta,

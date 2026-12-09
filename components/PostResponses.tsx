@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, TextInput, View, type HostInstance } from
 import { Image } from 'expo-image';
 import * as Crypto from 'expo-crypto';
 import { ReactionPeek, type ReactionPeekData } from '@/components/ReactionPeek';
+import { useSafetySheet } from '@/components/SafetySheet';
 import { SelfieCam } from '@/components/SelfieCam';
 import { errorText } from '@/lib/copy';
 import { Avatar } from '@/components/ui/Avatar';
@@ -141,6 +142,8 @@ export function PostResponses({
     }
   }, [postId]);
 
+  const safety = useSafetySheet(() => load());
+
   useEffect(() => {
     load();
     return () => {
@@ -191,7 +194,7 @@ export function PostResponses({
     const photoUrl = reaction.photoUrl;
     if (!photoUrl) return;
     buzz.tick();
-    const base = { photoUrl, emoji: reaction.emoji, name, createdAt: reaction.created_at, own };
+    const base = { photoUrl, emoji: reaction.emoji, name, createdAt: reaction.created_at, own, userId: reaction.user_id };
     const ring = ringRefs.current.get(reaction.user_id);
     if (!ring) {
       setPeek({ ...base, origin: null });
@@ -633,6 +636,20 @@ export function PostResponses({
                     </View>
                     <Text style={styles.commentBody}>{comment.body}</Text>
                   </View>
+                  {!isOwn && !pending && user ? (
+                    <PressableScale
+                      accessibilityRole="button"
+                      accessibilityLabel={`report or block ${author.toLowerCase()}`}
+                      hitSlop={10}
+                      pressedScale={0.9}
+                      onPress={() =>
+                        safety.open({ type: 'comment', id: comment.id, userId: comment.user_id, name: author })
+                      }
+                      style={styles.deleteCommentBtn}
+                    >
+                      <Icon ios="ellipsis" md="more_horiz" size={13} color={colors.textFaint} />
+                    </PressableScale>
+                  ) : null}
                   {isOwn && !pending ? (
                     <PressableScale
                       accessibilityRole="button"
@@ -717,7 +734,16 @@ export function PostResponses({
           setPeek(null);
           openReactionComposer();
         }}
+        onReport={(shown) => {
+          setPeek(null);
+          // Wait for the lightbox to zoom away; iOS can't present the sheet while it's dismissing.
+          setTimeout(
+            () => safety.open({ type: 'reaction', id: postId, userId: shown.userId, name: shown.name }),
+            320
+          );
+        }}
       />
+      {safety.sheet}
     </View>
   );
 }

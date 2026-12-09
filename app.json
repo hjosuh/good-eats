@@ -19,6 +19,7 @@
       "usesAppleSignIn": true
     },
     "android": {
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#0B5F54",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
