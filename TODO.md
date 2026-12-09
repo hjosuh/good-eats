@@ -31,19 +31,21 @@
 - [x] Add "people you may know" to the bottom of the Circle tab: foodies of your foodies with mutual names, topped up with other users.
 - [x] Apply the `people_you_may_know` Supabase migrations to production (both live now; suggestions never leak who has posted) and disclose suggestions in the privacy policy.
 - [x] Pass TypeScript, all 60 tests, and iOS/Android bundle exports for these features.
+- [x] Commit and push these features (`f55f15a` on `main`).
+- [x] Build iOS build 16 and submit it to App Store Connect (EAS submission finished).
+- [x] Build Android versionCode 8 and download the verified APK to `~/Downloads/good-eats-v8.apk`.
 
 ## Still to do
 
-- [ ] Build and submit a new iOS build and a new Android APK. The database changes are live, but the app changes only reach phones in a new build (there are no over-the-air updates).
 - [ ] On a phone, test profile links: tap a commenter, a reaction (with and without a selfie), a plate's author, and a feed comment name; each should close the plate and open their profile.
 - [ ] On a phone, check "people you may know" on the Circle tab: mutual names show, **add** turns into "requested", and a brand-new account still sees suggestions.
 - [ ] On a phone, test push alerts: switch each kind off and on and confirm the matching push stops and starts; comment or react from another foodie and tap the alert to open the plate.
 - [ ] On a phone, test a missed meal: tap an empty calendar day, change the date and meal, post, and confirm it appears on that day (and that it says "added late").
 - [ ] On a phone, test song mute: the speaker button on a post and the "song previews" switch in Settings.
-- [ ] On an Android phone, check the explore map, location picker and place map in `good-eats-v7.apk`.
+- [ ] On an Android phone, check the explore map, location picker and place map in `good-eats-v8.apk`.
 - [ ] On physical iOS and Android devices, verify posting with a location returns to a responsive feed and Android song search/playback works.
 - [ ] Publish the updated privacy and terms HTML from `docs/` to `hourzn/good-eats-policy` (new notification settings, late plates, people you may know, and the corrected support links).
-- [ ] After Apple finishes processing build 15, test it in TestFlight and finish the App Store review submission.
+- [ ] After Apple finishes processing build 16, test it in TestFlight and finish the App Store review submission.
 - [ ] In Play Console, complete the user-generated-content and Data safety sections.
 - [ ] Accept the Developer Program Policies, Play App Signing Terms, and US export-law declarations in Play Console.
 - [ ] Set and verify the privacy-policy and terms URLs in both store listings.
