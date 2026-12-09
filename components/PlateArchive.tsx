@@ -1,0 +1,673 @@
+import { useCallback, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router, useFocusEffect } from 'expo-router';
+import { PostViewer } from '@/components/PostViewer';
+import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { Segmented } from '@/components/ui/Segmented';
+import { Bone, Skeleton } from '@/components/ui/Skeleton';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
+import { fonts, imageFade, radii, space, type } from '@/constants/theme';
+import { buzz } from '@/lib/haptics';
+import { errorText } from '@/lib/copy';
+import { localDate } from '@/lib/meals';
+import { calendarDays, monthLabel, monthStart } from '@/lib/memories';
+import { loadPlateMonth } from '@/lib/posts';
+import { supabase } from '@/lib/supabase';
+import type { PostWithPhotos } from '@/lib/types';
+
+type Month = { date: string; posts: PostWithPhotos[] };
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+function chunkRows<T>(items: T[], size: number): (T | null)[][] {
+  const rows: (T | null)[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    const slice: (T | null)[] = items.slice(i, i + size);
+    while (slice.length < size) slice.push(null);
+    rows.push(slice);
+  }
+  return rows;
+}
+
+export function PlateArchive({
+  userId,
+  authorName,
+  authorAvatar,
+  onTotal,
+}: {
+  userId: string;
+  authorName: string;
+  authorAvatar?: string | null;
+  /** Called with the plate count, or `null` when it could not be loaded. */
+  onTotal: (count: number | null) => void;
+}) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const [mode, setMode] = useState<'memories' | 'calendar'>('memories');
+  const [months, setMonths] = useState<Month[]>([]);
+  const [oldest, setOldest] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const generation = useRef(0);
+  const posts = months.flatMap((month) => month.posts);
+  const lastMonth = months.at(-1)?.date;
+  const hasOlder = !!(oldest && lastMonth && oldest < lastMonth);
+  const today = localDate();
+  // Refreshes keep the plates on screen; only the very first load shows placeholders.
+  const firstLoad = loading && !months.length;
+
+  const load = useCallback(async () => {
+    const version = ++generation.current;
+    setLoading(true);
+    setLoadingMore(false);
+    setError(null);
+    try {
+      const current = monthStart(localDate());
+      const [first, currentPosts] = await Promise.all([
+        supabase
+          .from('posts')
+          .select('eaten_on', { count: 'exact' })
+          .eq('user_id', userId)
+          .order('eaten_on', { ascending: true })
+          .limit(1),
+        loadPlateMonth(userId, current),
+      ]);
+      if (first.error) throw first.error;
+      const archive: Month[] = [{ date: current, posts: currentPosts }];
+      if (!currentPosts.length && first.data.length) {
+        const latest = await supabase
+          .from('posts')
+          .select('eaten_on')
+          .eq('user_id', userId)
+          .order('eaten_on', { ascending: false })
+          .limit(1);
+        if (latest.error) throw latest.error;
+        if (latest.data.length) {
+          const date = monthStart(latest.data[0].eaten_on);
+          if (date !== current) archive.push({ date, posts: await loadPlateMonth(userId, date) });
+        }
+      }
+      if (version !== generation.current) return;
+      setMonths(archive);
+      setOldest(first.data[0]?.eaten_on ?? null);
+      onTotal(first.count ?? 0);
+    } catch (err) {
+      if (version === generation.current) {
+        setError(errorText(err, 'could not load your plates.'));
+        onTotal(null);
+      }
+    } finally {
+      if (version === generation.current) setLoading(false);
+    }
+  }, [userId, onTotal]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+      return () => {
+        generation.current += 1;
+      };
+    }, [load])
+  );
+
+  async function loadOlder() {
+    if (loadingMore || !lastMonth || !hasOlder) return;
+    const version = generation.current;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const { data, error: queryError } = await supabase
+        .from('posts')
+        .select('eaten_on')
+        .eq('user_id', userId)
+        .lt('eaten_on', lastMonth)
+        .order('eaten_on', { ascending: false })
+        .limit(1);
+      if (queryError) throw queryError;
+      if (!data.length) {
+        if (version === generation.current) setOldest(null);
+        return;
+      }
+      const date = monthStart(data[0].eaten_on);
+      const olderPosts = await loadPlateMonth(userId, date);
+      if (version === generation.current) {
+        setMonths((current) => [...current, { date, posts: olderPosts }]);
+      }
+    } catch (err) {
+      if (version === generation.current) {
+        setError(errorText(err, 'could not load older plates.'));
+      }
+    } finally {
+      if (version === generation.current) setLoadingMore(false);
+    }
+  }
+
+  function openPost(id: string) {
+    buzz.tick();
+    setSelected(id);
+  }
+
+  return (
+    <View style={styles.wrap}>
+      <Segmented
+        options={[
+          { value: 'memories', label: 'memories' },
+          { value: 'calendar', label: 'calendar' },
+        ]}
+        value={mode}
+        onChange={setMode}
+      />
+
+      {firstLoad ? (
+        <ArchiveSkeleton mode={mode} />
+      ) : (
+        months.map((month) => {
+          if (mode === 'memories' && !month.posts.length) return null;
+
+          const byDay = new Map<string, PostWithPhotos[]>();
+          for (const post of month.posts) {
+            const day = byDay.get(post.eaten_on) ?? [];
+            day.push(post);
+            byDay.set(post.eaten_on, day);
+          }
+
+          if (mode === 'memories') {
+            const rows = chunkRows(month.posts, 3);
+            return (
+              <View key={month.date} style={styles.monthSection}>
+                <View style={styles.monthHeader}>
+                  <Text style={styles.monthTitle}>{monthLabel(month.date)}</Text>
+                  <Text style={styles.monthMeta}>
+                    {month.posts.length} {month.posts.length === 1 ? 'plate' : 'plates'}
+                  </Text>
+                </View>
+
+                <View style={styles.memoryRows}>
+                  {rows.map((row, rowIndex) => (
+                    <View key={`${month.date}-row-${rowIndex}`} style={styles.memoryRow}>
+                      {row.map((post, colIndex) => {
+                        if (!post) {
+                          return <View key={`spacer-${colIndex}`} style={styles.tileSpacer} />;
+                        }
+                        const hasAttachments = !!(post.location_name || post.apple_music_url);
+                        return (
+                          <PressableScale
+                            key={post.id}
+                            accessibilityRole="button"
+                            accessibilityLabel={`open plate from ${post.eaten_on}${post.caption ? `: ${post.caption}` : ''}`}
+                            pressedScale={0.96}
+                            onPress={() => openPost(post.id)}
+                            style={styles.tile}
+                          >
+                            <Image
+                              source={post.foodUrl ? { uri: post.foodUrl } : null}
+                              style={styles.fill}
+                              contentFit="cover"
+                              transition={imageFade(150)}
+                            />
+                            {post.selfieUrl ? (
+                              <View style={styles.selfieFrame}>
+                                <Image source={{ uri: post.selfieUrl }} style={styles.fill} contentFit="cover" />
+                              </View>
+                            ) : null}
+                            <LinearGradient
+                              pointerEvents="none"
+                              colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.68)']}
+                              style={styles.tileGradient}
+                            >
+                              <Text style={styles.tileDay}>{Number(post.eaten_on.slice(-2))}</Text>
+                              {hasAttachments ? (
+                                <View style={styles.tilePins}>
+                                  {post.location_name ? (
+                                    <Icon ios="mappin.and.ellipse" md="place" size={11} color="rgba(255,255,255,0.9)" />
+                                  ) : null}
+                                  {post.apple_music_url ? (
+                                    <Icon ios="music.note" md="music_note" size={11} color="rgba(255,255,255,0.9)" />
+                                  ) : null}
+                                </View>
+                              ) : null}
+                            </LinearGradient>
+                          </PressableScale>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            );
+          }
+
+          const weeks = chunkRows(calendarDays(month.date), 7);
+
+          return (
+            <View key={month.date} style={styles.calendarMonth}>
+              <View style={styles.monthHeader}>
+                <Text style={styles.monthTitle}>{monthLabel(month.date)}</Text>
+                {month.posts.length > 0 ? (
+                  <Text style={styles.monthMeta}>
+                    {month.posts.length} {month.posts.length === 1 ? 'plate' : 'plates'}
+                  </Text>
+                ) : null}
+              </View>
+
+              <View style={styles.weekdayRow}>
+                {WEEKDAYS.map((day) => (
+                  <Text key={day} style={styles.weekday}>
+                    {day}
+                  </Text>
+                ))}
+              </View>
+
+              <View style={styles.weeksWrap}>
+                {weeks.map((week, weekIndex) => (
+                  <View key={`${month.date}-w-${weekIndex}`} style={styles.weekRow}>
+                    {week.map((date, dayIndex) => {
+                      if (!date) {
+                        return <View key={`blank-${weekIndex}-${dayIndex}`} style={styles.daySlot} />;
+                      }
+
+                      const dayPosts = byDay.get(date) ?? [];
+                      const cover = dayPosts[0];
+                      const dayNum = Number(date.slice(-2));
+                      const isToday = date === today;
+                      const isFuture = date > today;
+
+                      if (!cover) {
+                        return (
+                          <View key={date} style={styles.daySlot}>
+                            <Text
+                              style={[
+                                styles.emptyDayText,
+                                isFuture && styles.futureDayText,
+                                isToday && styles.todayEmptyText,
+                              ]}
+                            >
+                              {dayNum}
+                            </Text>
+                            {isToday ? <View style={styles.todayDot} /> : null}
+                          </View>
+                        );
+                      }
+
+                      const countText = dayPosts.length > 99 ? '99+' : String(dayPosts.length);
+
+                      return (
+                        <PressableScale
+                          key={date}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${date}, ${dayPosts.length} ${dayPosts.length === 1 ? 'plate' : 'plates'}`}
+                          pressedScale={0.94}
+                          onPress={() => openPost(cover.id)}
+                          style={styles.daySlot}
+                        >
+                          <View style={[styles.dayPhotoFrame, isToday && styles.dayPhotoToday]}>
+                            <Image
+                              source={cover.foodUrl ? { uri: cover.foodUrl } : null}
+                              style={StyleSheet.absoluteFill}
+                              contentFit="cover"
+                              transition={imageFade(150)}
+                            />
+                            <LinearGradient
+                              pointerEvents="none"
+                              colors={['rgba(0,0,0,0.06)', 'rgba(0,0,0,0.42)']}
+                              style={styles.dayScrim}
+                            >
+                              <Text style={styles.photoDay}>{dayNum}</Text>
+                            </LinearGradient>
+                          </View>
+                          {dayPosts.length > 1 ? (
+                            <View style={styles.countBadge}>
+                              <Text style={styles.countBadgeText}>{countText}</Text>
+                            </View>
+                          ) : null}
+                        </PressableScale>
+                      );
+                    })}
+                  </View>
+                ))}
+              </View>
+            </View>
+          );
+        })
+      )}
+
+      {!firstLoad && !loading && !posts.length && !error ? (
+        <View style={styles.emptyCard}>
+          <View style={styles.emptyIcon}>
+            <Icon ios="camera.fill" md="photo_camera" color={colors.accent} size={20} />
+          </View>
+          <Text style={styles.emptyTitle}>no plates yet</Text>
+          <Text style={styles.meta}>every meal you post becomes a memory here.</Text>
+          <Button
+            label="post a meal"
+            size="sm"
+            onPress={() => router.push('/capture')}
+            style={styles.emptyBtn}
+          />
+        </View>
+      ) : null}
+
+      {error ? (
+        <View style={styles.emptyCard}>
+          <Text accessibilityRole="alert" style={styles.error}>
+            {error}
+          </Text>
+          <Button label="retry plates" size="sm" variant="secondary" onPress={load} />
+        </View>
+      ) : null}
+
+      {!firstLoad && hasOlder ? (
+        <Button
+          label="load older memories"
+          variant="secondary"
+          size="sm"
+          loading={loadingMore}
+          onPress={loadOlder}
+        />
+      ) : null}
+
+      <PostViewer
+        posts={posts}
+        startId={selected}
+        authorName={authorName}
+        authorAvatar={authorAvatar}
+        onClose={() => setSelected(null)}
+        onLoadMore={hasOlder ? loadOlder : undefined}
+        loadingMore={loadingMore}
+        error={error}
+      />
+    </View>
+  );
+}
+
+const CALENDAR_SKELETON_WEEKS = chunkRows(Array.from({ length: 35 }, (_, i) => i), 7);
+
+function ArchiveSkeleton({ mode }: { mode: 'memories' | 'calendar' }) {
+  const styles = useStyles();
+
+  if (mode === 'memories') {
+    return (
+      <Skeleton style={styles.monthSection}>
+        <View style={styles.skeletonHeader}>
+          <Bone w={112} h={15} />
+          <Bone w={48} h={10} />
+        </View>
+        <View style={styles.memoryRows}>
+          {[0, 1].map((row) => (
+            <View key={row} style={styles.memoryRow}>
+              {[0, 1, 2].map((col) => (
+                <Bone key={col} w="auto" aspect={4 / 5} r={radii.md} style={styles.skeletonCell} />
+              ))}
+            </View>
+          ))}
+        </View>
+      </Skeleton>
+    );
+  }
+
+  return (
+    <Skeleton style={styles.calendarMonth}>
+      <View style={styles.skeletonHeader}>
+        <Bone w={112} h={15} />
+      </View>
+      <View style={styles.weekdayRow}>
+        {WEEKDAYS.map((day) => (
+          <View key={day} style={styles.skeletonWeekday}>
+            <Bone w={20} h={8} r={4} />
+          </View>
+        ))}
+      </View>
+      <View style={styles.weeksWrap}>
+        {CALENDAR_SKELETON_WEEKS.map((week, weekIndex) => (
+          <View key={weekIndex} style={styles.weekRow}>
+            {week.map((cell) => (
+              <Bone key={cell} w="auto" aspect={0.76} r={9} style={styles.skeletonCell} />
+            ))}
+          </View>
+        ))}
+      </View>
+    </Skeleton>
+  );
+}
+
+const useStyles = makeStyles((c) => ({
+  wrap: {
+    gap: space.xl,
+  },
+  skeletonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+    minHeight: 22,
+  },
+  skeletonCell: {
+    flex: 1,
+  },
+  skeletonWeekday: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 3,
+  },
+  monthSection: {
+    gap: space.md,
+  },
+  calendarMonth: {
+    gap: space.md,
+    paddingTop: space.xs,
+  },
+  monthHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: space.sm,
+    paddingHorizontal: 2,
+  },
+  monthTitle: {
+    fontFamily: fonts.semibold,
+    fontSize: 17,
+    letterSpacing: -0.35,
+    color: c.text,
+  },
+  monthMeta: {
+    ...type.meta,
+    fontSize: 12,
+    color: c.textFaint,
+  },
+  memoryRows: {
+    gap: 6,
+  },
+  memoryRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  tile: {
+    flex: 1,
+    aspectRatio: 4 / 5,
+    borderRadius: radii.md,
+    overflow: 'hidden',
+    backgroundColor: c.fill,
+  },
+  tileSpacer: {
+    flex: 1,
+  },
+  fill: {
+    width: '100%',
+    height: '100%',
+  },
+  selfieFrame: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    width: '28%',
+    aspectRatio: 3 / 4,
+    borderRadius: 7,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: 'rgba(0,0,0,0.8)',
+    backgroundColor: '#000',
+  },
+  tileGradient: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: '40%',
+    paddingHorizontal: 8,
+    paddingBottom: 6,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+  tileDay: {
+    fontFamily: fonts.semibold,
+    fontSize: 13.5,
+    color: '#FFFFFF',
+    textShadowColor: 'rgba(0,0,0,0.5)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  tilePins: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingBottom: 1,
+  },
+  weekdayRow: {
+    flexDirection: 'row',
+    gap: 6,
+    paddingBottom: 2,
+  },
+  weekday: {
+    flex: 1,
+    textAlign: 'center',
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    letterSpacing: 0.2,
+    color: c.textFaint,
+  },
+  weeksWrap: {
+    gap: 7,
+  },
+  weekRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  daySlot: {
+    flex: 1,
+    aspectRatio: 0.76,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyDayText: {
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+    color: c.textMuted,
+  },
+  futureDayText: {
+    color: c.textFaint,
+    opacity: 0.38,
+  },
+  todayEmptyText: {
+    fontFamily: fonts.bold,
+    color: c.accent,
+  },
+  todayDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: c.accent,
+    marginTop: 3,
+  },
+  dayPhotoFrame: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 9,
+    overflow: 'hidden',
+    backgroundColor: c.fill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.scheme === 'dark' ? 'rgba(255,255,255,0.2)' : 'rgba(13,20,18,0.1)',
+  },
+  dayPhotoToday: {
+    borderWidth: 1.5,
+    borderColor: c.text,
+  },
+  dayScrim: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoDay: {
+    fontFamily: fonts.bold,
+    fontSize: 13.5,
+    color: '#FFFFFF',
+    textShadowColor: 'rgba(0,0,0,0.65)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  countBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    borderRadius: 8.5,
+    backgroundColor: c.text,
+    borderWidth: 1.5,
+    borderColor: c.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countBadgeText: {
+    fontFamily: fonts.bold,
+    fontSize: 9.5,
+    lineHeight: 11,
+    color: c.bg,
+  },
+  emptyCard: {
+    padding: space.xl + 4,
+    borderRadius: radii.lg,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
+    alignItems: 'center',
+    gap: space.xs + 2,
+  },
+  emptyIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: c.fill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: space.xs,
+  },
+  emptyTitle: {
+    ...type.name,
+    fontSize: 16,
+    color: c.text,
+  },
+  emptyBtn: {
+    marginTop: space.sm,
+  },
+  meta: {
+    ...type.meta,
+    color: c.textMuted,
+    textAlign: 'center',
+  },
+  error: {
+    ...type.meta,
+    color: c.danger,
+    textAlign: 'center',
+  },
+}));

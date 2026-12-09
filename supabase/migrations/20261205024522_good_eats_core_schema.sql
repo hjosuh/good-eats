@@ -1,6 +1,4 @@
--- Good Eats core schema (applied remotely to ojkctrhedoyndhduuqch via MCP)
--- Replay with: supabase db push / Dashboard SQL / MCP apply_migration
-
+-- Good Eats v1 schema
 create extension if not exists "pgcrypto";
 
 create type public.friendship_status as enum ('pending', 'accepted', 'blocked');
@@ -67,6 +65,7 @@ grant select on public.daily_windows to authenticated, anon;
 grant insert, update on public.daily_windows to authenticated;
 grant select, insert, update, delete on public.posts to authenticated;
 
+-- Helper: accepted friendship between two users
 create or replace function public.are_friends(a uuid, b uuid)
 returns boolean
 language sql
@@ -86,9 +85,9 @@ as $$
 $$;
 
 revoke all on function public.are_friends(uuid, uuid) from public;
-revoke execute on function public.are_friends(uuid, uuid) from anon;
 grant execute on function public.are_friends(uuid, uuid) to authenticated;
 
+-- Helper: has the caller posted for a given day?
 create or replace function public.has_posted_today(d date)
 returns boolean
 language sql
@@ -104,9 +103,9 @@ as $$
 $$;
 
 revoke all on function public.has_posted_today(date) from public;
-revoke execute on function public.has_posted_today(date) from anon;
 grant execute on function public.has_posted_today(date) to authenticated;
 
+-- Ensure ordered friendship pair helper for inserts (lower uuid first conceptually handled in app)
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -128,12 +127,11 @@ begin
 end;
 $$;
 
-revoke execute on function public.handle_new_user() from public, anon, authenticated;
-
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
+-- Profiles policies
 create policy "profiles_select_authenticated"
   on public.profiles for select to authenticated
   using (true);
@@ -147,6 +145,7 @@ create policy "profiles_update_own"
   using ((select auth.uid()) = id)
   with check ((select auth.uid()) = id);
 
+-- Friendships policies
 create policy "friendships_select_involved"
   on public.friendships for select to authenticated
   using (
@@ -179,6 +178,7 @@ create policy "friendships_delete_involved"
     or (select auth.uid()) = addressee_id
   );
 
+-- Daily windows: readable by all authenticated; insert allowed for ensure-window flow
 create policy "daily_windows_select_all"
   on public.daily_windows for select to authenticated
   using (true);
@@ -187,6 +187,7 @@ create policy "daily_windows_insert_authenticated"
   on public.daily_windows for insert to authenticated
   with check (true);
 
+-- Posts policies
 create policy "posts_select_own"
   on public.posts for select to authenticated
   using ((select auth.uid()) = user_id);
@@ -212,6 +213,7 @@ create policy "posts_delete_own"
   on public.posts for delete to authenticated
   using ((select auth.uid()) = user_id);
 
+-- Storage bucket for food posts (private)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'food-posts',
@@ -222,6 +224,7 @@ values (
 )
 on conflict (id) do nothing;
 
+-- Storage policies: path = {user_id}/{date}/food.jpg|selfie.jpg
 create policy "food_posts_select_own_or_friends"
   on storage.objects for select to authenticated
   using (
@@ -260,6 +263,7 @@ create policy "food_posts_delete_own"
     and (select auth.uid())::text = (storage.foldername(name))[1]
   );
 
+-- RPC: ensure today's window exists (deterministic-ish random based on date)
 create or replace function public.ensure_daily_window(p_date date default (timezone('utc', now()))::date)
 returns public.daily_windows
 language plpgsql
@@ -273,23 +277,19 @@ declare
   minute_offset int;
   opens timestamptz;
   closes timestamptz;
-  now_utc timestamptz := timezone('utc', now());
 begin
   select * into existing from public.daily_windows where window_date = p_date;
   if found then
     return existing;
   end if;
 
+  -- Stable pseudo-random from date string
   seed := abs(hashtext(p_date::text));
+  -- Window opens between 11:00 and 20:00 UTC
   hour_offset := 11 + (seed % 10);
   minute_offset := (seed / 10) % 60;
   opens := (p_date::timestamptz + make_interval(hours => hour_offset, mins => minute_offset));
   closes := opens + interval '15 minutes';
-
-  if closes <= now_utc or opens > now_utc + interval '2 hours' then
-    opens := now_utc;
-    closes := now_utc + interval '15 minutes';
-  end if;
 
   insert into public.daily_windows (window_date, opens_at, closes_at)
   values (p_date, opens, closes)
@@ -301,5 +301,4 @@ end;
 $$;
 
 revoke all on function public.ensure_daily_window(date) from public;
-revoke execute on function public.ensure_daily_window(date) from anon;
-grant execute on function public.ensure_daily_window(date) to authenticated;
+grant execute on function public.ensure_daily_window(date) to authenticated, anon;

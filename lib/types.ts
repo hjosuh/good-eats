@@ -15,9 +15,53 @@ export type Post = {
   food_path: string;
   selfie_path: string | null;
   caption: string | null;
+  location_name: string | null;
+  location_lat: number | null;
+  location_lng: number | null;
+  location_address: string | null;
+  apple_music_url: string | null;
+  apple_music_title: string | null;
+  apple_music_artist: string | null;
+  apple_music_artwork_url: string | null;
+  /** The rated spot this plate was eaten at, when the location was a named venue. */
+  place_id?: string | null;
+  /** Hour of day on the poster's clock (0–23), for late-night spots. */
+  local_hour?: number | null;
   created_at: string;
   profiles?: Profile | null;
 };
+
+export type PostWithPhotos = Post & { foodUrl: string | null; selfieUrl: string | null };
+
+export type PostComment = {
+  id: string;
+  post_id: string;
+  user_id: string;
+  body: string;
+  created_at: string;
+  profiles: Pick<Profile, 'username' | 'display_name' | 'avatar_url'> | null;
+};
+
+export type PostReaction = {
+  post_id: string;
+  user_id: string;
+  emoji: string;
+  photo_path: string | null;
+  created_at: string;
+  profiles: Pick<Profile, 'username' | 'display_name' | 'avatar_url'> | null;
+  photoUrl?: string | null;
+};
+
+/** The comments and reactions a feed card shows under a plate; the plate viewer loads them all. */
+export type ResponsePreview = {
+  comment_count?: { count: number }[];
+  /** Newest first. */
+  latest_comments?: PostComment[];
+  reactions?: Pick<PostReaction, 'emoji' | 'user_id'>[];
+};
+
+/** What the plate viewer opens ready to do: take a reaction selfie, or type a comment. */
+export type ResponseAction = 'react' | 'comment';
 
 export type Friendship = {
   id: string;

@@ -1,14 +1,18 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Crypto from 'expo-crypto';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
+import { GestureDetector, usePinchGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MealPhoto } from '@/components/MealPhoto';
 import { PhotoViewer } from '@/components/PhotoViewer';
+import { PlacePicker } from '@/components/PlacePicker';
+import { SongPicker } from '@/components/SongPicker';
+import { AttachmentRow } from '@/components/AttachmentRow';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -17,11 +21,17 @@ import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, gutter, maxContentWidth, motion, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
+import { errorText } from '@/lib/copy';
 import { clockTime, localDate, mealLabel } from '@/lib/meals';
+import type { PinnedPlace } from '@/lib/places';
+import type { Song } from '@/lib/postMetadata';
+import { ensurePlace } from '@/lib/recs';
 import { postPhotoPath, supabase } from '@/lib/supabase';
 import { uploadJpeg, type Shot } from '@/lib/upload';
+import { activeStop, clampZoom, NO_ZOOM, zoomLabel, zoomStops, type ZoomRange } from '@/lib/zoom';
 
 type Step = 'food' | 'selfie' | 'review';
+type Picker = 'place' | 'song' | null;
 
 export default function CaptureScreen() {
   const styles = useStyles();
@@ -36,12 +46,46 @@ export default function CaptureScreen() {
   const [food, setFood] = useState<Shot | null>(null);
   const [selfie, setSelfie] = useState<Shot | null>(null);
   const [caption, setCaption] = useState('');
+  const [place, setPlace] = useState<PinnedPlace | null>(null);
+  const [song, setSong] = useState<Song | null>(null);
+  const [picker, setPicker] = useState<Picker>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [now] = useState(() => new Date());
   const flash = useSharedValue(0);
   const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }));
+  const [zoomRange, setZoomRange] = useState<ZoomRange>(NO_ZOOM);
+  const [zoom, setZoom] = useState(1);
+  const pinchFrom = useRef(1);
+  const stops = zoomStops(zoomRange);
+  const pinch = usePinchGesture({
+    runOnJS: true,
+    onActivate: () => {
+      pinchFrom.current = zoom;
+    },
+    onUpdate: (e) => setZoom(clampZoom(pinchFrom.current * e.scale, zoomRange)),
+  });
+
+  useEffect(() => {
+    setZoom(1);
+    setZoomRange(NO_ZOOM);
+  }, [facing]);
+
+  // Asked again whenever the camera (re)starts or changes lens, since each side has its own range.
+  async function readZoomRange() {
+    try {
+      const range = await cameraRef.current?.getZoomRangeAsync();
+      setZoomRange(range && range.max >= range.min ? range : NO_ZOOM);
+    } catch {
+      setZoomRange(NO_ZOOM);
+    }
+  }
+
+  function pickZoom(stop: number) {
+    buzz.tick();
+    setZoom(clampZoom(stop, zoomRange));
+  }
 
   function accept(shot: Shot) {
     if (step === 'food') {
@@ -61,18 +105,23 @@ export default function CaptureScreen() {
     flash.value = withSequence(withTiming(0.9, { duration: 50 }), withTiming(0, { duration: 220 }));
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
-      if (!photo?.uri) throw new Error('No photo captured.');
+      if (!photo?.uri) throw new Error('no photo captured.');
       accept({ uri: photo.uri, width: photo.width });
     } catch (err) {
       buzz.error();
-      setError(err instanceof Error ? err.message : 'Capture failed.');
+      setError(errorText(err, 'capture failed.'));
     }
   }
 
   async function pickFromLibrary() {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
-    const asset = result.assets?.[0];
-    if (!result.canceled && asset) accept({ uri: asset.uri, width: asset.width });
+    setError(null);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
+      const asset = result.assets?.[0];
+      if (!result.canceled && asset) accept({ uri: asset.uri, width: asset.width });
+    } catch (err) {
+      setError(errorText(err, 'could not choose a photo.'));
+    }
   }
 
   function retake() {
@@ -94,6 +143,14 @@ export default function CaptureScreen() {
       const selfiePath = selfie
         ? await uploadJpeg(postPhotoPath(user.id, eatenOn, postId, 'selfie'), selfie)
         : null;
+      let placeId: string | null = null;
+      if (place?.ref) {
+        try {
+          placeId = await ensurePlace(place);
+        } catch (err) {
+          console.warn('Could not link the spot:', err);
+        }
+      }
       const { error: insertError } = await supabase.from('posts').insert({
         id: postId,
         user_id: user.id,
@@ -101,26 +158,37 @@ export default function CaptureScreen() {
         food_path: foodPath,
         selfie_path: selfiePath,
         caption: caption.trim() || null,
+        location_name: place?.name ?? null,
+        location_lat: place?.lat ?? null,
+        location_lng: place?.lng ?? null,
+        location_address: place?.address ?? null,
+        apple_music_url: song?.url ?? null,
+        apple_music_title: song?.title ?? null,
+        apple_music_artist: song?.artist ?? null,
+        apple_music_artwork_url: song?.artworkUrl ?? null,
+        place_id: placeId,
+        local_hour: new Date().getHours(),
       });
       if (insertError) throw insertError;
       buzz.success();
-      router.replace('/(tabs)');
+      if (placeId) router.replace({ pathname: '/place/[id]', params: { id: placeId, rate: '1' } });
+      else router.replace('/(tabs)');
     } catch (err) {
       buzz.error();
-      setError(err instanceof Error ? err.message : 'Could not post.');
+      setError(errorText(err, 'could not post.'));
       setBusy(false);
     }
   }
 
-  if (!permission) return <View style={styles.camRoot} />;
+  if (step !== 'review' && !permission) return <View style={styles.camRoot} />;
 
-  if (!permission.granted) {
+  if (step !== 'review' && !permission?.granted) {
     return (
       <Screen contentStyle={styles.permission}>
         <View style={styles.permTop}>
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel="close"
             pressedScale={0.9}
             onPress={() => router.back()}
             style={styles.closeCircle}
@@ -136,8 +204,10 @@ export default function CaptureScreen() {
           <Text style={styles.permCopy}>to snap what you’re eating.</Text>
         </View>
         <View style={styles.permActions}>
-          <Button label="Allow camera" onPress={requestPermission} />
-          <Button variant="secondary" label="Choose from photos" onPress={pickFromLibrary} />
+          <Button label="allow camera" onPress={requestPermission} />
+          <Button variant="secondary" label="choose from photos" onPress={pickFromLibrary} />
+          {step === 'selfie' ? <Button variant="plain" label="skip selfie" onPress={() => setStep('review')} /> : null}
+          {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         </View>
       </Screen>
     );
@@ -155,7 +225,7 @@ export default function CaptureScreen() {
         <View style={styles.reviewTop}>
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel="close"
             pressedScale={0.9}
             onPress={() => router.back()}
             style={styles.closeCircle}
@@ -167,7 +237,7 @@ export default function CaptureScreen() {
           </View>
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="Retake photos"
+            accessibilityLabel="retake photos"
             pressedScale={0.94}
             onPress={retake}
             disabled={busy}
@@ -206,15 +276,43 @@ export default function CaptureScreen() {
                 placeholder="add a caption..."
                 placeholderTextColor={colors.textFaint}
                 selectionColor={colors.accent}
+                autoCapitalize="none"
                 style={styles.caption}
                 returnKeyType="done"
                 submitBehavior="blurAndSubmit"
               />
             </View>
 
+            <View style={styles.attachments}>
+              <Text style={styles.attachmentLabel}>add to your plate (optional)</Text>
+              <AttachmentRow
+                ios="mappin.and.ellipse"
+                md="place"
+                placeholder="add a location"
+                title={place?.name}
+                detail={place?.address}
+                clearLabel="remove location"
+                disabled={busy}
+                onPress={() => setPicker('place')}
+                onClear={() => setPlace(null)}
+              />
+              <AttachmentRow
+                ios="music.note"
+                md="music_note"
+                placeholder="add a song"
+                title={song?.title}
+                detail={song?.artist}
+                artworkUrl={song?.artworkUrl}
+                note={Platform.OS === 'ios' ? undefined : 'iphone only'}
+                clearLabel="remove song"
+                disabled={busy}
+                onPress={() => setPicker('song')}
+                onClear={() => setSong(null)}
+              />
+            </View>
             <View style={styles.spacer} />
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Button label="Post meal" onPress={publish} loading={busy} />
+            <Button label="post meal" onPress={publish} loading={busy} />
           </ScrollView>
         </KeyboardAvoidingView>
 
@@ -225,6 +323,7 @@ export default function CaptureScreen() {
                   foodUrl: food.uri,
                   selfieUrl: selfie?.uri,
                   authorName: profile?.display_name || profile?.username || 'you',
+                  authorAvatar: profile?.avatar_url,
                   meta,
                   caption: caption.trim() || null,
                 }
@@ -232,6 +331,25 @@ export default function CaptureScreen() {
           }
           onClose={() => setPreviewOpen(false)}
         />
+
+        <PlacePicker
+          visible={picker === 'place'}
+          onClose={() => setPicker(null)}
+          onSelect={(chosen) => {
+            setPlace(chosen);
+            setPicker(null);
+          }}
+        />
+        {Platform.OS === 'ios' ? (
+          <SongPicker
+            visible={picker === 'song'}
+            onClose={() => setPicker(null)}
+            onSelect={(chosen) => {
+              setSong(chosen);
+              setPicker(null);
+            }}
+          />
+        ) : null}
       </View>
     );
   }
@@ -246,7 +364,7 @@ export default function CaptureScreen() {
       <View style={[styles.camTop, { paddingTop: Math.max(insets.top, 14) + 10 }]}>
         <PressableScale
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel="close"
           pressedScale={0.9}
           onPress={() => router.back()}
           style={styles.glass}
@@ -259,7 +377,7 @@ export default function CaptureScreen() {
         {step === 'selfie' ? (
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="Skip selfie"
+            accessibilityLabel="skip selfie"
             pressedScale={0.92}
             onPress={() => {
               buzz.tick();
@@ -276,12 +394,46 @@ export default function CaptureScreen() {
 
       <View style={styles.viewfinderWrap}>
         <View style={[styles.viewfinder, { width: viewWidth, height: viewHeight }]}>
-          <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing} />
+          <GestureDetector gesture={pinch}>
+            <View style={StyleSheet.absoluteFill} collapsable={false}>
+              <CameraView
+                ref={cameraRef}
+                style={StyleSheet.absoluteFill}
+                facing={facing}
+                zoomFactor={zoom}
+                onCameraReady={readZoomRange}
+                onAvailableLensesChanged={readZoomRange}
+              />
+            </View>
+          </GestureDetector>
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flash, flashStyle]} />
           {step === 'selfie' && food ? (
             <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.foodPeek}>
               <Image source={{ uri: food.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
             </Animated.View>
+          ) : null}
+          {stops.length > 1 ? (
+            <View style={styles.zoomRow}>
+              {stops.map((stop) => {
+                const active = stop === activeStop(zoom, stops);
+                return (
+                  <PressableScale
+                    key={stop}
+                    accessibilityRole="button"
+                    accessibilityLabel={`zoom ${zoomLabel(stop)}x`}
+                    accessibilityState={{ selected: active }}
+                    pressedScale={0.9}
+                    hitSlop={4}
+                    onPress={() => pickZoom(stop)}
+                    style={[styles.zoomStop, active && styles.zoomStopActive]}
+                  >
+                    <Text style={[styles.zoomText, active && styles.zoomTextActive]}>
+                      {active ? `${zoomLabel(zoom)}×` : zoomLabel(stop)}
+                    </Text>
+                  </PressableScale>
+                );
+              })}
+            </View>
           ) : null}
         </View>
       </View>
@@ -291,7 +443,7 @@ export default function CaptureScreen() {
         <View style={styles.controls}>
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="Choose from photos"
+            accessibilityLabel="choose from photos"
             pressedScale={0.9}
             onPress={pickFromLibrary}
             style={styles.side}
@@ -300,7 +452,7 @@ export default function CaptureScreen() {
           </PressableScale>
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel={step === 'food' ? 'Take photo' : 'Take selfie'}
+            accessibilityLabel={step === 'food' ? 'take photo' : 'take selfie'}
             pressedScale={0.9}
             onPress={snap}
             style={styles.shutter}
@@ -309,7 +461,7 @@ export default function CaptureScreen() {
           </PressableScale>
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="Flip camera"
+            accessibilityLabel="flip camera"
             pressedScale={0.9}
             onPress={() => {
               buzz.tick();
@@ -365,6 +517,40 @@ const useStyles = makeStyles((c) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: glassBorder,
     justifyContent: 'center',
+  },
+  zoomRow: {
+    position: 'absolute',
+    bottom: space.md,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    padding: 4,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(0,0,0,0.32)',
+  },
+  zoomStop: {
+    minWidth: 30,
+    height: 30,
+    paddingHorizontal: 4,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  zoomStopActive: {
+    minWidth: 38,
+    height: 38,
+    borderRadius: 19,
+  },
+  zoomText: {
+    fontFamily: fonts.semibold,
+    color: '#fff',
+    fontSize: 11,
+  },
+  zoomTextActive: {
+    color: '#FFD60A',
+    fontSize: 13,
   },
   stepPill: {
     paddingHorizontal: 14,
@@ -555,6 +741,8 @@ const useStyles = makeStyles((c) => ({
     borderColor: c.hairline,
     paddingHorizontal: space.lg,
   },
+  attachments: { gap: space.sm },
+  attachmentLabel: { ...type.meta, color: c.textMuted },
   caption: {
     ...type.body,
     fontSize: 16,

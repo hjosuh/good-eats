@@ -14,6 +14,7 @@ export type ViewerPhoto = {
   foodUrl: string;
   selfieUrl?: string | null;
   authorName?: string;
+  authorAvatar?: string | null;
   meta?: string;
   caption?: string | null;
 };
@@ -22,7 +23,7 @@ const OPEN = { duration: 240, easing: Easing.out(Easing.cubic) };
 const CLOSE = { duration: 170, easing: Easing.in(Easing.cubic) };
 const swapFade = imageFade(180);
 
-/** Full-screen expandable photo viewer with smooth fade/scale and corner selfie swap. */
+/** Full-screen expandable photo viewer with smooth fade/scale; tapping either photo swaps food and selfie. */
 export function PhotoViewer({ photo, onClose }: { photo: ViewerPhoto | null; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -69,15 +70,13 @@ export function PhotoViewer({ photo, onClose }: { photo: ViewerPhoto | null; onC
   return (
     <Modal visible={mounted} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close photo" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="close photo" />
       </Animated.View>
 
       <View pointerEvents="box-none" style={styles.overlay}>
-        <Animated.View
-          style={[styles.topBar, { paddingTop: Math.max(insets.top, 14) + 8 }, backdropStyle]}
-        >
+        <Animated.View style={[styles.topBar, { paddingTop: Math.max(insets.top, 14) + 8 }, backdropStyle]}>
           <View style={styles.author}>
-            {shown.authorName ? <Avatar name={shown.authorName} size={34} /> : null}
+            {shown.authorName ? <Avatar name={shown.authorName} path={shown.authorAvatar} size={34} /> : null}
             <View style={styles.authorText}>
               {shown.authorName ? (
                 <Text style={styles.authorName} numberOfLines={1}>
@@ -90,7 +89,7 @@ export function PhotoViewer({ photo, onClose }: { photo: ViewerPhoto | null; onC
 
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="Close photo"
+            accessibilityLabel="close photo"
             pressedScale={0.9}
             onPress={onClose}
             style={styles.closeBtn}
@@ -101,11 +100,23 @@ export function PhotoViewer({ photo, onClose }: { photo: ViewerPhoto | null; onC
 
         <View pointerEvents="box-none" style={styles.stageWrap}>
           <Animated.View style={[styles.frame, { width: frameWidth, height: frameHeight }, stageStyle]}>
-            <Image source={{ uri: main }} style={styles.fill} contentFit="cover" transition={swapFade} />
+            {shown.selfieUrl ? (
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel="swap photos"
+                pressedScale={0.99}
+                onPress={toggleSwap}
+                style={styles.fill}
+              >
+                <Image source={{ uri: main }} style={styles.fill} contentFit="cover" transition={swapFade} />
+              </PressableScale>
+            ) : (
+              <Image source={{ uri: main }} style={styles.fill} contentFit="cover" transition={swapFade} />
+            )}
             {shown.selfieUrl && inset ? (
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel="Swap photos"
+                accessibilityLabel="swap photos"
                 pressedScale={0.94}
                 onPress={toggleSwap}
                 style={styles.pip}
@@ -116,14 +127,12 @@ export function PhotoViewer({ photo, onClose }: { photo: ViewerPhoto | null; onC
           </Animated.View>
         </View>
 
-        <Animated.View
-          style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) + 14 }, backdropStyle]}
-        >
+        <Animated.View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) + 14 }, backdropStyle]}>
           {shown.caption ? <Text style={styles.caption}>{shown.caption}</Text> : null}
           {shown.selfieUrl ? (
             <PressableScale
               accessibilityRole="button"
-              accessibilityLabel="Switch main and selfie photo"
+              accessibilityLabel="switch main and selfie photo"
               pressedScale={0.95}
               onPress={toggleSwap}
               style={styles.swapPill}

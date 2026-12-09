@@ -5,6 +5,9 @@ import {
   ScrollView,
   View,
   useWindowDimensions,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -21,6 +24,9 @@ type Props = {
   flush?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
   refreshControl?: ReactElement<any>;
+  /** Scroll and viewport size of the scrolling area (only with `scroll`). */
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
 };
 
 export function useTabBarSpace() {
@@ -33,7 +39,7 @@ export function useContentWidth() {
   return Math.min(useWindowDimensions().width, maxContentWidth);
 }
 
-export function Screen({ children, scroll, tabbed, flush, contentStyle, refreshControl }: Props) {
+export function Screen({ children, scroll, tabbed, flush, contentStyle, refreshControl, onScroll, onLayout }: Props) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
@@ -49,6 +55,9 @@ export function Screen({ children, scroll, tabbed, flush, contentStyle, refreshC
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             refreshControl={refreshControl}
+            onScroll={onScroll}
+            scrollEventThrottle={onScroll ? 32 : undefined}
+            onLayout={onLayout}
           >
             {children}
           </ScrollView>

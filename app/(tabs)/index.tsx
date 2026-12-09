@@ -1,46 +1,48 @@
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
-import { PhotoViewer, type ViewerPhoto } from '@/components/PhotoViewer';
-import { PostItem, type FeedPost } from '@/components/PostItem';
+import { PostViewer } from '@/components/PostViewer';
+import { FEED_COMMENT_PREVIEW, FEED_RESPONSES, PostItem, type FeedPost } from '@/components/PostItem';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Screen } from '@/components/ui/Screen';
+import { Screen, useTabBarSpace } from '@/components/ui/Screen';
+import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
+import { songPreviewsSupported, useSongFocus } from '@/contexts/SongPreviewContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { gutter, imageFade, motion, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
-import { localDate, mealLabel, timeAgo } from '@/lib/meals';
+import { errorText } from '@/lib/copy';
+import { localDate } from '@/lib/meals';
 import { signPaths } from '@/lib/photos';
+import { mostVisible } from '@/lib/songPreview';
 import { supabase } from '@/lib/supabase';
-import type { Post } from '@/lib/types';
-
-type Mine = {
-  id: string;
-  food_path: string;
-  selfie_path: string | null;
-  caption: string | null;
-  created_at: string;
-  foodUrl: string | null;
-  selfieUrl: string | null;
-};
+import type { Post, PostWithPhotos, ResponseAction, ResponsePreview } from '@/lib/types';
 
 export default function FeedScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const { user, profile } = useAuth();
   const [loaded, setLoaded] = useState(false);
-  const [mine, setMine] = useState<Mine[]>([]);
+  const [mine, setMine] = useState<PostWithPhotos[]>([]);
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [circlePosted, setCirclePosted] = useState(0);
   const [friendCount, setFriendCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [viewer, setViewer] = useState<ViewerPhoto | null>(null);
+  const [viewer, setViewer] = useState<{ id: string; own: boolean; action?: ResponseAction } | null>(null);
+  const [visibleId, setVisibleId] = useState<string | null>(null);
+  const songOwner = useId();
+  const focused = useIsFocused();
+  const tabSpace = useTabBarSpace();
+  const postsRef = useRef<FeedPost[]>([]);
+  const listTop = useRef(0);
+  const boxes = useRef(new Map<string, { top: number; height: number }>());
+  const viewport = useRef({ top: 0, height: 0 });
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -49,10 +51,10 @@ export default function FeedScreen() {
       const [mineRes, friendsRes] = await Promise.all([
         supabase
           .from('posts')
-          .select('id, food_path, selfie_path, caption, created_at')
+          .select('*')
           .eq('user_id', user.id)
           .eq('eaten_on', today)
-          .order('created_at', { ascending: false }),
+          .order('created_at', { ascending: false }).returns<Post[]>(),
         supabase
           .from('friendships')
           .select('id', { count: 'exact', head: true })
@@ -63,16 +65,20 @@ export default function FeedScreen() {
       const myPosts = mineRes.data ?? [];
       setFriendCount(friendsRes.count ?? 0);
 
-      let feed: Post[] = [];
+      let feed: (Post & ResponsePreview)[] = [];
       if (myPosts.length) {
         const { data, error: feedError } = await supabase
           .from('posts')
-          .select('*, profiles:profiles!posts_user_id_fkey(*)')
+          .select(`*, profiles:profiles!posts_user_id_fkey(*), ${FEED_RESPONSES}`)
           .eq('eaten_on', today)
           .neq('user_id', user.id)
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: false })
+          .order('created_at', { referencedTable: 'latest_comments', ascending: false })
+          .order('id', { referencedTable: 'latest_comments', ascending: false })
+          .limit(FEED_COMMENT_PREVIEW, { referencedTable: 'latest_comments' })
+          .returns<(Post & ResponsePreview)[]>();
         if (feedError) throw feedError;
-        feed = (data as Post[]) ?? [];
+        feed = data;
       } else {
         const { data } = await supabase.rpc('circle_posted_today', { d: today });
         setCirclePosted(typeof data === 'number' ? data : 0);
@@ -98,7 +104,7 @@ export default function FeedScreen() {
       );
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load the feed.');
+      setError(errorText(err, 'could not load the feed.'));
     } finally {
       setLoaded(true);
     }
@@ -111,12 +117,36 @@ export default function FeedScreen() {
   );
 
   const unlocked = mine.length > 0;
+
+  // The post filling the screen gets its song played (iPhone only).
+  const pickVisible = useCallback(() => {
+    if (!songPreviewsSupported) return;
+    const items = postsRef.current.flatMap((post) => {
+      const box = boxes.current.get(post.id);
+      return box ? [{ key: post.id, top: listTop.current + box.top, height: box.height }] : [];
+    });
+    setVisibleId(mostVisible(items, viewport.current.top, Math.max(0, viewport.current.height - tabSpace)));
+  }, [tabSpace]);
+
+  useEffect(() => {
+    postsRef.current = posts;
+    pickVisible();
+  }, [posts, pickVisible]);
+
+  const visibleSong = posts.find((post) => post.id === visibleId)?.apple_music_url;
+  useSongFocus(songOwner, visibleSong, focused && unlocked);
   const openCamera = () => router.push('/capture');
   const myName = profile?.display_name || profile?.username || 'you';
 
-  function openViewer(photo: ViewerPhoto) {
+  function openViewer(id: string, own: boolean, action?: ResponseAction) {
     buzz.tick();
-    setViewer(photo);
+    setViewer({ id, own, action });
+  }
+
+  function closeViewer() {
+    setViewer(null);
+    // Picks up comments and reactions added in the viewer for the cards' previews.
+    load();
   }
 
   return (
@@ -125,6 +155,22 @@ export default function FeedScreen() {
       tabbed
       flush
       contentStyle={styles.content}
+      onScroll={
+        songPreviewsSupported
+          ? (event) => {
+              viewport.current.top = event.nativeEvent.contentOffset.y;
+              pickVisible();
+            }
+          : undefined
+      }
+      onLayout={
+        songPreviewsSupported
+          ? (event) => {
+              viewport.current.height = event.nativeEvent.layout.height;
+              pickVisible();
+            }
+          : undefined
+      }
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -139,19 +185,10 @@ export default function FeedScreen() {
     >
       <View style={styles.header}>
         <BrandMark size={26} />
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel="Post a meal"
-          pressedScale={0.92}
-          onPress={openCamera}
-          style={styles.camera}
-        >
-          <Icon ios="camera.fill" md="photo_camera" color={colors.onAccent} size={18} />
-        </PressableScale>
       </View>
 
       {!loaded ? (
-        <ActivityIndicator color={colors.textMuted} style={styles.loading} />
+        <FeedSkeleton />
       ) : (
         <>
           {unlocked ? (
@@ -161,18 +198,9 @@ export default function FeedScreen() {
                   <PressableScale
                     key={p.id}
                     accessibilityRole="button"
-                    accessibilityLabel="View your meal"
+                    accessibilityLabel="view your meal"
                     pressedScale={0.94}
-                    onPress={() =>
-                      p.foodUrl &&
-                      openViewer({
-                        foodUrl: p.foodUrl,
-                        selfieUrl: p.selfieUrl,
-                        authorName: myName,
-                        meta: `${mealLabel(p.created_at)} · ${timeAgo(p.created_at)}`,
-                        caption: p.caption,
-                      })
-                    }
+                    onPress={() => openViewer(p.id, true)}
                     style={styles.thumbWrap}
                   >
                     <Image
@@ -185,7 +213,7 @@ export default function FeedScreen() {
                 ))}
                 <PressableScale
                   accessibilityRole="button"
-                  accessibilityLabel="Post another meal"
+                  accessibilityLabel="post another meal"
                   pressedScale={0.94}
                   onPress={openCamera}
                   style={[styles.thumbWrap, styles.addThumb]}
@@ -199,7 +227,7 @@ export default function FeedScreen() {
             <Animated.View exiting={FadeOut.duration(motion.exit)} style={styles.lockedWrap}>
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel="Post to unlock today's feed"
+                accessibilityLabel="post to unlock today’s feed"
                 pressedScale={0.985}
                 onPress={openCamera}
                 style={styles.locked}
@@ -210,10 +238,10 @@ export default function FeedScreen() {
                 <Text style={styles.lockedTitle}>post to see today’s feed</Text>
                 <Text style={styles.lockedMeta}>
                   {circlePosted > 0
-                    ? `${circlePosted} ${circlePosted === 1 ? 'friend has' : 'friends have'} posted`
+                    ? `${circlePosted} ${circlePosted === 1 ? 'foodie has' : 'foodies have'} posted`
                     : 'your circle sees it when you do'}
                 </Text>
-                <Button label="Open camera" onPress={openCamera} style={styles.lockedButton} />
+                <Button label="open camera" onPress={openCamera} style={styles.lockedButton} />
               </PressableScale>
             </Animated.View>
           )}
@@ -228,31 +256,33 @@ export default function FeedScreen() {
               <Button
                 variant="plain"
                 size="sm"
-                label={friendCount === 0 ? 'Add friends' : 'Nudge someone'}
+                label={friendCount === 0 ? 'find foodies' : 'nudge someone'}
                 onPress={() => router.push('/(tabs)/manage')}
               />
             </Animated.View>
           ) : null}
 
           {unlocked && posts.length > 0 ? (
-            <View style={styles.feedList}>
+            <View
+              style={styles.feedList}
+              onLayout={(event) => {
+                listTop.current = event.nativeEvent.layout.y;
+                pickVisible();
+              }}
+            >
               {posts.map((post, i) => (
                 <Animated.View
                   key={post.id}
                   entering={FadeInDown.duration(motion.enter).delay(Math.min(i, 6) * 45)}
+                  onLayout={(event) => {
+                    const { y, height } = event.nativeEvent.layout;
+                    boxes.current.set(post.id, { top: y, height });
+                    pickVisible();
+                  }}
                 >
                   <PostItem
                     post={post}
-                    onOpenPhoto={(p) =>
-                      p.foodUrl &&
-                      openViewer({
-                        foodUrl: p.foodUrl,
-                        selfieUrl: p.selfieUrl,
-                        authorName: p.profiles?.display_name || p.profiles?.username || 'friend',
-                        meta: `${mealLabel(p.created_at)} · ${timeAgo(p.created_at)}`,
-                        caption: p.caption,
-                      })
-                    }
+                    onOpen={(p, action) => openViewer(p.id, false, action)}
                   />
                 </Animated.View>
               ))}
@@ -261,8 +291,30 @@ export default function FeedScreen() {
         </>
       )}
 
-      <PhotoViewer photo={viewer} onClose={() => setViewer(null)} />
+      <PostViewer posts={viewer?.own ? mine : posts} startId={viewer?.id ?? null} startAction={viewer?.action}
+        authorName={viewer?.own ? myName : undefined} authorAvatar={profile?.avatar_url}
+        onClose={closeViewer} />
     </Screen>
+  );
+}
+
+/** Mirrors `PostItem` (avatar, name, time, 4:5 photo, caption) so the page settles without a jump. */
+function FeedSkeleton() {
+  const styles = useStyles();
+  return (
+    <Skeleton style={styles.feedList}>
+      {[112, 84].map((nameWidth, index) => (
+        <View key={index} style={styles.skeletonPost}>
+          <View style={styles.skeletonHeader}>
+            <Bone w={34} h={34} r={17} />
+            <Bone w={nameWidth} h={11} />
+            <Bone w={40} h={9} style={styles.skeletonMeta} />
+          </View>
+          <Bone aspect={4 / 5} r={radii.xl} />
+          <Bone w={index ? '46%' : '64%'} h={11} />
+        </View>
+      ))}
+    </Skeleton>
   );
 }
 
@@ -274,20 +326,22 @@ const useStyles = makeStyles((c) => ({
     paddingHorizontal: gutter,
     paddingTop: space.xs,
     paddingBottom: space.lg,
+    minHeight: 40 + space.xs + space.lg,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  camera: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: c.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
+  skeletonPost: {
+    paddingHorizontal: gutter,
+    gap: space.md,
   },
-  loading: {
-    marginTop: 80,
+  skeletonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm + 2,
+  },
+  skeletonMeta: {
+    marginLeft: 'auto',
   },
   strip: {
     paddingHorizontal: gutter,

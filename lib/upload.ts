@@ -22,9 +22,13 @@ async function toJpeg({ uri, width }: Shot) {
  * Uploads raw bytes, not a Blob: storage-js wraps Blobs in multipart FormData and drops
  * `contentType`, which the bucket then rejects as text/plain.
  */
-export async function uploadJpeg(path: string, shot: Shot) {
+export async function uploadJpeg(
+  path: string,
+  shot: Shot,
+  bucket: 'food-posts' | 'post-reactions' | 'review-photos' = 'food-posts'
+) {
   const body = await readBytes(await toJpeg(shot));
-  const { error } = await supabase.storage.from('food-posts').upload(path, body, {
+  const { error } = await supabase.storage.from(bucket).upload(path, body, {
     contentType: 'image/jpeg',
     upsert: false,
   });

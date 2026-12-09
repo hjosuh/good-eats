@@ -11,6 +11,8 @@ import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, radii, space, type } from '@/constants/theme';
 import { AuthCancelled, isNativeAppleAvailable, signInWithApple, signInWithGoogle } from '@/lib/auth';
 import { buzz } from '@/lib/haptics';
+import { errorText } from '@/lib/copy';
+import { PRIVACY_URL, TERMS_URL, openLegal } from '@/lib/legal';
 
 type Provider = 'apple' | 'google';
 
@@ -33,7 +35,7 @@ export default function LoginScreen() {
     } catch (err) {
       if (err instanceof AuthCancelled) return;
       buzz.error();
-      setError(err instanceof Error ? err.message : 'Sign-in failed.');
+      setError(errorText(err, 'sign-in failed.'));
     } finally {
       setBusy(null);
     }
@@ -43,7 +45,7 @@ export default function LoginScreen() {
     <Screen contentStyle={styles.content}>
       <Animated.View entering={FadeIn.duration(500)} style={styles.hero}>
         <BrandMark size={48} />
-        <Text style={styles.tagline}>what your friends are eating, right now.</Text>
+        <Text style={styles.tagline}>what your foodies are eating, right now.</Text>
       </Animated.View>
 
       <Animated.View entering={FadeInDown.delay(120).duration(400)} style={styles.actions}>
@@ -61,7 +63,7 @@ export default function LoginScreen() {
           />
         ) : (
           <Provider
-            label="Continue with Apple"
+            label="continue with apple"
             solid
             loading={busy === 'apple'}
             disabled={busy !== null}
@@ -70,19 +72,30 @@ export default function LoginScreen() {
           />
         )}
         <Provider
-          label="Continue with Google"
+          label="continue with google"
           loading={busy === 'google'}
           disabled={busy !== null}
           onPress={() => run('google')}
           icon={<Text style={styles.g}>G</Text>}
         />
         <Provider
-          label="Continue with phone"
+          label="continue with phone"
           disabled={busy !== null}
           onPress={() => router.push('/(auth)/phone')}
           icon={<Icon ios="phone.fill" md="call" color={colors.text} size={16} />}
         />
         {error ? <Text style={styles.error}>{error}</Text> : null}
+        <Text style={styles.legal}>
+          by continuing, you agree to our{' '}
+          <Text accessibilityRole="link" style={styles.legalLink} onPress={() => openLegal(TERMS_URL)}>
+            terms of service
+          </Text>{' '}
+          and{' '}
+          <Text accessibilityRole="link" style={styles.legalLink} onPress={() => openLegal(PRIVACY_URL)}>
+            privacy policy
+          </Text>
+          .
+        </Text>
       </Animated.View>
     </Screen>
   );
@@ -181,5 +194,18 @@ const useStyles = makeStyles((c) => ({
     color: c.danger,
     textAlign: 'center',
     marginTop: space.xs,
+  },
+  legal: {
+    ...type.meta,
+    fontFamily: fonts.regular,
+    lineHeight: 19,
+    color: c.textFaint,
+    textAlign: 'center',
+    marginTop: space.sm,
+  },
+  legalLink: {
+    fontFamily: fonts.medium,
+    color: c.textMuted,
+    textDecorationLine: 'underline',
   },
 }));

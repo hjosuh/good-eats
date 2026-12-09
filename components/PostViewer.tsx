@@ -1,0 +1,322 @@
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import {
+  FlatList,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  StyleSheet,
+  Text,
+  View,
+  type HostInstance,
+  type ListViewToken,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MealPhoto } from '@/components/MealPhoto';
+import { PostMetadata } from '@/components/PostMetadata';
+import { PostResponses } from '@/components/PostResponses';
+import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { songPreviewsSupported, useSongFocus } from '@/contexts/SongPreviewContext';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
+import { gutter, maxContentWidth, space, type } from '@/constants/theme';
+import { clockTime, mealLabel } from '@/lib/meals';
+import { revealDelta } from '@/lib/reveal';
+import type { PostWithPhotos, ResponseAction } from '@/lib/types';
+
+export function PostViewer({
+  posts,
+  startId,
+  startAction,
+  authorName,
+  authorAvatar,
+  onClose,
+  onLoadMore,
+  loadingMore,
+  error,
+}: {
+  posts: PostWithPhotos[];
+  startId: string | null;
+  /** Opens the first plate ready to react or comment. */
+  startAction?: ResponseAction | null;
+  authorName?: string;
+  authorAvatar?: string | null;
+  onClose: () => void;
+  onLoadMore?: () => void;
+  loadingMore?: boolean;
+  error?: string | null;
+}) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const listRef = useRef<FlatList<PostWithPhotos>>(null);
+  const offsetRef = useRef(0);
+  const keyboardTop = useRef<number | null>(null);
+  const pending = useRef<{ target: HostInstance; at: number } | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const songOwner = useId();
+  const [visibleId, setVisibleId] = useState<string | null>(startId);
+  const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+    const first = viewableItems.find((token) => token.isViewable);
+    if (first) setVisibleId((first.item as PostWithPhotos).id);
+  }).current;
+  const viewability = useRef({ viewAreaCoveragePercentThreshold: 50 }).current;
+
+  useEffect(() => {
+    offsetRef.current = 0;
+    setVisibleId(startId);
+  }, [startId]);
+
+  const open = !!startId && posts.some((post) => post.id === startId);
+  useSongFocus(songOwner, posts.find((post) => post.id === visibleId)?.apple_music_url, open);
+
+  const scrollIntoView = useCallback((target: HostInstance) => {
+    const viewport = listRef.current?.getNativeScrollRef();
+    if (!viewport) return;
+    viewport.measureInWindow((_x, viewTop, _w, viewHeight) => {
+      target.measureInWindow((_tx, top, _tw, height) => {
+        if (!height) return;
+        const bottom = Math.min(viewTop + viewHeight, keyboardTop.current ?? Infinity);
+        const delta = revealDelta({ top, bottom: top + height }, { top: viewTop, bottom });
+        if (delta) {
+          listRef.current?.scrollToOffset({
+            offset: Math.max(0, offsetRef.current + delta),
+            animated: true,
+          });
+        }
+      });
+    });
+  }, []);
+
+  // The list only has room to scroll once the keyboard padding has shrunk it, so passes are
+  // repeated: a quick one for layout changes and a late one that settles after the keyboard.
+  const revealAfter = useCallback(
+    (target: HostInstance, delays: number[]) => {
+      timers.current.forEach(clearTimeout);
+      timers.current = delays.map((delay) => setTimeout(() => scrollIntoView(target), delay));
+    },
+    [scrollIntoView]
+  );
+
+  const reveal = useCallback(
+    (target: HostInstance | null) => {
+      if (!target) return;
+      pending.current = { target, at: Date.now() };
+      revealAfter(target, [0, 400]);
+    },
+    [revealAfter]
+  );
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (event) => {
+      keyboardTop.current = event.endCoordinates.screenY;
+      const request = pending.current;
+      if (request && Date.now() - request.at < 2000) revealAfter(request.target, [60, 360]);
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardTop.current = null;
+      pending.current = null;
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+      timers.current.forEach(clearTimeout);
+    };
+  }, [revealAfter]);
+
+  if (!startId) return null;
+  const start = posts.findIndex((post) => post.id === startId);
+  if (start < 0) return null;
+  const sliced = posts.slice(start);
+
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={[styles.root, { paddingTop: Math.max(insets.top, 10) }]}
+        behavior="padding"
+      >
+        <View style={styles.topBarWrap}>
+          <View style={styles.topBar}>
+            <Text style={styles.title}>plates</Text>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="close plates"
+              pressedScale={0.92}
+              onPress={onClose}
+              style={styles.closeBtn}
+            >
+              <Icon ios="xmark" md="close" color={colors.text} size={17} />
+            </PressableScale>
+          </View>
+        </View>
+
+        <FlatList
+          ref={listRef}
+          key={startId}
+          data={sliced}
+          keyExtractor={(post) => post.id}
+          initialNumToRender={1}
+          maxToRenderPerBatch={2}
+          windowSize={3}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          onScroll={(event) => {
+            offsetRef.current = event.nativeEvent.contentOffset.y;
+          }}
+          onViewableItemsChanged={songPreviewsSupported ? onViewable : undefined}
+          viewabilityConfig={viewability}
+          scrollEventThrottle={16}
+          contentContainerStyle={[styles.list, { paddingBottom: Math.max(insets.bottom, 24) + 12 }]}
+          renderItem={({ item: post, index }) => {
+            const name = authorName || post.profiles?.display_name || post.profiles?.username || 'foodie';
+            const avatar = authorName ? authorAvatar : post.profiles?.avatar_url;
+            const date = new Date(`${post.eaten_on}T12:00:00`).toLocaleDateString([], {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            });
+            const hasNoteOrMeta = !!(post.caption || post.location_name || post.apple_music_url);
+
+            return (
+              <View style={[styles.post, index > 0 && styles.postDivider]}>
+                <View style={styles.author}>
+                  <Avatar name={name} path={avatar} size={36} />
+                  <View style={styles.authorText}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {name.toLowerCase()}
+                    </Text>
+                    <Text style={styles.meta}>
+                      {mealLabel(post.created_at)} · {date.toLowerCase()} · {clockTime(post.created_at)}
+                    </Text>
+                  </View>
+                </View>
+
+                <MealPhoto food={post.foodUrl} selfie={post.selfieUrl} />
+                {!post.foodUrl ? <Text style={styles.meta}>photo unavailable.</Text> : null}
+
+                {hasNoteOrMeta ? (
+                  <View style={styles.detailsGroup}>
+                    {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
+                    <PostMetadata post={post} onLeave={onClose} />
+                  </View>
+                ) : null}
+
+                <PostResponses
+                  postId={post.id}
+                  ownerId={post.user_id}
+                  onReveal={reveal}
+                  startAction={index === 0 ? (startAction ?? undefined) : undefined}
+                />
+              </View>
+            );
+          }}
+          ListFooterComponent={
+            error || onLoadMore ? (
+              <View style={styles.footer}>
+                {error ? (
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    {error}
+                  </Text>
+                ) : null}
+                {onLoadMore ? (
+                  <Button
+                    label="load older plates"
+                    variant="secondary"
+                    size="sm"
+                    loading={loadingMore}
+                    onPress={onLoadMore}
+                  />
+                ) : null}
+              </View>
+            ) : undefined
+          }
+        />
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const useStyles = makeStyles((c) => ({
+  root: {
+    flex: 1,
+    backgroundColor: c.bg,
+  },
+  topBarWrap: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.hairline,
+  },
+  topBar: {
+    width: '100%',
+    maxWidth: maxContentWidth,
+    alignSelf: 'center',
+    paddingHorizontal: gutter,
+    paddingVertical: space.sm + 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  title: {
+    ...type.title,
+    color: c.text,
+  },
+  closeBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  list: {
+    width: '100%',
+    maxWidth: maxContentWidth,
+    alignSelf: 'center',
+  },
+  post: {
+    paddingHorizontal: gutter,
+    paddingVertical: space.xl,
+    gap: space.md,
+  },
+  postDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.hairline,
+  },
+  author: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm + 2,
+  },
+  authorText: {
+    flex: 1,
+    gap: 1,
+  },
+  name: {
+    ...type.name,
+    color: c.text,
+  },
+  meta: {
+    ...type.meta,
+    color: c.textMuted,
+  },
+  detailsGroup: {
+    gap: space.sm,
+    paddingHorizontal: 2,
+  },
+  caption: {
+    ...type.body,
+    fontSize: 16,
+    color: c.text,
+  },
+  footer: {
+    paddingHorizontal: gutter,
+    paddingVertical: space.md,
+    gap: space.md,
+  },
+  error: {
+    ...type.meta,
+    color: c.danger,
+  },
+}));

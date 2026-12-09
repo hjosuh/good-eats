@@ -9,6 +9,7 @@ import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, motion, radii, space, type } from '@/constants/theme';
 import { sendPhoneCode, toE164, verifyPhoneCode } from '@/lib/auth';
 import { buzz } from '@/lib/haptics';
+import { errorText } from '@/lib/copy';
 
 const RESEND_SECONDS = 30;
 const CODE_LENGTH = 6;
@@ -43,7 +44,7 @@ export default function PhoneScreen() {
       setTimeout(() => codeRef.current?.focus(), 300);
     } catch (err) {
       buzz.error();
-      setError(err instanceof Error ? err.message : 'Could not send the code.');
+      setError(errorText(err, 'could not send the code.'));
     } finally {
       setBusy(false);
     }
@@ -59,7 +60,7 @@ export default function PhoneScreen() {
     } catch (err) {
       buzz.error();
       setCode('');
-      setError(err instanceof Error ? err.message : 'That code didn’t work.');
+      setError(errorText(err, 'that code didn’t work.'));
     } finally {
       setBusy(false);
     }
@@ -68,7 +69,7 @@ export default function PhoneScreen() {
   function submitNumber() {
     const e164 = toE164(countryCode, number);
     if (!e164) {
-      setError('Enter your full number.');
+      setError('enter your full number.');
       return;
     }
     send(e164);
@@ -84,7 +85,7 @@ export default function PhoneScreen() {
     <Screen contentStyle={styles.content}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Back"
+        accessibilityLabel="back"
         hitSlop={12}
         onPress={() => (step === 'code' ? setStep('number') : router.back())}
         style={styles.back}
@@ -103,7 +104,7 @@ export default function PhoneScreen() {
               keyboardType="phone-pad"
               selectionColor={colors.accent}
               style={[styles.input, styles.cc]}
-              accessibilityLabel="Country code"
+              accessibilityLabel="country code"
             />
             <TextInput
               value={number}
@@ -117,12 +118,12 @@ export default function PhoneScreen() {
               style={[styles.input, styles.number]}
               autoFocus
               onSubmitEditing={submitNumber}
-              accessibilityLabel="Phone number"
+              accessibilityLabel="phone number"
             />
           </View>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <View style={styles.spacer} />
-          <Button label="Continue" onPress={submitNumber} loading={busy} disabled={!number.trim()} />
+          <Button label="continue" onPress={submitNumber} loading={busy} disabled={!number.trim()} />
         </Animated.View>
       ) : (
         <Animated.View key="code" entering={FadeIn.duration(motion.enter)} exiting={FadeOut.duration(motion.exit)} style={styles.step}>
@@ -150,7 +151,7 @@ export default function PhoneScreen() {
           <Button
             variant="plain"
             size="sm"
-            label={resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend code'}
+            label={resendIn > 0 ? `resend in ${resendIn}s` : 'resend code'}
             disabled={resendIn > 0 || busy}
             onPress={() => phone && send(phone)}
             style={styles.resend}

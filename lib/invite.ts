@@ -1,0 +1,63 @@
+const USERNAME = /^[a-z0-9_]{3,24}$/;
+const INVITE_PATH = /^(?:[a-z][a-z0-9+.-]*:)?\/*invite(?:\/([^/?#]*))?\/?(?:[?#].*)?$/i;
+
+export const APP_STORE_URL = 'https://apps.apple.com/app/id6843276422';
+
+/** True for `goodeats://invite/<username>` (and the bare `/invite/<username>` path). */
+export function isInviteUrl(url: string): boolean {
+  return INVITE_PATH.test(url.trim());
+}
+
+/** The foodie an invite link points at, or null when the link is not a valid invite. */
+export function inviteFromUrl(url: string): string | null {
+  const match = INVITE_PATH.exec(url.trim());
+  if (!match?.[1]) return null;
+  let username: string;
+  try {
+    username = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+  username = username.trim().toLowerCase().replace(/^@/, '');
+  return USERNAME.test(username) ? username : null;
+}
+
+/** A web link (served by the `invite` edge function) that opens Good Eats on `username`'s invite. */
+export function inviteLink(supabaseUrl: string, username: string): string {
+  return `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/invite?u=${encodeURIComponent(username)}`;
+}
+
+export function inviteMessage(username: string, link: string): string {
+  return `eat with me on good eats — add me, i'm @${username}\n${link}\n\nnew here? get the app: ${APP_STORE_URL}`;
+}
+
+// An invite opened before the circle screen can show it (cold start, signed out, onboarding).
+let pending: string | null = null;
+const listeners = new Set<() => void>();
+
+export function setPendingInvite(username: string) {
+  pending = username;
+  listeners.forEach((listener) => listener());
+}
+
+export function hasPendingInvite() {
+  return pending !== null;
+}
+
+export function takePendingInvite(): string | null {
+  const username = pending;
+  pending = null;
+  return username;
+}
+
+/** Where to land once signed in: the circle when an invite is waiting, otherwise the feed. */
+export function homeRoute() {
+  return pending !== null ? ('/(tabs)/manage' as const) : ('/(tabs)' as const);
+}
+
+export function onPendingInvite(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}

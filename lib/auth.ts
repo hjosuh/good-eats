@@ -10,7 +10,7 @@ export const authRedirectTo = makeRedirectUri({ scheme: 'goodeats', path: 'auth-
 
 export class AuthCancelled extends Error {
   constructor() {
-    super('Sign-in cancelled');
+    super('sign-in cancelled');
   }
 }
 
@@ -75,7 +75,7 @@ export async function signInWithApple() {
     if ((err as { code?: string }).code === 'ERR_REQUEST_CANCELED') throw new AuthCancelled();
     throw err;
   }
-  if (!credential.identityToken) throw new Error('Apple did not return an identity token.');
+  if (!credential.identityToken) throw new Error('apple did not return an identity token.');
 
   const { data, error } = await supabase.auth.signInWithIdToken({
     provider: 'apple',
@@ -113,7 +113,7 @@ export async function sendPhoneCode(phone: string) {
   if (!error) return;
   if (/provider/i.test(error.message)) {
     console.warn('SMS provider error', error.message);
-    throw new Error('We couldn’t text that number right now. Try again in a bit.');
+    throw new Error('we couldn’t text that number right now. try again in a bit.');
   }
   throw error;
 }

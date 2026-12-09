@@ -1,0 +1,605 @@
+import * as Crypto from 'expo-crypto';
+import type { PinnedPlace, Point } from '@/lib/places';
+import { signPaths } from '@/lib/photos';
+import type { Box } from '@/lib/scores';
+import { supabase } from '@/lib/supabase';
+import { uploadJpeg, type Shot } from '@/lib/upload';
+
+export type MiniProfile = {
+  id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+};
+
+export type PlaceBase = {
+  id: string;
+  name: string;
+  address: string | null;
+  lat: number;
+  lng: number;
+  cuisine: string | null;
+  price: number | null;
+};
+
+export type PlaceStats = {
+  avg_score: number | null;
+  rating_count: number;
+  circle_score: number | null;
+  circle_count: number;
+  my_score: number | null;
+  want: boolean;
+  late_night: boolean;
+};
+
+/** A spot with whatever scores the screen asked for. */
+export type ScoredPlace = PlaceBase &
+  Partial<PlaceStats> & {
+    heat?: number;
+    km?: number | null;
+    foodies?: (MiniProfile & { score: number })[];
+  };
+
+export type Review = {
+  id: string;
+  user_id: string;
+  body: string;
+  photos: string[];
+  dishes: string[];
+  price: number | null;
+  cuisine: string | null;
+  created_at: string;
+  updated_at: string;
+  score: number;
+  mine: boolean;
+  foodie: boolean;
+  profile: Omit<MiniProfile, 'id'>;
+};
+
+export type PlaceDetail = {
+  place: PlaceBase & { source_id: string };
+  stats: PlaceStats & { place_id: string };
+  my_history: { score: number; rated_at: string }[];
+  my_visits: {
+    id: string;
+    food_path: string;
+    eaten_on: string;
+    created_at: string;
+  }[];
+  visit_count: number;
+  plate_count: number;
+  foodies: (MiniProfile & { score: number })[];
+  want_foodies: MiniProfile[];
+  dishes: { name: string; count: number }[];
+  reviews: Review[];
+};
+
+export type ListVisibility = 'private' | 'foodies' | 'public';
+
+export type PlaceList = {
+  id: string;
+  owner_id: string;
+  kind: 'want' | 'custom';
+  title: string;
+  description: string | null;
+  emoji: string | null;
+  visibility: ListVisibility;
+  featured: boolean;
+  featured_rank: number | null;
+  updated_at: string;
+  item_count?: number;
+  cover_photo?: string | null;
+  has_place?: boolean;
+  is_member?: boolean;
+  owner?: MiniProfile | null;
+};
+
+export type ListItem = {
+  list_id: string;
+  place_id: string;
+  note: string | null;
+  added_by: string;
+  created_at: string;
+  place: PlaceBase;
+};
+
+export type PlaceRec = {
+  id: string;
+  sender_id: string;
+  place_id: string;
+  note: string | null;
+  seen_at: string | null;
+  created_at: string;
+  place: PlaceBase | null;
+  sender: Omit<MiniProfile, 'id'> | null;
+};
+
+export type TasteMatch = {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  match: number;
+  overlap: number;
+};
+
+export type RecentReview = {
+  id: string;
+  place_id: string;
+  place_name: string;
+  place_address: string | null;
+  body: string;
+  photos: string[];
+  dishes: string[];
+  score: number;
+  created_at: string;
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  foodie: boolean;
+};
+
+export type Rated = {
+  place_id: string;
+  score: number;
+  updated_at: string;
+  place: PlaceBase;
+};
+
+export type ExploreFilters = {
+  cuisine?: string | null;
+  price?: number | null;
+  circle?: boolean;
+  lateNight?: boolean;
+  want?: boolean;
+};
+
+const PROFILE_COLUMNS = 'id, username, display_name, avatar_url';
+
+function fail(error: { message: string } | null) {
+  if (error) throw new Error(error.message);
+}
+
+/** Turns a picked map venue into a tracked spot; places without a map id (OpenStreetMap or Apple Maps) can't be rated. */
+export async function ensurePlace(place: Pick<PinnedPlace, 'name' | 'address' | 'lat' | 'lng' | 'ref'>) {
+  if (!place.ref) throw new Error('only named spots can be rated');
+  const { data, error } = await supabase.rpc('upsert_place', {
+    p_source_id: place.ref,
+    p_name: place.name,
+    p_lat: place.lat,
+    p_lng: place.lng,
+    p_address: place.address,
+  });
+  fail(error);
+  return data as string;
+}
+
+export async function scoresByRef(refs: string[]) {
+  const out = new Map<string, PlaceStats & { place_id: string }>();
+  if (!refs.length) return out;
+  const { data, error } = await supabase.rpc('place_scores_by_ref', {
+    p_refs: refs,
+  });
+  fail(error);
+  for (const row of (data ?? []) as (PlaceStats & {
+    ref: string;
+    place_id: string;
+  })[])
+    out.set(row.ref, row);
+  return out;
+}
+
+export async function placeScores(ids: string[]) {
+  const out = new Map<string, PlaceStats>();
+  if (!ids.length) return out;
+  const { data, error } = await supabase.rpc('place_scores', { p_ids: ids });
+  fail(error);
+  for (const row of (data ?? []) as (PlaceStats & { place_id: string })[]) out.set(row.place_id, row);
+  return out;
+}
+
+export async function placeDetail(id: string) {
+  const { data, error } = await supabase.rpc('place_detail', { p_place: id });
+  fail(error);
+  return (data ?? null) as PlaceDetail | null;
+}
+
+export async function ratePlace(userId: string, placeId: string, score: number) {
+  const { error } = await supabase
+    .from('place_ratings')
+    .upsert({ user_id: userId, place_id: placeId, score }, { onConflict: 'user_id,place_id' });
+  fail(error);
+}
+
+/** Removes a rating, and the review written with it, including its photo files. */
+export async function unratePlace(userId: string, placeId: string) {
+  const { data: review } = await supabase
+    .from('place_reviews')
+    .select('photos')
+    .eq('user_id', userId)
+    .eq('place_id', placeId)
+    .maybeSingle();
+  const { error } = await supabase.from('place_ratings').delete().eq('user_id', userId).eq('place_id', placeId);
+  fail(error);
+  discardReviewPhotos((review?.photos as string[] | undefined) ?? []).catch(() => {});
+}
+
+export async function setWant(placeId: string, want: boolean) {
+  const { error } = await supabase.rpc('set_want', {
+    p_place: placeId,
+    p_want: want,
+  });
+  fail(error);
+}
+
+export async function saveReview(input: {
+  placeId: string;
+  score: number;
+  body: string;
+  photos: string[];
+  dishes: string[];
+  price: number | null;
+  cuisine: string | null;
+}) {
+  const { data, error } = await supabase.rpc('save_review', {
+    p_place: input.placeId,
+    p_score: input.score,
+    p_body: input.body,
+    p_photos: input.photos,
+    p_dishes: input.dishes,
+    p_price: input.price,
+    p_cuisine: input.cuisine,
+  });
+  fail(error);
+  return data as string;
+}
+
+export async function deleteReview(id: string) {
+  const { error } = await supabase.from('place_reviews').delete().eq('id', id);
+  fail(error);
+}
+
+export function reviewPhotoUrl(path: string) {
+  return supabase.storage.from('review-photos').getPublicUrl(path).data.publicUrl;
+}
+
+function reviewPhotoPath(userId: string) {
+  return `${userId}/${Crypto.randomUUID()}.jpg`;
+}
+
+export function uploadReviewPhoto(userId: string, shot: Shot) {
+  return uploadJpeg(reviewPhotoPath(userId), shot, 'review-photos');
+}
+
+/** Reuses one of your own plate photos in a review: a server-side copy, else a fresh upload of the same picture. */
+export async function copyPlatePhoto(userId: string, foodPath: string) {
+  const path = reviewPhotoPath(userId);
+  const { error } = await supabase.storage
+    .from('food-posts')
+    .copy(foodPath, path, { destinationBucket: 'review-photos' });
+  if (!error) return path;
+  const url = (await signPaths([foodPath])).get(foodPath);
+  if (!url) throw new Error('could not load that plate.');
+  return uploadJpeg(path, { uri: url }, 'review-photos');
+}
+
+/** Removes photos that were uploaded for a review that was never saved. */
+export async function discardReviewPhotos(paths: string[]) {
+  if (paths.length) await supabase.storage.from('review-photos').remove(paths);
+}
+
+export async function explorePlaces(box: Box, filters: ExploreFilters, limit = 150) {
+  const { data, error } = await supabase.rpc('explore_places', {
+    p_south: box.south,
+    p_west: box.west,
+    p_north: box.north,
+    p_east: box.east,
+    p_cuisine: filters.cuisine ?? null,
+    p_price: filters.price ?? null,
+    p_circle: !!filters.circle,
+    p_late_night: !!filters.lateNight,
+    p_want: !!filters.want,
+    p_limit: limit,
+  });
+  fail(error);
+  return (data ?? []) as ScoredPlace[];
+}
+
+export async function trendingPlaces(near: Point | null, limit = 10) {
+  const { data, error } = await supabase.rpc('trending_places', {
+    p_lat: near?.lat ?? null,
+    p_lng: near?.lng ?? null,
+    p_limit: limit,
+  });
+  fail(error);
+  return (data ?? []) as ScoredPlace[];
+}
+
+export async function circleFavorites(limit = 10) {
+  const { data, error } = await supabase.rpc('circle_favorites', {
+    p_limit: limit,
+  });
+  fail(error);
+  return (data ?? []) as ScoredPlace[];
+}
+
+export async function tasteMatches() {
+  const { data, error } = await supabase.rpc('my_taste_matches');
+  fail(error);
+  return (data ?? []) as TasteMatch[];
+}
+
+export async function recentReviews(limit = 10) {
+  const { data, error } = await supabase.rpc('recent_reviews', {
+    p_limit: limit,
+  });
+  fail(error);
+  return (data ?? []) as RecentReview[];
+}
+
+export async function browseLists(
+  scope: 'mine' | 'featured' | 'foodies' | 'user',
+  opts: { place?: string; owner?: string } = {}
+) {
+  const { data, error } = await supabase.rpc('browse_lists', {
+    p_scope: scope,
+    p_place: opts.place ?? null,
+    p_owner: opts.owner ?? null,
+  });
+  fail(error);
+  return (data ?? []) as PlaceList[];
+}
+
+/** Your want-to-try list, created the first time it's needed. */
+export async function myWantList() {
+  const { data, error } = await supabase.rpc('my_want_list');
+  fail(error);
+  return data as string;
+}
+
+export async function loadList(id: string) {
+  const { data, error } = await supabase
+    .from('place_lists')
+    .select(`*, owner:profiles!place_lists_owner_id_fkey(${PROFILE_COLUMNS})`)
+    .eq('id', id)
+    .maybeSingle();
+  fail(error);
+  return (data ?? null) as PlaceList | null;
+}
+
+export async function listItems(id: string) {
+  const { data, error } = await supabase
+    .from('place_list_items')
+    .select('*, place:places(*)')
+    .eq('list_id', id)
+    .order('created_at', { ascending: false });
+  fail(error);
+  return (data ?? []) as ListItem[];
+}
+
+export async function listMembers(id: string) {
+  const { data, error } = await supabase
+    .from('place_list_members')
+    .select(`user_id, profile:profiles!place_list_members_user_id_fkey(${PROFILE_COLUMNS})`)
+    .eq('list_id', id);
+  fail(error);
+  return (
+    (data ?? []) as unknown as {
+      user_id: string;
+      profile: MiniProfile | null;
+    }[]
+  )
+    .map((row) => row.profile)
+    .filter((p): p is MiniProfile => !!p);
+}
+
+export async function createList(input: {
+  title: string;
+  emoji: string | null;
+  description: string | null;
+  visibility: ListVisibility;
+}) {
+  const { data, error } = await supabase.from('place_lists').insert(input).select('*').single();
+  fail(error);
+  return data as PlaceList;
+}
+
+export async function updateList(
+  id: string,
+  patch: Partial<Pick<PlaceList, 'title' | 'emoji' | 'description' | 'visibility'>>
+) {
+  const { error } = await supabase.from('place_lists').update(patch).eq('id', id);
+  fail(error);
+}
+
+export async function deleteList(id: string) {
+  const { error } = await supabase.from('place_lists').delete().eq('id', id);
+  fail(error);
+}
+
+export async function addToList(listId: string, placeId: string, userId: string) {
+  const { error } = await supabase
+    .from('place_list_items')
+    .upsert(
+      { list_id: listId, place_id: placeId, added_by: userId },
+      { onConflict: 'list_id,place_id', ignoreDuplicates: true }
+    );
+  fail(error);
+}
+
+export async function removeFromList(listId: string, placeId: string) {
+  const { error } = await supabase.from('place_list_items').delete().eq('list_id', listId).eq('place_id', placeId);
+  fail(error);
+}
+
+export async function addMember(listId: string, userId: string) {
+  const { error } = await supabase.from('place_list_members').insert({ list_id: listId, user_id: userId });
+  fail(error);
+}
+
+export async function removeMember(listId: string, userId: string) {
+  const { error } = await supabase.from('place_list_members').delete().eq('list_id', listId).eq('user_id', userId);
+  fail(error);
+}
+
+export async function featureList(id: string, featured: boolean, rank: number | null = null) {
+  const { error } = await supabase.rpc('feature_list', {
+    p_list: id,
+    p_featured: featured,
+    p_rank: rank,
+  });
+  fail(error);
+}
+
+export async function isAppAdmin() {
+  const { data, error } = await supabase.rpc('is_app_admin');
+  if (error) return false;
+  return data === true;
+}
+
+/** Every spot someone has rated, best first. */
+export async function ratedPlaces(userId: string) {
+  const { data, error } = await supabase
+    .from('place_ratings')
+    .select('place_id, score, updated_at, place:places(*)')
+    .eq('user_id', userId)
+    .order('score', { ascending: false })
+    .order('updated_at', { ascending: false });
+  fail(error);
+  return ((data ?? []) as unknown as Rated[]).filter((row) => !!row.place);
+}
+
+export async function recsInbox(userId: string) {
+  const { data, error } = await supabase
+    .from('place_recs')
+    .select(`*, place:places(*), sender:profiles!place_recs_sender_id_fkey(username, display_name, avatar_url)`)
+    .eq('recipient_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(30);
+  fail(error);
+  return (data ?? []) as PlaceRec[];
+}
+
+export async function markRecsSeen() {
+  await supabase.rpc('mark_recs_seen');
+}
+
+export async function dismissRec(id: string) {
+  const { error } = await supabase.from('place_recs').delete().eq('id', id);
+  fail(error);
+}
+
+export async function sendRec(placeId: string, recipients: string[], note: string) {
+  const { data, error } = await supabase.rpc('send_place_rec', {
+    p_place: placeId,
+    p_recipients: recipients,
+    p_note: note.trim() || null,
+  });
+  fail(error);
+  return (data ?? 0) as number;
+}
+
+export async function myFoodies(userId: string) {
+  const { data, error } = await supabase
+    .from('friendships')
+    .select(
+      `requester_id, addressee_id, requester:profiles!friendships_requester_id_fkey(${PROFILE_COLUMNS}), addressee:profiles!friendships_addressee_id_fkey(${PROFILE_COLUMNS})`
+    )
+    .eq('status', 'accepted')
+    .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`);
+  fail(error);
+  type Row = {
+    requester_id: string;
+    requester: MiniProfile | null;
+    addressee: MiniProfile | null;
+  };
+  return ((data ?? []) as unknown as Row[])
+    .map((row) => (row.requester_id === userId ? row.addressee : row.requester))
+    .filter((p): p is MiniProfile => !!p)
+    .sort((a, b) => (a.display_name || a.username).localeCompare(b.display_name || b.username));
+}
+
+export async function loadProfile(id: string) {
+  const { data, error } = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', id).maybeSingle();
+  fail(error);
+  return (data ?? null) as MiniProfile | null;
+}
+
+export async function areFoodies(me: string, other: string) {
+  const { count } = await supabase
+    .from('friendships')
+    .select('id', { count: 'exact', head: true })
+    .eq('status', 'accepted')
+    .or(`and(requester_id.eq.${me},addressee_id.eq.${other}),and(requester_id.eq.${other},addressee_id.eq.${me})`);
+  return (count ?? 0) > 0;
+}
+
+export type FoodieLink = { state: 'none' } | { state: 'foodies' | 'sent' | 'incoming'; id: string };
+
+/** Where you stand with someone: foodies, a request either way, or nothing yet. */
+export async function foodieLink(me: string, other: string): Promise<FoodieLink> {
+  const { data, error } = await supabase
+    .from('friendships')
+    .select('id, requester_id, status')
+    .or(`and(requester_id.eq.${me},addressee_id.eq.${other}),and(requester_id.eq.${other},addressee_id.eq.${me})`)
+    .limit(1)
+    .maybeSingle();
+  fail(error);
+  if (!data) return { state: 'none' };
+  if (data.status === 'accepted') return { state: 'foodies', id: data.id };
+  return { state: data.requester_id === me ? 'sent' : 'incoming', id: data.id };
+}
+
+export async function requestFoodie(me: string, other: string) {
+  const { data, error } = await supabase
+    .from('friendships')
+    .insert({ requester_id: me, addressee_id: other, status: 'pending' })
+    .select('id')
+    .single();
+  fail(error);
+  return (data as { id: string }).id;
+}
+
+export async function acceptFoodie(id: string) {
+  const { error } = await supabase
+    .from('friendships')
+    .update({ status: 'accepted', updated_at: new Date().toISOString() })
+    .eq('id', id);
+  fail(error);
+}
+
+/** Turns down a foodie request. The request is removed, so nothing is left pending for either side. */
+export async function declineFoodie(id: string) {
+  const { error } = await supabase.from('friendships').delete().eq('id', id).eq('status', 'pending');
+  fail(error);
+}
+
+export type SpotRating = { score: number; updated_at: string; user: MiniProfile };
+
+/** Everyone who rated a spot, best first. Ratings are public to every signed-in foodie. */
+export async function placeRatings(placeId: string, limit = 50) {
+  const { data, error } = await supabase
+    .from('place_ratings')
+    .select(`score, updated_at, user:profiles(${PROFILE_COLUMNS})`)
+    .eq('place_id', placeId)
+    .order('score', { ascending: false })
+    .order('updated_at', { ascending: false })
+    .limit(limit);
+  fail(error);
+  return ((data ?? []) as unknown as SpotRating[]).filter((row) => !!row.user);
+}
+
+/** How many spots someone has rated (public). */
+export async function ratedCount(userId: string) {
+  const { count, error } = await supabase
+    .from('place_ratings')
+    .select('place_id', { count: 'exact', head: true })
+    .eq('user_id', userId);
+  fail(error);
+  return count ?? 0;
+}
+
+export function personName(p: { display_name?: string | null; username?: string | null } | null | undefined) {
+  return (p?.display_name || p?.username || 'foodie').toLowerCase();
+}

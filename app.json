@@ -10,23 +10,25 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "Good Eats uses the camera to snap what you're eating.",
-        "NSPhotoLibraryUsageDescription": "Good Eats lets you post a food photo from your library."
+        "NSCameraUsageDescription": "good eats uses the camera to snap your meals, reaction selfies, spot review photos, and your profile photo.",
+        "NSPhotoLibraryUsageDescription": "good eats lets you choose meal, spot review, and profile photos from your library.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIStatusBarStyle": "UIStatusBarStyleLightContent"
       },
       "bundleIdentifier": "com.hjosuh.goodeats",
       "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0F7B6C",
+        "backgroundColor": "#0B5F54",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "permissions": [
-        "CAMERA",
-        "RECEIVE_BOOT_COMPLETED",
-        "VIBRATE"
+        "android.permission.CAMERA",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.VIBRATE"
       ],
       "predictiveBackGestureEnabled": false,
       "package": "com.hjosuh.goodeats"
@@ -44,14 +46,16 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Good Eats to snap what you're eating."
+          "cameraPermission": "allow good eats to snap your meals, reaction selfies, spot review photos, and your profile photo.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       [
         "expo-notifications",
         {
-          "icon": "./assets/images/icon.png",
-          "color": "#0F7B6C"
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#0B5F54"
         }
       ],
       [
@@ -59,23 +63,58 @@
         {
           "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
-          "imageWidth": 180,
-          "backgroundColor": "#FAFAF7",
-          "dark": {
-            "backgroundColor": "#0E1110"
-          }
+          "imageWidth": 200,
+          "backgroundColor": "#0B5F54"
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Good Eats lets you post a food photo from your library."
+          "photosPermission": "good eats lets you choose meal, spot review, and profile photos from your library.",
+          "microphonePermission": false
         }
       ],
-      "expo-image"
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "good eats uses your location to show spots near you on the map and when you add where you ate.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "locationFullAccuracyPermission": false,
+          "motionUsagePermission": false
+        }
+      ],
+      "expo-image",
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": false,
+            "enableShrinkResourcesInReleaseBuilds": false
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "6692e725-9f1d-49b6-9295-fcb8c247b3e3"
+      }
+    },
+    "owner": "jhou"
   }
 }

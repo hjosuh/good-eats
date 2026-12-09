@@ -1,0 +1,342 @@
+import { useCallback, useState } from 'react';
+import { Text, View } from 'react-native';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import {
+  Card,
+  EmptyNote,
+  ErrorLine,
+  ListShelf,
+  PlaceRow,
+  PlaceRowsSkeleton,
+  Section,
+  StackHeader,
+} from '@/components/recs/kit';
+import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
+import { Screen } from '@/components/ui/Screen';
+import { Bone, Skeleton } from '@/components/ui/Skeleton';
+import { useAuth } from '@/contexts/AuthContext';
+import { makeStyles } from '@/contexts/ThemeContext';
+import { motion, radii, space, type } from '@/constants/theme';
+import { errorText } from '@/lib/copy';
+import { buzz } from '@/lib/haptics';
+import {
+  acceptFoodie,
+  browseLists,
+  declineFoodie,
+  foodieLink,
+  loadProfile,
+  personName,
+  ratedPlaces,
+  requestFoodie,
+  tasteMatches,
+  type FoodieLink,
+  type MiniProfile,
+  type PlaceList,
+  type Rated,
+  type TasteMatch,
+} from '@/lib/recs';
+import { matchLabel } from '@/lib/scores';
+
+const TOP = 5;
+
+export default function FoodieScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  if (user && id === user.id) return <Redirect href="/(tabs)/profile" />;
+  return <Foodie id={String(id)} />;
+}
+
+type State = {
+  profile: MiniProfile | null;
+  link: FoodieLink;
+  match: TasteMatch | null;
+  rated: Rated[] | null;
+  lists: PlaceList[] | null;
+};
+
+function Foodie({ id }: { id: string }) {
+  const styles = useStyles();
+  const { user } = useAuth();
+  const [state, setState] = useState<State | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!user) return;
+    setError(null);
+    try {
+      const [profile, link] = await Promise.all([loadProfile(id), foodieLink(user.id, id)]);
+      if (!profile) {
+        setMissing(true);
+        return;
+      }
+      const close = link.state === 'foodies';
+      const [matches, rated, lists] = await Promise.all([
+        close ? tasteMatches().catch(() => [] as TasteMatch[]) : Promise.resolve([] as TasteMatch[]),
+        ratedPlaces(id).catch(() => [] as Rated[]),
+        browseLists('user', { owner: id }).catch(() => [] as PlaceList[]),
+      ]);
+      setMissing(false);
+      setState({
+        profile,
+        link,
+        match: matches.find((m) => m.user_id === id) ?? null,
+        rated,
+        lists,
+      });
+    } catch (err) {
+      setError(errorText(err, 'could not load this foodie.'));
+    }
+  }, [id, user]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  async function connect() {
+    if (!user || !state || busy) return;
+    const { link } = state;
+    setBusy(true);
+    setError(null);
+    try {
+      if (link.state === 'none') {
+        const rowId = await requestFoodie(user.id, id);
+        setState((s) => (s ? { ...s, link: { state: 'sent', id: rowId } } : s));
+        buzz.success();
+      } else if (link.state === 'incoming') {
+        await acceptFoodie(link.id);
+        buzz.success();
+        await load();
+      }
+    } catch (err) {
+      buzz.error();
+      setError(errorText(err, 'could not send that.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function decline() {
+    if (!state || state.link.state !== 'incoming' || busy) return;
+    const { link } = state;
+    setBusy(true);
+    setError(null);
+    try {
+      await declineFoodie(link.id);
+      setState((s) => (s ? { ...s, link: { state: 'none' } } : s));
+      buzz.tick();
+    } catch (err) {
+      buzz.error();
+      setError(errorText(err, 'could not decline that.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (missing) {
+    return (
+      <Screen scroll contentStyle={styles.content}>
+        <StackHeader />
+        <EmptyNote ios="person.crop.circle.badge.questionmark" md="person_off" title="foodie not found" />
+      </Screen>
+    );
+  }
+
+  const profile = state?.profile;
+  const name = personName(profile);
+  const close = state?.link.state === 'foodies';
+  const rated = state?.rated ?? null;
+
+  return (
+    <Screen scroll contentStyle={styles.content}>
+      <StackHeader />
+      {!state ? (
+        <HeroSkeleton />
+      ) : (
+        <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.hero}>
+          <Avatar name={name} path={profile?.avatar_url} size={76} />
+          <View style={styles.heroText}>
+            <Text style={styles.name} numberOfLines={1}>
+              {name}
+            </Text>
+            <Text style={styles.handle} numberOfLines={1}>
+              @{profile?.username}
+            </Text>
+            <Text style={styles.stats}>
+              <Text style={styles.statNum}>{rated?.length ?? 0}</Text> {rated?.length === 1 ? 'spot' : 'spots'}
+              {state.lists?.length ? (
+                <>
+                  {'  ·  '}
+                  <Text style={styles.statNum}>{state.lists.length}</Text> {state.lists.length === 1 ? 'list' : 'lists'}
+                </>
+              ) : null}
+            </Text>
+          </View>
+        </Animated.View>
+      )}
+
+      {state && !close ? (
+        state.link.state === 'incoming' ? (
+          <View style={styles.actions}>
+            <Button label="decline" variant="secondary" disabled={busy} onPress={decline} style={styles.action} />
+            <Button label="accept foodie" loading={busy} onPress={connect} style={styles.action} />
+          </View>
+        ) : (
+          <Button
+            label={state.link.state === 'sent' ? 'requested' : 'add foodie'}
+            variant={state.link.state === 'sent' ? 'secondary' : 'primary'}
+            disabled={state.link.state === 'sent'}
+            loading={busy}
+            onPress={connect}
+          />
+        )
+      ) : null}
+      <ErrorLine text={error} />
+
+      {close && state ? <MatchCard match={state.match} name={name} /> : null}
+
+      {!state ? (
+        <Card>
+          <PlaceRowsSkeleton count={3} />
+        </Card>
+      ) : (
+        <Section
+          label="top spots"
+          action={rated && rated.length > TOP ? 'see all' : undefined}
+          onAction={() =>
+            router.push({
+              pathname: '/list/[id]',
+              params: { id: 'been', user: id },
+            })
+          }
+        >
+          {rated?.length ? (
+            <Card>
+              {rated.slice(0, TOP).map((r, i) => (
+                <PlaceRow key={r.place_id} place={r.place} rank={i + 1} first={i === 0} score={r.score} />
+              ))}
+            </Card>
+          ) : (
+            <EmptyNote ios="star" md="star" title={`${name} hasn't rated a spot yet`} />
+          )}
+        </Section>
+      )}
+
+      {state?.lists?.length ? (
+        <Section label="lists">
+          <ListShelf lists={state.lists} />
+        </Section>
+      ) : null}
+    </Screen>
+  );
+}
+
+function MatchCard({ match, name }: { match: TasteMatch | null; name: string }) {
+  const styles = useStyles();
+  if (!match) {
+    return (
+      <View style={styles.match}>
+        <Text style={styles.matchTitle}>taste match</Text>
+        <Text style={styles.matchBody}>rate 3 of the same spots as {name} to see how your tastes line up.</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.match}>
+      <View style={styles.matchRow}>
+        <Text style={styles.matchPct}>{Math.round(match.match)}%</Text>
+        <View style={styles.flex}>
+          <Text style={styles.matchTitle}>{matchLabel(match.match)}</Text>
+          <Text style={styles.matchBody}>
+            from {match.overlap} {match.overlap === 1 ? 'spot' : 'spots'} you've both rated
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function HeroSkeleton() {
+  const styles = useStyles();
+  return (
+    <Skeleton style={styles.hero}>
+      <Bone w={76} h={76} r={38} />
+      <View style={styles.heroText}>
+        <Bone w={140} h={18} />
+        <Bone w={90} h={11} />
+        <Bone w={110} h={11} />
+      </View>
+    </Skeleton>
+  );
+}
+
+const useStyles = makeStyles((c) => ({
+  content: {
+    paddingTop: space.sm,
+    gap: space.xl,
+  },
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.lg,
+  },
+  heroText: {
+    flex: 1,
+    gap: 4,
+  },
+  name: {
+    ...type.title,
+    color: c.text,
+  },
+  handle: {
+    ...type.meta,
+    color: c.textMuted,
+  },
+  stats: {
+    ...type.meta,
+    color: c.textMuted,
+    marginTop: 2,
+  },
+  statNum: {
+    ...type.label,
+    color: c.text,
+  },
+  match: {
+    padding: space.lg,
+    borderRadius: radii.lg,
+    backgroundColor: c.accentSoft,
+    gap: 2,
+  },
+  matchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.lg,
+  },
+  matchPct: {
+    ...type.display,
+    color: c.accent,
+  },
+  matchTitle: {
+    ...type.name,
+    color: c.text,
+  },
+  matchBody: {
+    ...type.meta,
+    color: c.textMuted,
+  },
+  flex: {
+    flex: 1,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: space.sm,
+  },
+  action: {
+    flex: 1,
+  },
+}));

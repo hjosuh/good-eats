@@ -1,17 +1,22 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Share, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { NudgeSheet } from '@/components/NudgeSheet';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
+import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { motion, radii, space, type } from '@/constants/theme';
+import { copyText } from '@/lib/clipboard';
 import { buzz } from '@/lib/haptics';
+import { inviteLink, inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
+import { tasteMatches } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
 import type { Friendship, Profile } from '@/lib/types';
 
@@ -20,87 +25,177 @@ type Row = Friendship & { other?: Profile | null };
 export default function CircleScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Profile[]>([]);
+  const [searchedFor, setSearchedFor] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nudgeTarget, setNudgeTarget] = useState<Profile | null>(null);
+  const [matches, setMatches] = useState<Map<string, number>>(new Map());
+  const loadRequest = useRef(0);
+  const adding = useRef(new Set<string>());
 
   const load = useCallback(async () => {
     if (!user) return;
+    const request = ++loadRequest.current;
     const { data, error: loadError } = await supabase
       .from('friendships')
       .select('*, requester:profiles!friendships_requester_id_fkey(*), addressee:profiles!friendships_addressee_id_fkey(*)')
       .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
+    // A local change made while this was in flight is newer than what came back.
+    if (request !== loadRequest.current) return;
+    setLoaded(true);
     if (loadError) {
-      setError(loadError.message);
+      setError(loadError.message.toLowerCase());
       return;
     }
-    setRows(
-      ((data as Friendship[]) ?? []).map((f) => ({
-        ...f,
-        other: f.requester_id === user.id ? f.addressee : f.requester,
-      }))
-    );
+    const fresh: Row[] = ((data as Friendship[]) ?? []).map((f) => ({
+      ...f,
+      other: f.requester_id === user.id ? f.addressee : f.requester,
+    }));
+    // Keep requests that are still being sent so they don't blink out.
+    setRows((current) => [
+      ...fresh,
+      ...current.filter(
+        (r) =>
+          r.id.startsWith('pending-') &&
+          adding.current.has(r.addressee_id) &&
+          !fresh.some((f) => f.other?.id === r.addressee_id)
+      ),
+    ]);
   }, [user]);
 
   useFocusEffect(
     useCallback(() => {
       load();
+      tasteMatches().then(
+        (rows) => setMatches(new Map(rows.map((m) => [m.user_id, Math.round(m.match)]))),
+        () => undefined
+      );
     }, [load])
   );
 
+  // An opened invite link fills in the foodie who sent it.
+  const ownUsername = profile?.username;
+  useFocusEffect(
+    useCallback(() => {
+      const apply = () => {
+        const username = takePendingInvite();
+        if (username && username !== ownUsername) setQuery(username);
+      };
+      apply();
+      return onPendingInvite(apply);
+    }, [ownUsername])
+  );
+
+  const term = query.trim().toLowerCase().replace(/^@/, '');
+  const searching = term.length >= 2;
+
   useEffect(() => {
     if (!user) return;
-    const q = query.trim().toLowerCase().replace(/^@/, '');
-    if (q.length < 2) {
+    if (term.length < 2) {
       setResults([]);
+      setSearchedFor(null);
       return;
     }
+    let active = true;
     const id = setTimeout(async () => {
       const { data } = await supabase
         .from('profiles')
         .select('*')
-        .ilike('username', `%${q}%`)
+        .ilike('username', `%${term}%`)
         .neq('id', user.id)
         .not('username', 'like', 'eater\\_%')
         .limit(12);
+      if (!active) return;
       setResults(data ?? []);
+      setSearchedFor(term);
     }, 250);
-    return () => clearTimeout(id);
-  }, [query, user]);
+    return () => {
+      active = false;
+      clearTimeout(id);
+    };
+  }, [term, user]);
 
+  const searchPending = searching && searchedFor !== term;
   const incoming = rows.filter((r) => r.status === 'pending' && r.addressee_id === user?.id);
   const outgoing = rows.filter((r) => r.status === 'pending' && r.requester_id === user?.id);
-  const friends = rows.filter((r) => r.status === 'accepted');
+  const foodies = rows.filter((r) => r.status === 'accepted');
   const relation = (id: string) => rows.find((r) => r.other?.id === id);
-  const searching = query.trim().length >= 2;
 
-  async function run(id: string, action: () => PromiseLike<{ error: { message: string } | null }>) {
-    setBusyId(id);
+  async function add(target: Profile) {
+    if (!user || relation(target.id) || adding.current.has(target.id)) return;
+    adding.current.add(target.id);
+    const tempId = `pending-${target.id}`;
+    const now = new Date().toISOString();
+    loadRequest.current += 1;
     setError(null);
-    const { error: actionError } = await action();
-    setBusyId(null);
-    if (actionError) {
+    setRows((current) => [
+      ...current,
+      {
+        id: tempId,
+        requester_id: user.id,
+        addressee_id: target.id,
+        status: 'pending',
+        created_at: now,
+        updated_at: now,
+        other: target,
+      },
+    ]);
+    buzz.success();
+    const { error: addError } = await supabase
+      .from('friendships')
+      .insert({ requester_id: user.id, addressee_id: target.id, status: 'pending' });
+    adding.current.delete(target.id);
+    if (addError) {
+      setRows((current) => current.filter((r) => r.id !== tempId));
       buzz.error();
-      setError(actionError.message);
+      setError(addError.message.toLowerCase());
       return;
     }
-    buzz.success();
-    await load();
+    load();
   }
 
-  const add = (profile: Profile) =>
-    run(profile.id, () =>
-      supabase.from('friendships').insert({ requester_id: user!.id, addressee_id: profile.id, status: 'pending' })
+  async function accept(row: Row) {
+    loadRequest.current += 1;
+    setError(null);
+    setRows((current) =>
+      current.map((r) => (r.id === row.id ? { ...r, status: 'accepted', updated_at: new Date().toISOString() } : r))
     );
+    buzz.success();
+    const { error: acceptError } = await supabase
+      .from('friendships')
+      .update({ status: 'accepted', updated_at: new Date().toISOString() })
+      .eq('id', row.id);
+    if (acceptError) {
+      setRows((current) => current.map((r) => (r.id === row.id ? row : r)));
+      buzz.error();
+      setError(acceptError.message.toLowerCase());
+      return;
+    }
+    load();
+  }
 
-  const accept = (row: Row) =>
-    run(row.id, () =>
-      supabase.from('friendships').update({ status: 'accepted', updated_at: new Date().toISOString() }).eq('id', row.id)
-    );
+  async function decline(row: Row) {
+    loadRequest.current += 1;
+    setError(null);
+    setRows((current) => current.filter((r) => r.id !== row.id));
+    buzz.tick();
+    const { error: declineError } = await supabase
+      .from('friendships')
+      .delete()
+      .eq('id', row.id)
+      .eq('status', 'pending');
+    if (declineError) {
+      setRows((current) => [...current, row]);
+      buzz.error();
+      setError(declineError.message.toLowerCase());
+      return;
+    }
+    load();
+  }
 
   return (
     <Screen scroll tabbed contentStyle={styles.content}>
@@ -111,28 +206,37 @@ export default function CircleScreen() {
         autoCorrect={false}
         value={query}
         onChangeText={setQuery}
-        placeholder="search usernames"
+        placeholder="find foodies"
         returnKeyType="search"
         leading={<Icon ios="magnifyingglass" md="search" color={colors.textMuted} size={16} />}
       />
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
+      {!searching && ownUsername && !ownUsername.startsWith('eater_') ? <InviteCard username={ownUsername} /> : null}
+
       {searching ? (
         <Section label="results">
-          {results.length === 0 ? <Text style={styles.muted}>no one by that name</Text> : null}
+          {searchPending && results.length === 0 ? <PeopleSkeleton count={2} /> : null}
+          {!searchPending && results.length === 0 ? (
+            <Text style={styles.muted}>no foodies by that name</Text>
+          ) : null}
           {results.map((p, i) => {
             const rel = relation(p.id);
             return (
               <Person key={p.id} profile={p} first={i === 0}>
                 {rel ? (
-                  <Text style={styles.status}>{rel.status === 'accepted' ? 'friends' : 'requested'}</Text>
+                  <Text style={styles.status}>{rel.status === 'accepted' ? 'foodie' : 'requested'}</Text>
                 ) : (
-                  <Button label="Add" size="sm" variant="secondary" loading={busyId === p.id} onPress={() => add(p)} />
+                  <Button label="add" size="sm" variant="secondary" onPress={() => add(p)} />
                 )}
               </Person>
             );
           })}
+        </Section>
+      ) : !loaded ? (
+        <Section label="foodies">
+          <PeopleSkeleton count={4} />
         </Section>
       ) : (
         <>
@@ -140,17 +244,25 @@ export default function CircleScreen() {
             <Section label="requests">
               {incoming.map((r, i) => (
                 <Person key={r.id} profile={r.other} first={i === 0}>
-                  <Button label="Accept" size="sm" loading={busyId === r.id} onPress={() => accept(r)} />
+                  <View style={styles.actions}>
+                    <Button label="decline" size="sm" variant="secondary" onPress={() => decline(r)} />
+                    <Button label="accept" size="sm" onPress={() => accept(r)} />
+                  </View>
                 </Person>
               ))}
             </Section>
           ) : null}
 
-          <Section label={friends.length ? `friends · ${friends.length}` : 'friends'}>
-            {friends.length === 0 ? <Text style={styles.muted}>search a username to add someone</Text> : null}
-            {friends.map((r, i) => (
-              <Person key={r.id} profile={r.other} first={i === 0}>
-                <Button label="Nudge" size="sm" variant="secondary" onPress={() => setNudgeTarget(r.other ?? null)} />
+          <Section label={foodies.length ? `foodies · ${foodies.length}` : 'foodies'}>
+            {foodies.length === 0 ? <Text style={styles.muted}>find a foodie to add them</Text> : null}
+            {foodies.map((r, i) => (
+              <Person
+                key={r.id}
+                profile={r.other}
+                first={i === 0}
+                match={r.other ? matches.get(r.other.id) : undefined}
+              >
+                <Button label="nudge" size="sm" variant="secondary" onPress={() => setNudgeTarget(r.other ?? null)} />
               </Person>
             ))}
           </Section>
@@ -167,7 +279,7 @@ export default function CircleScreen() {
         </>
       )}
 
-      <NudgeSheet friend={nudgeTarget} onClose={() => setNudgeTarget(null)} />
+      <NudgeSheet foodie={nudgeTarget} onClose={() => setNudgeTarget(null)} />
     </Screen>
   );
 }
@@ -182,20 +294,139 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Person({ profile, first, children }: { profile?: Profile | null; first?: boolean; children?: ReactNode }) {
+/** Shares a link that opens Good Eats on your invite; the link can also be copied on its own. */
+function InviteCard({ username }: { username: string }) {
   const styles = useStyles();
-  const name = profile?.display_name || profile?.username || 'friend';
+  const { colors } = useTheme();
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const link = inviteLink(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', username);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    []
+  );
+
+  async function share() {
+    buzz.tick();
+    try {
+      await Share.share({ message: inviteMessage(username, link) });
+    } catch {
+      buzz.error();
+    }
+  }
+
+  async function copy() {
+    if (!(await copyText(link))) {
+      share();
+      return;
+    }
+    buzz.success();
+    setCopied(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), 1600);
+  }
+
+  return (
+    <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.card}>
+      <View style={styles.row}>
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel="invite a foodie"
+          accessibilityHint="shares a link that opens good eats on your invite"
+          onPress={share}
+          style={styles.inviteMain}
+        >
+          <View style={styles.inviteIcon}>
+            <Icon ios="person.badge.plus" md="person_add" size={18} color={colors.accent} />
+          </View>
+          <View style={styles.rowText}>
+            <Text style={styles.name} numberOfLines={1}>
+              invite a foodie
+            </Text>
+            <Text style={styles.handle} numberOfLines={1}>
+              send them a link
+            </Text>
+          </View>
+        </PressableScale>
+        <Button
+          label={copied ? 'copied' : 'copy link'}
+          size="sm"
+          variant="secondary"
+          icon={copied ? <Icon ios="checkmark" md="check" size={12} color={colors.text} /> : undefined}
+          onPress={copy}
+        />
+      </View>
+    </Animated.View>
+  );
+}
+
+const SKELETON_NAMES = [118, 92, 136, 104];
+
+/** Rows shaped like `Person` (avatar, name, handle, action pill) while the circle loads. */
+function PeopleSkeleton({ count }: { count: number }) {
+  const styles = useStyles();
+  return (
+    <Skeleton>
+      {Array.from({ length: count }, (_, i) => {
+        const nameWidth = SKELETON_NAMES[i % SKELETON_NAMES.length];
+        return (
+          <View key={i} style={styles.row}>
+            <Bone w={40} h={40} r={20} />
+            <View style={styles.skeletonText}>
+              <Bone w={nameWidth} h={11} />
+              <Bone w={nameWidth - 40} h={9} />
+            </View>
+            <Bone w={64} h={34} r={radii.pill} />
+          </View>
+        );
+      })}
+    </Skeleton>
+  );
+}
+
+function Person({
+  profile,
+  first,
+  match,
+  children,
+}: {
+  profile?: Profile | null;
+  first?: boolean;
+  /** Taste match with you, 0–100, once you've rated enough of the same spots. */
+  match?: number;
+  children?: ReactNode;
+}) {
+  const styles = useStyles();
+  const name = profile?.display_name || profile?.username || 'foodie';
+  const id = profile?.id;
   return (
     <View style={[styles.row, !first && styles.divider]}>
-      <Avatar name={name} size={40} />
-      <View style={styles.rowText}>
-        <Text style={styles.name} numberOfLines={1}>
-          {name.toLowerCase()}
-        </Text>
-        <Text style={styles.handle} numberOfLines={1}>
-          @{profile?.username}
-        </Text>
-      </View>
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={`open ${name.toLowerCase()}`}
+        disabled={!id}
+        pressedScale={0.98}
+        onPress={() => {
+          if (!id) return;
+          buzz.tick();
+          router.push({ pathname: '/foodie/[id]', params: { id } });
+        }}
+        style={styles.personMain}
+      >
+        <Avatar name={name} path={profile?.avatar_url} size={40} />
+        <View style={styles.rowText}>
+          <Text style={styles.name} numberOfLines={1}>
+            {name.toLowerCase()}
+          </Text>
+          <Text style={styles.handle} numberOfLines={1}>
+            @{profile?.username}
+            {match !== undefined ? <Text style={styles.matchText}>{`  ·  ${match}% taste match`}</Text> : null}
+          </Text>
+        </View>
+      </PressableScale>
       {children}
     </View>
   );
@@ -240,6 +471,38 @@ const useStyles = makeStyles((c) => ({
   rowText: {
     flex: 1,
     gap: 2,
+  },
+  personMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  matchText: {
+    color: c.accent,
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  inviteMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  inviteIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: c.accentSoft,
+  },
+  skeletonText: {
+    flex: 1,
+    gap: 7,
   },
   name: {
     ...type.name,

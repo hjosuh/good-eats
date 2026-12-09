@@ -59,9 +59,7 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     padding: PAD,
     borderRadius: radii.md,
-    backgroundColor: c.scheme === 'dark' ? c.bg : c.fill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
+    backgroundColor: c.fill,
   },
   thumb: {
     position: 'absolute',

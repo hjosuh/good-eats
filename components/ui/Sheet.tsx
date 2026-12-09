@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Keyboard, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,13 +9,42 @@ import { gutter, maxContentWidth, radii } from '@/constants/theme';
 const OPEN = { duration: 300, easing: Easing.out(Easing.cubic) };
 const CLOSE = { duration: 200, easing: Easing.in(Easing.cubic) };
 
-/** Bottom sheet that eases up from the edge and keeps rendering until its exit finishes. */
-export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+/**
+ * Bottom sheet that eases up from the edge and keeps rendering until its exit finishes.
+ * `onClosed` fires once it is fully gone, so callers can safely present system UI (pickers) next.
+ * It rides on top of the keyboard, so text fields inside never end up hidden behind it.
+ */
+export function Sheet({
+  open,
+  onClose,
+  onClosed,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onClosed?: () => void;
+  children: ReactNode;
+}) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
   const [mounted, setMounted] = useState(open);
   const [height, setHeight] = useState(480);
+  const [keyboard, setKeyboard] = useState(0);
   const progress = useSharedValue(0);
+  const lift = useSharedValue(0);
+  const closedRef = useRef(onClosed);
+  closedRef.current = onClosed;
+  const wasMounted = useRef(open);
+
+  // iOS reports the native dismissal via Modal.onDismiss; elsewhere unmounting is synchronous.
+  useEffect(() => {
+    if (mounted) wasMounted.current = true;
+    else if (wasMounted.current) {
+      wasMounted.current = false;
+      if (Platform.OS !== 'ios') closedRef.current?.();
+    }
+  }, [mounted]);
 
   useEffect(() => {
     if (open) {
@@ -28,23 +57,59 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
     }
   }, [open, progress]);
 
+  // Full-screen modal windows don't resize for the keyboard on either platform, so the sheet lifts itself.
+  useEffect(() => {
+    if (!mounted) return;
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (event) => {
+      const next = Math.max(0, window.height - event.endCoordinates.screenY) || event.endCoordinates.height;
+      setKeyboard(next);
+      lift.value = withTiming(next, { duration: ios ? event.duration || 250 : 160, easing: Easing.out(Easing.cubic) });
+    });
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', (event) => {
+      setKeyboard(0);
+      lift.value = withTiming(0, { duration: ios ? event?.duration || 250 : 160, easing: Easing.out(Easing.cubic) });
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+      setKeyboard(0);
+      lift.value = 0;
+    };
+  }, [mounted, lift, window.height]);
+
   const scrim = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const dock = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value }] }));
   const panel = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - progress.value) * height }] }));
 
   return (
-    <Modal visible={mounted} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
+    <Modal
+      visible={mounted}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={onClose}
+      onDismiss={Platform.OS === 'ios' ? () => closedRef.current?.() : undefined}
+    >
       <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrim]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="close" />
       </Animated.View>
-      <View pointerEvents="box-none" style={styles.dock}>
+      <Animated.View pointerEvents="box-none" style={[styles.dock, dock]}>
         <Animated.View
           onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-          style={[styles.panel, { paddingBottom: Math.max(insets.bottom, 16) + 16 }, panel]}
+          style={[
+            styles.panel,
+            {
+              paddingBottom: keyboard ? 16 : Math.max(insets.bottom, 16) + 16,
+              maxHeight: window.height - keyboard - Math.max(insets.top, 20) - 12,
+            },
+            panel,
+          ]}
         >
           <View style={styles.grabber} />
           {children}
         </Animated.View>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }

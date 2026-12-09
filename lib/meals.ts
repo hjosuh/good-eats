@@ -12,7 +12,7 @@ export function mealLabel(at: Date | string = new Date()) {
   if (h >= 11 && h < 15) return 'lunch';
   if (h >= 15 && h < 17) return 'snack';
   if (h >= 17 && h < 22) return 'dinner';
-  return 'late night';
+  return 'late night grubby';
 }
 
 export function timeAgo(iso: string, now = Date.now()) {

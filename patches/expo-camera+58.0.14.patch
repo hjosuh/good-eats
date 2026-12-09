@@ -1,0 +1,336 @@
+diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt
+index 62a1808..b72727b 100644
+--- a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt
++++ b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt
+@@ -360,6 +360,12 @@ class CameraViewModule : Module() {
+         }
+       }
+ 
++      Prop("zoomFactor") { view, zoomFactor: Float? ->
++        if (view.zoomFactor != zoomFactor) {
++          view.zoomFactor = zoomFactor
++        }
++      }
++
+       Prop("mode") { view, mode: CameraMode? ->
+         mode?.let {
+           if (view.cameraMode != it) {
+@@ -501,6 +507,10 @@ class CameraViewModule : Module() {
+         }
+       }.runOnQueue(Queues.MAIN)
+ 
++      AsyncFunction("getZoomRange") { view: ExpoCameraView ->
++        return@AsyncFunction view.getZoomRange()
++      }.runOnQueue(Queues.MAIN)
++
+       AsyncFunction("getAvailablePictureSizes") { view: ExpoCameraView ->
+         return@AsyncFunction view.getAvailablePictureSizes()
+       }
+diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
+index a676d64..3e0f9f5 100644
+--- a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
++++ b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
+@@ -169,6 +169,13 @@ class ExpoCameraView(
+       setCameraZoom(value)
+     }
+ 
++  // A zoom ratio relative to the 1x lens; below 1 reaches the ultra-wide on phones whose back camera exposes it.
++  var zoomFactor: Float? = null
++    set(value) {
++      field = value
++      setCameraZoom(zoom)
++    }
++
+   var autoFocus: FocusMode = FocusMode.OFF
+     set(value) {
+       field = value
+@@ -679,7 +686,22 @@ class ExpoCameraView(
+     }
+   }
+ 
++  fun getZoomRange(): Map<String, Any> {
++    val state = camera?.cameraInfo?.zoomState?.value
++    return mapOf(
++      "min" to (state?.minZoomRatio ?: 1f).toDouble(),
++      "max" to (state?.maxZoomRatio ?: 1f).toDouble(),
++      "lenses" to emptyList<Double>()
++    )
++  }
++
+   private fun setCameraZoom(value: Float) {
++    zoomFactor?.let { factor ->
++      val state = camera?.cameraInfo?.zoomState?.value
++      val ratio = factor.coerceIn(state?.minZoomRatio ?: 1f, state?.maxZoomRatio ?: 1f)
++      camera?.cameraControl?.setZoomRatio(ratio)
++      return
++    }
+     val maxZoomRatio = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
+     val targetZoomRatio = max(1f, min(maxZoomRatio, value.coerceIn(0f, 1f) * maxZoomRatio))
+     camera?.cameraControl?.setZoomRatio(targetZoomRatio)
+diff --git a/node_modules/expo-camera/build/Camera.types.d.ts b/node_modules/expo-camera/build/Camera.types.d.ts
+index 0be9079..f24893a 100644
+--- a/node_modules/expo-camera/build/Camera.types.d.ts
++++ b/node_modules/expo-camera/build/Camera.types.d.ts
+@@ -377,6 +377,11 @@ export type CameraViewProps = ViewProps & {
+      * @default 0
+      */
+     zoom?: number;
++    /**
++     * A zoom ratio relative to the 1x (wide) lens, such as `0.5` or `2`. When set, it's used instead of `zoom`.
++     * It's clamped to the range from `getZoomRangeAsync()`.
++     */
++    zoomFactor?: number;
+     /**
+      * Used to select image or video output.
+      * @default 'picture'
+@@ -545,6 +550,7 @@ export interface CameraViewRef {
+     readonly takePictureRef?: (options: CameraPictureOptions) => Promise<PictureRef>;
+     readonly getAvailablePictureSizes: () => Promise<string[]>;
+     readonly getAvailableLenses: () => Promise<LensInfo[]>;
++    readonly getZoomRange: () => Promise<ZoomRange>;
+     readonly record: (options?: CameraRecordingOptions) => Promise<{
+         uri: string;
+     }>;
+@@ -709,3 +715,13 @@ export declare class CameraNativeModule extends NativeModule<CameraEvents> {
+     readonly Type: Record<keyof CameraType, CameraNativeProps['facing']>;
+     readonly FlashMode: Record<keyof FlashMode, CameraNativeProps['flashMode']>;
+ }
++
++/**
++ * The zoom range of the current camera, relative to the 1x lens. `lenses` lists the zoom ratios where the camera
++ * switches to another physical lens (iOS only; empty on Android).
++ */
++export type ZoomRange = {
++    min: number;
++    max: number;
++    lenses: number[];
++};
+diff --git a/node_modules/expo-camera/build/CameraView.d.ts b/node_modules/expo-camera/build/CameraView.d.ts
+index 11144cc..77f2667 100644
+--- a/node_modules/expo-camera/build/CameraView.d.ts
++++ b/node_modules/expo-camera/build/CameraView.d.ts
+@@ -1,6 +1,6 @@
+ import { type EventSubscription } from 'expo';
+ import { Component } from 'react';
+-import type { CameraCapturedPicture, CameraOrientation, CameraPictureOptions, CameraViewProps, CameraRecordingOptions, CameraViewRef, DocumentScanningOptions, DocumentScanningResult, ScanningOptions, ScanningResult, VideoCodec, AvailableLenses, LensInfo, RecordingProgress } from './Camera.types';
++import type { CameraCapturedPicture, CameraOrientation, CameraPictureOptions, CameraViewProps, CameraRecordingOptions, CameraViewRef, DocumentScanningOptions, DocumentScanningResult, ScanningOptions, ScanningResult, VideoCodec, AvailableLenses, LensInfo, RecordingProgress, ZoomRange } from './Camera.types';
+ import type { PictureRef } from './PictureRef';
+ export default class CameraView extends Component<CameraViewProps> {
+     /**
+@@ -40,6 +40,10 @@ export default class CameraView extends Component<CameraViewProps> {
+      * @platform ios
+      */
+     getAvailableLensesAsync(): Promise<LensInfo[]>;
++    /**
++     * The zoom range and lens switch-over points, relative to the 1x lens, for use with `zoomFactor`.
++     */
++    getZoomRangeAsync(): Promise<ZoomRange>;
+     /**
+      * Returns an object with the supported features of the camera on the current device.
+      */
+diff --git a/node_modules/expo-camera/build/CameraView.js b/node_modules/expo-camera/build/CameraView.js
+index f00bbe0..2ffdeca 100644
+--- a/node_modules/expo-camera/build/CameraView.js
++++ b/node_modules/expo-camera/build/CameraView.js
+@@ -84,6 +84,15 @@ export default class CameraView extends Component {
+    *
+    * @return An array of `LensInfo` objects containing both the stable `deviceType` identifier and the `localizedName` for display purposes. The `deviceType` can be passed to the `selectedLens` prop.
+    * @platform ios
++   */ async getZoomRangeAsync() {
++        return await this._cameraRef.current?.getZoomRange() ?? {
++            min: 1,
++            max: 1,
++            lenses: []
++        };
++    }
++    /**
++   * Lists the available lenses.
+    */ async getAvailableLensesAsync() {
+         return await this._cameraRef.current?.getAvailableLenses() ?? [];
+     }
+diff --git a/node_modules/expo-camera/ios/CameraViewModule.swift b/node_modules/expo-camera/ios/CameraViewModule.swift
+index 51baba6..c8f9437 100644
+--- a/node_modules/expo-camera/ios/CameraViewModule.swift
++++ b/node_modules/expo-camera/ios/CameraViewModule.swift
+@@ -141,6 +141,10 @@ public final class CameraViewModule: Module, ScannerResultHandler {
+         }
+       }
+ 
++      Prop("zoomFactor") { (view, zoomFactor: Double?) in
++        view.zoomFactor = zoomFactor.map { CGFloat($0) }
++      }
++
+       Prop("mode") { (view, mode: CameraMode?) in
+         if let mode, view.mode != mode {
+           view.mode = mode
+@@ -256,6 +260,10 @@ public final class CameraViewModule: Module, ScannerResultHandler {
+         return PictureSize.allCases.map { $0.rawValue }
+       }
+ 
++      AsyncFunction("getZoomRange") { (view, promise: Promise) in
++        view.getZoomRange(promise)
++      }
++
+       AsyncFunction("getAvailableLenses") { view in
+         view.getAvailableLenses()
+       }
+diff --git a/node_modules/expo-camera/ios/Common/DeviceDiscovery.swift b/node_modules/expo-camera/ios/Common/DeviceDiscovery.swift
+index 07c0c7d..f4a2674 100644
+--- a/node_modules/expo-camera/ios/Common/DeviceDiscovery.swift
++++ b/node_modules/expo-camera/ios/Common/DeviceDiscovery.swift
+@@ -111,6 +111,14 @@ class DeviceDiscovery {
+       return macroBack
+     }
+ 
++    // Like the Camera app, prefer the virtual camera so zooming moves across the ultra-wide, wide and telephoto lenses.
++    let backLenses = backCameraLenses
++    for type in [AVCaptureDevice.DeviceType.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera] {
++      if let virtualBack = backLenses.first(where: { $0.deviceType == type }) {
++        return virtualBack
++      }
++    }
++
+     if let standardBack = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) {
+       if self.backCameraLenses.contains(standardBack) {
+         return standardBack
+diff --git a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
+index 9ac259a..a5a3089 100644
+--- a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
++++ b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
+@@ -14,6 +14,7 @@ protocol CameraSessionManagerDelegate: AnyObject {
+   var torchEnabled: Bool { get }
+   var autoFocus: AVCaptureDevice.FocusMode { get }
+   var zoom: CGFloat { get }
++  var zoomFactor: CGFloat? { get }
+   var onMountError: EventDispatcher { get }
+   var onCameraReady: EventDispatcher { get }
+   var permissionsManager: EXPermissionsInterface? { get }
+@@ -218,12 +219,31 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+     do {
+       try device.lockForConfiguration()
+       defer { device.unlockForConfiguration() }
+-      device.videoZoomFactor = minZoomFactor * pow(device.activeFormat.videoMaxZoomFactor / minZoomFactor, delegate.zoom)
++      if let zoomFactor = delegate.zoomFactor {
++        // Relative to the 1x (wide) lens, so 0.5 is the ultra-wide on a virtual device that has one.
++        device.videoZoomFactor = min(max(zoomFactor * minZoomFactor, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
++      } else {
++        device.videoZoomFactor = minZoomFactor * pow(device.activeFormat.videoMaxZoomFactor / minZoomFactor, delegate.zoom)
++      }
+     } catch {
+       log.info("\(#function): \(error.localizedDescription)")
+     }
+   }
+ 
++  // The zoom range and the lens switch-over points, all relative to the 1x (wide) lens.
++  func getZoomRange() -> [String: Any] {
++    guard let device = captureDeviceInput?.device else {
++      return ["min": 1.0, "max": 1.0, "lenses": [Double]()]
++    }
++    let base = Double(minZoomFactor)
++    let lenses = device.virtualDeviceSwitchOverVideoZoomFactors.map { $0.doubleValue / base }
++    return [
++      "min": Double(device.minAvailableVideoZoomFactor) / base,
++      "max": Double(device.maxAvailableVideoZoomFactor) / base,
++      "lenses": lenses
++    ]
++  }
++
+   func getAvailableLenses() -> [LensInfo] {
+     guard let delegate else {
+       return []
+diff --git a/node_modules/expo-camera/ios/Current/CameraView.swift b/node_modules/expo-camera/ios/Current/CameraView.swift
+index 4fcefea..6621a20 100644
+--- a/node_modules/expo-camera/ios/Current/CameraView.swift
++++ b/node_modules/expo-camera/ios/Current/CameraView.swift
+@@ -147,6 +147,14 @@ public class CameraView: ExpoView, EXAppLifecycleListener, EXCameraInterface, Ca
+     }
+   }
+ 
++  var zoomFactor: CGFloat? {
++    didSet {
++      sessionQueue.async {
++        self.sessionManager.updateZoom()
++      }
++    }
++  }
++
+   // MARK: - Events
+ 
+   let onCameraReady = EventDispatcher()
+@@ -258,6 +266,12 @@ public class CameraView: ExpoView, EXAppLifecycleListener, EXCameraInterface, Ca
+     }
+   }
+ 
++  func getZoomRange(_ promise: Promise) {
++    sessionQueue.async {
++      promise.resolve(self.sessionManager.getZoomRange())
++    }
++  }
++
+   func getAvailableLenses() -> [LensInfo] {
+     return sessionManager.getAvailableLenses()
+   }
+diff --git a/node_modules/expo-camera/src/Camera.types.ts b/node_modules/expo-camera/src/Camera.types.ts
+index 0345aec..9b2c5dd 100644
+--- a/node_modules/expo-camera/src/Camera.types.ts
++++ b/node_modules/expo-camera/src/Camera.types.ts
+@@ -413,6 +413,11 @@ export type CameraViewProps = ViewProps & {
+    * @default 0
+    */
+   zoom?: number;
++  /**
++   * A zoom ratio relative to the 1x (wide) lens, such as `0.5` or `2`. When set, it's used instead of `zoom`.
++   * It's clamped to the range from `getZoomRangeAsync()`.
++   */
++  zoomFactor?: number;
+   /**
+    * Used to select image or video output.
+    * @default 'picture'
+@@ -582,6 +587,7 @@ export interface CameraViewRef {
+   readonly takePictureRef?: (options: CameraPictureOptions) => Promise<PictureRef>;
+   readonly getAvailablePictureSizes: () => Promise<string[]>;
+   readonly getAvailableLenses: () => Promise<LensInfo[]>;
++  readonly getZoomRange: () => Promise<ZoomRange>;
+   readonly record: (options?: CameraRecordingOptions) => Promise<{ uri: string }>;
+   readonly toggleRecording: () => Promise<void>;
+   readonly stopRecording: () => Promise<void>;
+@@ -780,3 +786,13 @@ export declare class CameraNativeModule extends NativeModule<CameraEvents> {
+   readonly Type: Record<keyof CameraType, CameraNativeProps['facing']>;
+   readonly FlashMode: Record<keyof FlashMode, CameraNativeProps['flashMode']>;
+ }
++
++/**
++ * The zoom range of the current camera, relative to the 1x lens. `lenses` lists the zoom ratios where the camera
++ * switches to another physical lens (iOS only; empty on Android).
++ */
++export type ZoomRange = {
++  min: number;
++  max: number;
++  lenses: number[];
++};
+diff --git a/node_modules/expo-camera/src/CameraView.tsx b/node_modules/expo-camera/src/CameraView.tsx
+index a96c4aa..0f6adae 100644
+--- a/node_modules/expo-camera/src/CameraView.tsx
++++ b/node_modules/expo-camera/src/CameraView.tsx
+@@ -15,6 +15,7 @@ import type {
+   VideoCodec,
+   AvailableLenses,
+   LensInfo,
++  ZoomRange,
+   RecordingProgress,
+ } from './Camera.types';
+ import ExpoCamera from './ExpoCamera';
+@@ -133,6 +134,13 @@ export default class CameraView extends Component<CameraViewProps> {
+    * @return An array of `LensInfo` objects containing both the stable `deviceType` identifier and the `localizedName` for display purposes. The `deviceType` can be passed to the `selectedLens` prop.
+    * @platform ios
+    */
++  /**
++   * The zoom range and lens switch-over points, relative to the 1x lens, for use with `zoomFactor`.
++   */
++  async getZoomRangeAsync(): Promise<ZoomRange> {
++    return (await this._cameraRef.current?.getZoomRange()) ?? { min: 1, max: 1, lenses: [] };
++  }
++
+   async getAvailableLensesAsync(): Promise<LensInfo[]> {
+     return (await this._cameraRef.current?.getAvailableLenses()) ?? [];
+   }

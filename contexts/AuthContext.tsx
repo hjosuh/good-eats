@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -19,6 +20,8 @@ type AuthContextValue = {
   profile: Profile | null;
   loading: boolean;
   refreshProfile: () => Promise<Profile | null>;
+  /** Merges a local change into the cached profile right away, before the server confirms it. */
+  patchProfile: (patch: Partial<Profile>) => void;
   signOut: () => Promise<void>;
 };
 
@@ -26,23 +29,49 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [profileState, setProfileState] = useState<{
+    userId: string;
+    profile: Profile | null;
+    error?: Error;
+  } | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+  const profileRequest = useRef(0);
+  const userId = session?.user.id;
+  const profile = profileState?.userId === userId ? profileState?.profile ?? null : null;
+  const loading = sessionLoading || Boolean(userId && profileState?.userId !== userId);
 
   const refreshProfile = useCallback(async () => {
-    const uid = (await supabase.auth.getUser()).data.user?.id;
-    if (!uid) {
-      setProfile(null);
+    const request = ++profileRequest.current;
+    if (!userId) {
+      setProfileState(null);
       return null;
     }
-    const { data, error } = await supabase.from('profiles').select('*').eq('id', uid).maybeSingle();
+    const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+    if (request !== profileRequest.current) return null;
     if (error) {
       console.warn(error.message);
+      setProfileState({
+        userId,
+        profile: null,
+        error: new Error(error.message),
+      });
       return null;
     }
-    setProfile(data);
+    setProfileState({ userId, profile: data });
     return data;
-  }, []);
+  }, [userId]);
+
+  const patchProfile = useCallback(
+    (patch: Partial<Profile>) => {
+      if (!userId) return;
+      // A refresh already in flight would carry the pre-edit row, so let the patch win.
+      profileRequest.current += 1;
+      setProfileState((prev) =>
+        prev?.userId === userId && prev.profile ? { userId, profile: { ...prev.profile, ...patch } } : prev
+      );
+    },
+    [userId]
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -50,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
       setSession(data.session);
-      setLoading(false);
+      setSessionLoading(false);
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
@@ -64,18 +93,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!session?.user) {
-      setProfile(null);
-      return;
-    }
     refreshProfile();
-  }, [session?.user?.id, refreshProfile]);
+    return () => {
+      profileRequest.current += 1;
+    };
+  }, [refreshProfile]);
 
   const signOut = useCallback(async () => {
     await unregisterPush().catch(() => {});
     await supabase.auth.signOut();
     clearSignedUrlCache();
-    setProfile(null);
+    setProfileState(null);
   }, []);
 
   const value = useMemo(
@@ -85,10 +113,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       loading,
       refreshProfile,
+      patchProfile,
       signOut,
     }),
-    [session, profile, loading, refreshProfile, signOut]
+    [session, profile, loading, refreshProfile, patchProfile, signOut]
   );
+
+  if (profileState?.userId === userId && profileState?.error) throw profileState.error;
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

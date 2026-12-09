@@ -7,7 +7,7 @@ export default function NotFoundScreen() {
   const styles = useStyles();
   return (
     <>
-      <Stack.Screen options={{ title: 'Oops' }} />
+      <Stack.Screen options={{ title: 'oops' }} />
       <View style={styles.container}>
         <Text style={styles.title}>this plate is empty.</Text>
         <Link href="/" style={styles.link}>

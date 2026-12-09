@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -10,44 +10,52 @@ import { buzz } from '@/lib/haptics';
 import { supabase } from '@/lib/supabase';
 import { NUDGES, type NudgeKind, type Profile } from '@/lib/types';
 
-export function NudgeSheet({ friend, onClose }: { friend: Profile | null; onClose: () => void }) {
+export function NudgeSheet({ foodie, onClose }: { foodie: Profile | null; onClose: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const [shown, setShown] = useState<Profile | null>(friend);
-  const [sending, setSending] = useState<NudgeKind | null>(null);
+  const [shown, setShown] = useState<Profile | null>(foodie);
   const [sent, setSent] = useState<NudgeKind | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const session = useRef(0);
+  const lastSend = useRef(0);
+  const sentTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
-    if (friend) {
-      setShown(friend);
-      setSending(null);
+    if (foodie) {
+      setShown(foodie);
       setSent(null);
       setError(null);
+      session.current += 1;
     }
-  }, [friend]);
+  }, [foodie]);
+
+  useEffect(() => () => clearTimeout(sentTimer.current), []);
 
   const name = (shown?.display_name || shown?.username || '').toLowerCase();
 
+  // The sheet stays open and every tap sends, so nudges can be spammed; the server caps it at 10 a minute.
+  // Each tap is confirmed right away and only walked back if the server refuses it.
   async function send(kind: NudgeKind) {
-    if (!shown || sending || sent) return;
-    buzz.tick();
-    setError(null);
-    setSending(kind);
-    const { error: rpcError } = await supabase.rpc('send_nudge', { p_recipient: shown.id, p_kind: kind });
-    setSending(null);
-    if (rpcError) {
-      buzz.error();
-      setError(rpcError.message);
-      return;
-    }
+    if (!shown) return;
+    const sheet = session.current;
+    const attempt = ++lastSend.current;
     buzz.success();
+    setError(null);
     setSent(kind);
-    setTimeout(onClose, 700);
+    clearTimeout(sentTimer.current);
+    sentTimer.current = setTimeout(() => setSent(null), 900);
+    const { error: rpcError } = await supabase.rpc('send_nudge', { p_recipient: shown.id, p_kind: kind });
+    if (!rpcError || sheet !== session.current) return;
+    if (attempt === lastSend.current) {
+      clearTimeout(sentTimer.current);
+      setSent(null);
+    }
+    buzz.error();
+    setError(rpcError.message.toLowerCase());
   }
 
   return (
-    <Sheet open={!!friend} onClose={onClose}>
+    <Sheet open={!!foodie} onClose={onClose}>
       <Text style={styles.title}>nudge {name}</Text>
       <Text style={styles.handle}>@{shown?.username}</Text>
       <View style={styles.list}>
@@ -62,7 +70,6 @@ export function NudgeSheet({ friend, onClose }: { friend: Profile | null; onClos
           >
             <Text style={styles.emoji}>{n.emoji}</Text>
             <Text style={styles.label}>{n.label}</Text>
-            {sending === n.kind ? <ActivityIndicator color={colors.textMuted} /> : null}
             {sent === n.kind ? (
               <Animated.View entering={FadeIn.duration(motion.exit)}>
                 <Icon ios="checkmark" md="check" color={colors.accent} size={18} />

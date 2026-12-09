@@ -19,6 +19,8 @@ export type Palette = {
   danger: string;
   dangerSoft: string;
   scrim: string;
+  /** Translucent gray for loading placeholders, so they read on both the page and cards. */
+  skeleton: string;
 };
 
 export const palettes: Record<ColorScheme, Palette> = {
@@ -39,6 +41,7 @@ export const palettes: Record<ColorScheme, Palette> = {
     danger: '#C93C3C',
     dangerSoft: 'rgba(201, 60, 60, 0.09)',
     scrim: 'rgba(6, 10, 9, 0.45)',
+    skeleton: 'rgba(13, 20, 18, 0.07)',
   },
   dark: {
     scheme: 'dark',
@@ -57,7 +60,14 @@ export const palettes: Record<ColorScheme, Palette> = {
     danger: '#EF6F6F',
     dangerSoft: 'rgba(239, 111, 111, 0.13)',
     scrim: 'rgba(0, 0, 0, 0.65)',
+    skeleton: 'rgba(243, 245, 244, 0.075)',
   },
+};
+
+/** The app icon's colors. The launch screen uses them in light and dark mode alike (see app.json). */
+export const brand = {
+  teal: '#0B5F54',
+  onTeal: '#FFFFFF',
 };
 
 export const space = {
@@ -97,7 +107,7 @@ export const type = {
   name: { fontFamily: fonts.semibold, fontSize: 15, letterSpacing: -0.2 },
   body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22 },
   meta: { fontFamily: fonts.medium, fontSize: 13 },
-  label: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
+  label: { fontFamily: fonts.semibold, fontSize: 13, letterSpacing: 0 },
 } as const;
 
 export const motion = {

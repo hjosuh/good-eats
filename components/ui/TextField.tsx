@@ -15,6 +15,7 @@ export function TextField({ leading, style, onFocus, onBlur, ...rest }: Props) {
       <TextInput
         placeholderTextColor={colors.textFaint}
         selectionColor={colors.accent}
+        autoCapitalize="none"
         style={[styles.input, style]}
         onFocus={(e) => {
           setFocused(true);

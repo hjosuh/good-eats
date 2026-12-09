@@ -1,6 +1,6 @@
 # Good Eats
 
-Food check-ins with your circle on Expo + Supabase. Post whenever you eat; your friends get a push, and posting once today unlocks their posts. Think BeReal's food + selfie pair with Beli's clean, photo-first look. No streaks.
+Food check-ins with your circle on Expo + Supabase. Post whenever you eat; your foodies get a push, and posting once today unlocks their posts. Think BeReal's food + selfie pair with Beli's clean, photo-first look. No streaks.
 
 ## Stack
 
@@ -8,7 +8,7 @@ Food check-ins with your circle on Expo + Supabase. Post whenever you eat; your 
 - Supabase Auth (phone, Apple, Google), Postgres with RLS, Storage
 - expo-camera, expo-image, expo-haptics, expo-notifications (Expo push sent from Postgres via pg_net)
 - Reanimated 4 for motion
-- iOS: native tab bar (Liquid Glass on iOS 26). Android/web: floating pill tab bar
+- iOS: native tab bar (Liquid Glass on iOS 26). Android/web: floating pill tab bar. Both use five tabs: Feed, Circle, Eats (opens the camera), Recs, You
 - Light + dark theme (System / Light / Dark in Settings)
 - Layouts fit phones from 320pt wide up to Pro Max; tablets get a centered phone-width column
 
@@ -27,17 +27,43 @@ then restart Metro with `-c`.
 
 Phone test numbers (no real SMS): Supabase Dashboard → Authentication → Providers → Phone →
 **Test Phone Numbers and OTPs**, e.g. `15551234567=123456`, then use `+1 555 123 4567` / `123456` in the app.
-Twilio credentials must still be present (placeholders are fine for test numbers only).
+Real codes are texted by Bird through the Send SMS auth hook (`supabase/functions/send-sms`), which needs the
+function secrets `BIRD_API_KEY` and `SEND_SMS_HOOK_SECRETS`; see Authentication → Hooks.
+
+**Google and Apple sign-in.** Google (everywhere) and Apple (Android and web) open Supabase's OAuth page in a
+browser sheet, and Supabase sends the user back to the app's `redirect_to`. If that address isn't allowed,
+Supabase silently falls back to the **Site URL** (default `http://localhost:3000`) and the sheet ends on a
+localhost page. In Supabase Dashboard → Authentication → URL Configuration:
+
+- **Redirect URLs (required):** `goodeats://auth-callback` (store builds, TestFlight, the APK), plus `exp://**`
+  for Expo Go (which sends `exp://<ip>:8081/--/auth-callback`) and `http://localhost:8081/**` for web dev.
+- **Site URL:** `goodeats://` (the app has no website, so any fallback opens the app). This is only a fallback:
+  a fallback to `goodeats://#…` still signs in on iPhone, whose sheet closes on any `goodeats://` address, but
+  not on Android, whose sheet only finishes on a URL starting with `goodeats://auth-callback`.
+
+Providers:
+
+- **Google:** one Google Cloud OAuth client of type **Web application** with the authorized redirect URI
+  `https://ojkctrhedoyndhduuqch.supabase.co/auth/v1/callback`; paste its client ID and secret into
+  Authentication → Providers → Google. No iOS or Android client is needed for this browser flow.
+- **Apple:** add `com.hjosuh.goodeats` to the Apple provider's **Client IDs**. That's enough for the native
+  iPhone sheet, with no secret. Apple on Android needs a Services ID (listed **first** in Client IDs), the same
+  Supabase callback as its return URL, and a client secret generated from a `.p8` key, which expires every 6 months.
 
 Use Expo Go on a device for camera + haptics. Web works for auth/UI smoke tests (camera limited).
 
 ### Checks
 
 ```bash
+npm test                 # Node 22.18+; calendar, Apple Music, song previews, place search, map links, keyboard reveal, invites
 npx tsc --noEmit
 npx expo-doctor
 npx expo export --platform ios --platform android --output-dir /tmp/ge-native
 ```
+
+Database regression checks: run `psql -v ON_ERROR_STOP=1 -f tests/db-policies.sql` against an
+empty, disposable local PostgreSQL database only. The test builds an auth/storage fixture, applies
+the migrations, checks response/photo/avatar permissions and metadata constraints, then rolls back.
 
 ## Push notifications
 
@@ -51,41 +77,257 @@ Then sign in on a physical iPhone (Expo Go works on iOS). Android push needs a d
 (`npx eas build --profile development --platform android`); Expo Go on Android no longer supports push.
 Without a project id the app runs normally and simply skips push registration.
 
+To get an installable Android APK (universal, any device; sideload it, no Play Store needed):
+
+```bash
+npx eas build --platform android --profile android-apk
+```
+
+The `android-apk` profile in `eas.json` builds an internal `.apk` with the `production` EAS environment
+(Supabase vars) and EAS-managed signing. Download the artifact from the build page and open it on the phone
+(allow "install unknown apps"), or `adb install good-eats.apk`.
+
+Store releases build and upload in one step (build numbers are managed remotely by EAS):
+
+```bash
+npx eas build --platform ios --profile production --auto-submit      # → TestFlight / App Store Connect
+npx eas build --platform android --profile production --auto-submit  # → Google Play internal testing
+```
+
+Android submits to the **internal** track (`submit.production.android` in `eas.json`). Google Play needs two
+one-time steps first: upload the very first `.aab` by hand in Play Console → Test and release → Internal testing,
+and give EAS a Google service account JSON key (Play Console access, upload with `npx eas credentials -p android`
+→ Google Service Account). Never commit that key.
+
+The database sends pushes itself (`private.send_push`, via `pg_net`). The `jhou` Expo account has enhanced
+push security on, so Expo answers `403 UNAUTHORIZED` unless the request carries an access token. Production
+uses the token of a Viewer-only robot user, **good eats push (supabase)**, stored in Supabase Vault as
+`expo_access_token`. To rotate it, create a new token for that robot at https://expo.dev/settings/access-tokens
+and run in the Supabase SQL editor:
+
+```sql
+select vault.update_secret((select id from vault.secrets where name = 'expo_access_token'), '<new token>');
+-- on a fresh project:
+-- select vault.create_secret('<expo access token>', 'expo_access_token');
+```
+
+Check delivery with `select status_code, left(content::text, 200) from net._http_response order by created desc limit 5;`
+(`200` with `"status":"ok"` means Expo accepted the push).
+
 ## Supabase
 
 - Project: `ojkctrhedoyndhduuqch`
-- Schema + private storage bucket `food-posts` already applied remotely
-- SQL mirror: `supabase/migrations/` (apply in filename order)
-- Feed gating lives in the database: friends' posts are only readable once `has_posted_today` is true for you
+- All production migrations are applied
+- SQL mirror: `supabase/migrations/`, one file per production migration (apply in filename order)
+- Feed gating lives in the database: foodies' posts are only readable once `has_posted_today` is true for you
 
-If you need to re-apply on a fresh project, run those files in the Dashboard SQL editor or via Supabase MCP `apply_migration`.
+Database changes go through the Supabase MCP server in `.mcp.json`; the Supabase CLI isn't needed.
+To add a migration, apply it with MCP `apply_migration`, then save the same SQL as
+`supabase/migrations/<version>_<name>.sql` using the version reported by MCP `list_migrations`, so
+the folder keeps matching production history. To rebuild a fresh project, apply these files in order
+via MCP `apply_migration` or the Dashboard SQL editor.
+
+`20261205072131_memories_and_post_responses.sql` adds the post location/song fields, `post_comments`,
+`post_reactions`, and the private `post-reactions` photo bucket
+(`20261205072155_fix_reaction_emoji_constraint.sql` corrects its emoji check in production).
+Responses inherit the parent post's visibility, including the existing foodies/post-to-unlock rule.
+Users can remove their own comments. A reaction can be changed to another emoji or selfie but never
+removed: `20261205080311`–`20261205080326` add 👎, revoke `DELETE` on `post_reactions`, and refuse to
+clear a selfie once it is set. (The old `reactions_delete_own` policy is now inert; drop it in the
+Dashboard SQL editor with `drop policy reactions_delete_own on public.post_reactions;`.)
+`20261205115449_no_reactions_on_own_plates.sql` stops anyone reacting to their own plate; older
+self-reactions are hidden and locked rather than deleted.
+`20261205080454_post_place_and_song_details.sql` adds the place coordinates/address and the song
+artist/artwork columns, each constrained (paired coordinates, Apple-hosted artwork only).
+`20261205091455_nudges_ten_per_minute_push_access_token.sql` lets a foodie nudge the same foodie up to 10
+times a minute (enforced under an advisory lock in `send_nudge`) and makes `send_push` add the Vault
+`expo_access_token` as a bearer token when one exists.
+
+`20261205072137_profile_avatars.sql` adds the public `avatars`
+bucket (JPEG, 2 MB, owner-only writes under `<user id>/`) and constrains `profiles.avatar_url` to a
+path in the owner's own folder, so profiles can't point clients at arbitrary URLs. The app builds the
+public URL from that path; each upload gets a new file name, so cached avatars never go stale.
+
+**Recs** live in six migrations:
+- `20261205134106_recs_places_ratings_reviews.sql`:
+  - `places`: one row per venue, keyed by its OpenStreetMap `N/W/R` ref or (since the migration below) its Apple Maps `apple:<id>` ref.
+  - `place_ratings`: one score per person per spot, 1.0–5.0 in 0.1 steps, with a history table.
+  - `place_reviews`: 2–6 photos are required. Each photo must already be in the reviewer's own folder of the public `review-photos` bucket. Reviews can also carry up to 5 dishes, a price and a cuisine.
+- `20261205134347_recs_lists_and_recs.sql`:
+  - `place_lists`, `place_list_items` and `place_list_members` hold "want to try" and custom lists, which can be shared with foodies or made public.
+  - `place_recs` holds recs sent to foodies, with a push.
+  - `app_admins` controls who can feature lists.
+- `20261205134737_recs_rpcs.sql`: the read RPCs (`place_detail`, `explore_places`, `trending_places`, `circle_favorites`, `my_taste_matches`, `recent_reviews`, `browse_lists`) and the write RPCs (`upsert_place`, `save_review`, `set_want`, `send_place_rec`, `feature_list`).
+- `20261205134906_circle_favorites_min_score.sql`: "your circle loves" only shows spots with a circle average of at least 3.5.
+- `20261205145507_places_apple_source_and_dedupe.sql`: adds the `apple` source. `upsert_place` accepts `apple:<id>` refs and reuses a spot with the same name within 150 m, so one restaurant found through both maps is one place. `place_scores_by_ref` reads both kinds of ref.
+- `20261205202419_ratings_public.sql`: `place_ratings` can be read by every signed-in user (it used to be limited to you and your foodies). Inserts, updates and deletes are still owner-only.
+
+How scores work:
+- **avg** is everyone's average.
+- **circle** is the average of your foodies' scores.
+- **Taste match** is `100 × (1 − mean |your score − their score| / 4)` over at least 3 spots you've both rated.
+- **Trending** weighs the last 14 days of ratings, reviews (×2), plates and list saves.
+
+Privacy:
+- Reviews and the scores attached to them are public to signed-in users.
+- Ratings are public: any signed-in foodie can see anyone's scores, on their profile and on each spot's page, whether or not you are foodies. Only the owner can change or remove a rating.
+- Foodie requests can be declined. Declining deletes the pending request, so nothing is left behind for either side. Only your circle's taste match stays private to foodies.
+- Rating a spot removes it from your want-to-try list.
+- Deleting a review keeps your score.
+
+Featured lists are set with the sparkle button in the header of a public list, by an admin. To make someone an admin, run this in the Dashboard SQL editor:
+`insert into public.app_admins (user_id) values ('<user uuid>');`
 
 ## Screens
 
 - Auth / onboarding (Apple, Google or phone code, then username claim)
-- Feed — your plates from today, then friends’ 4:5 meal photos with a tap-to-swap selfie; locked until you post today
-- Photo viewer — tap any meal photo (feed, your plates, profile grid, capture review) to expand it full screen
-- Capture — food → optional selfie → caption (camera or photo library); post as many times a day as you like
-- Circle — search, requests, accept, nudge friends (5 preset nudges, 1 per minute per friend)
-- You — profile card and meal grid; gear button opens Settings
-- Settings — username, display name, appearance, notifications (native), sign out
+- Feed — your plates from today, then foodies’ 4:5 meal photos with a selfie inset; tap either photo to swap them (here, in post details and full screen). Locked until you post today. Plates eaten from 10pm to 4am get the “late night grubby” tag
+- Post details — open a plate with "react · comment" (or long-press its photo; plates without a selfie open on tap), comment, or react with an emoji (😍 😋 🤤 🔥 😂 👏 👎) and an optional selfie (front camera only, no library photos); a reaction can be changed but not removed (and you can't react to your own plate), tapping a reaction selfie springs it open in a circle with its emoji, the reaction and comment boxes scroll into view above the keyboard, and the location and song open from the plate; scroll down for the next loaded plate
+- Capture — food → optional selfie → caption, optional location (search or drop a pin on a map) and song (search Apple Music, iPhone only); post as many times a day as you like. Posting at a named spot you haven't rated opens that spot with the rate sheet
+- Circle — invite a foodie (share sheet or copy link), find foodies, requests (accept or decline), nudge foodies (5 preset nudges, spam away: up to 10 per minute per foodie); each foodie shows your taste match, and tapping one opens their recs profile
+- Eats — the center tab opens Capture instead of switching tabs
+- Recs — the hub, top to bottom:
+  - search spots; results nearest first, with your, circle and average scores
+  - an explore map card
+  - been, want-to-try and lists tiles
+  - recs sent to you, with the sender's note
+  - your circle loves
+  - trending near you
+  - featured lists
+  - taste twins
+  - fresh reviews
+- Explore — a full-screen map (Apple Maps / Google Maps) with a **rated by circle / explore** toggle:
+  - **rated by circle** shows spots your foodies have rated, as score pins (yours, else your circle's, else the average).
+  - **explore** shows every restaurant, café and bar on the map. Rated ones keep their score pins, and the rest show an emoji badge for what they are (☕ café, 🍕 pizza, 🍸 bar, 🍣 sushi…). The first switch searches the area in view, and after the map moves a **search this area** pill searches again (on a map wider than about 28 km it asks you to zoom in first).
+  - Every pin carries its lowercase name, like the labels on a maps app. `lib/mapLabels.ts` lays the pins out (rated and selected spots first) so pins and names never overlap, putting a name below, right, left or above its pin, wherever it fits on screen. Where it's too crowded for another name, a spot joins the nearest pin, which then reads "cobblestones +3"; tapping it zooms in on those spots and lists them in a "4 spots here" card. What a spot is comes from `lib/spotKind.ts`: its rated cuisine, else the map's cuisine tags, else its name, else the map's category.
+  - Filters: cuisine, circle 4+, want to try, 🌙 late night and $–$$$$. They describe rated spots, so while a filter is on only rated spots show.
+  - Tap a pin (or its name) for a card: the name, "🍣 sushi · $$ · address · distance", the score or "no ratings yet · be the first", save to want-to-try, and action pills: **reviews**, **directions**, **call** and the **website** (when the map knows them). An unrated spot is added to Good Eats when you open or save it.
+  - **reviews** shows what the maps know about the spot. On iPhone (iOS 18 and later) that is Apple's own place card inside the app (photos, the Apple Maps rating, hours, phone and website); on older iPhones it opens the spot in Apple Maps, and on Android the spot's Google Maps page (Google's rating and reviews).
+  - The **list** pill (with a count) flips to a list mode, sorted by score in circle mode and by distance in explore, and back to the map. Rows show the same emoji and kind.
+  - Without a map (web, or Android without a key) the same toggle drives a list of spots near you.
+- Spot — name, cuisine, price and tags; your, circle and average scores; the rate sheet (1.0–5.0 slider plus ± 0.1 steps); want to try; add to a list; send to foodies; open in maps; "what to order" (most-mentioned dishes); reviews; everyone's ratings (your circle first, "see all" past 8); and plates posted there
+- Review — score, text, 2–6 photos (camera or library), up to 5 dishes, price and cuisine; editable and deletable
+- Lists — your been, want-to-try and custom lists, plus shared and featured lists. A list shows ranked spots with scores. Spots are added from a spot's "add to list" sheet. You can edit a list, share it with foodies (they can add spots too), make it public, or feature it (admins)
+- Foodie profile — top spots, all rated spots and their lists, visible to everyone; taste match once you are foodies. An incoming request shows **accept** and **decline** buttons
+- You — profile card with a tappable profile photo (take, choose, or remove), a spot count, been and lists tiles, month-grouped Memories and a photo Calendar with daily plate counts; load older months without a 36-post cutoff
+- Settings — a borderless list: username, display name (edit in place), appearance, notifications (native), sign out, app version
+
+On startup, auth routing waits for both the saved session and that user's profile before choosing
+home or username onboarding. The launch screen matches the app icon (the white "good eats." wordmark on
+teal, in light and dark mode) and stays up through all of that: `app/_layout.tsx` holds the native splash
+until the first screen (feed, login or onboarding) has landed, then fades it. `BrandSplash` draws the same
+screen underneath, so the hand-off is seamless, web gets a splash too, and after 4 seconds on a slow network
+it shows a small spinner instead of looking frozen. The splash art is `assets/images/splash-icon.png`; the
+colour and size are in the `expo-splash-screen` plugin in `app.json` (keep `imageWidth` in step with
+`BrandSplash`). Splash changes are native, so they need a new EAS build.
+
+The calendar uses each post's saved `eaten_on` date, not the viewer's time zone. It shows the current
+month and months containing plates; tapping a date starts at that day's newest plate.
+
+**Locations** are chosen in `PlacePicker`: search for a place, or tap / long-press the map to drop a
+pin (drag to adjust). A tap on a venue's spot snaps to that venue; anywhere else the pin keeps its
+spot and is named by the nearest street. The map is Apple Maps on iPhone and Google Maps on Android
+(no `provider` is set). Location permission is requested only when the picker opens, and only to
+centre the map; declining still allows searching and tapping the map. Tapping a place on a plate
+opens `PlaceViewer`: a small map plus **Open in Maps** (Apple Maps, or the default maps app through a
+`geo:` link on Android). Older plates that only stored a name open a maps search instead.
+Place search uses the public [Photon](https://photon.komoot.io) geocoder (OpenStreetMap data, no key), and on
+iPhone also Apple Maps through the local `modules/place-search` Expo module (`MKLocalSearch`, no key), because
+OpenStreetMap misses plenty of small restaurants: "lanxang star restaurant" finds Lanxang Star Restaurant in
+Dracut, MA, from Lowell or from New York. Both maps are asked at once and merged; a venue found by both is
+listed once. Apple places are rated by their `apple:<id>` ref, which Apple provides from iOS 18; Android
+and web search Photon only.
+When the device location is known, results are nearest first and food spots win: in Lowell, MA, "china"
+lists China Buffet and China Star before China the country. `lib/places.ts` keeps only names that match
+every typed word (or the telling ones, so a half-typed name still finds its spot), ranks restaurants, cafés,
+bakeries and bars ahead of other places, puts states and countries last, drops duplicates (one building
+returned once per address), and each row shows how far away it is (miles in the US and UK, km elsewhere).
+Without a location, the maps' own order is kept.
+Photon's public instance is fair-use only, so it is debounced and the picker shows the required credit;
+for heavier traffic point `PHOTON` in `lib/geocode.ts` at your own instance.
+
+The explore map's **explore** mode comes from the same places: on iPhone, Apple Maps' points of interest in
+the box (restaurants, cafés, bakeries, bars, breweries; markets and grocers are left out, and one storefront
+listed twice shows once), with each spot's category, phone and website, searched on demand because Apple
+throttles to about 50 searches a minute. Elsewhere it asks OpenStreetMap's [Overpass API](https://overpass-api.de)
+for the box (up to 200 spots, nearest the middle first), reading `amenity`, `cuisine`, `phone` and `website` tags.
+
+Yelp and Google star ratings are not shown on the card itself. Both need a paid, server-side API key
+(Yelp Fusion; Google Places with billing), and their terms limit caching and require their branding next to
+the number. Instead the **reviews** pill opens the maps' own page for the spot: Apple's place card with the Apple Maps
+rating, or Google Maps' place page with Google's rating and reviews.
+
+**Songs** are searched in `SongPicker` through Apple's public iTunes Search API (no key) and stored
+with title, artist and artwork. It hands off to Apple Music, so the row is disabled on Android.
+Tapping the song on a plate opens it in Apple Music (or the web).
+
+On iPhone the song's 30-second Apple preview plays (looped, faded in) while its plate fills the screen,
+in the feed and in the plate viewer; `SongPreviewProvider` keeps one shared `expo-audio` player and the
+newest screen to claim a song wins. The clip URL is looked up at play time with the iTunes lookup API
+(`lib/songPreview.ts`, cached per song), so nothing extra is stored. Previews follow the silent switch,
+stop in the background and pause other audio while playing; the speaker next to the playing song mutes
+them for the session. Android doesn't play previews. Builds made before `expo-audio` was added stay silent.
+
+**Invites** — "invite a foodie" on the Circle tab shares
+`<EXPO_PUBLIC_SUPABASE_URL>/functions/v1/invite?u=<username>` (or copies it). That public edge function
+(`supabase/functions/invite`, deployed through MCP with `verify_jwt` off) only redirects, because Supabase
+serves function HTML as plain text: iPhones go to `goodeats://invite/<username>`, Android to an intent that
+opens the app (Play Store fallback), and desktops/link-preview crawlers to the App Store. The message also
+carries the App Store link, since the iPhone redirect can't open an app that isn't installed.
+`app/+native-intent.tsx` turns the invite into the Circle tab with that username searched, after sign-in and
+onboarding if needed. A no-redirect setup would need a custom domain with universal/app links.
+
+### Android maps key
+
+iPhone needs nothing extra. A release Android build needs a Google Maps SDK key, otherwise
+`app.config.js` leaves the map out and Android falls back to search plus **Open in Maps** (Expo Go
+always has maps):
+
+```bash
+npx eas-cli@latest env:set production --name GOOGLE_MAPS_ANDROID_API_KEY --value <key> --visibility sensitive
+```
+
+Enable "Maps SDK for Android" for the key in Google Cloud and restrict it to package
+`com.hjosuh.goodeats` and your signing SHA-1s. For a local build, export the same variable first.
+The explore map uses the same key; without one, Android's explore shows the in-view spots as a list.
+Maps, location permission and the picker are native changes, so ship them with a new EAS build.
+The same goes for `expo-audio` (song previews), `expo-clipboard` (copy invite link) and the
+`modules/place-search` Apple Maps module (builds without it fall back to Photon and Overpass).
 
 ## Project layout
 
 ```
 app/
   (auth)/            login, phone code, onboarding
-  (tabs)/            index (Feed), manage (Circle), profile (You)
+  (tabs)/            index (Feed), manage (Circle), eats (opens Capture), recs (Recs hub), profile (You)
+  +native-intent.tsx routes goodeats://invite/<username> links to the Circle tab
   capture.tsx        camera → selfie → review, full-screen modal
   settings.tsx       pushed from the You tab
+  explore.tsx        explore map: rated by circle / explore, labelled pins, spot card actions, search this area, list mode (list fallback without maps)
+  place/[id]         spot page; review/[placeId] write or edit a review
+  list/[id]          a list ('been' and 'want' are virtual ids); lists.tsx all lists
+  foodie/[id]        a foodie's recs profile and taste match
 components/
   navigation/        AppTabs.ios.tsx (native tabs), AppTabs.tsx (pill tab bar)
   ui/                Screen, Button, TextField, Segmented, Sheet, Avatar, PressableScale, Icon
-  MealPhoto, PostItem, PhotoViewer, NudgeSheet, PushBridge
-contexts/            AuthContext, ThemeContext (useTheme, makeStyles)
+  MealPhoto, PostItem, PostViewer, PostResponses, ReactionPeek, SelfieCam, ProfilePhoto, PlateArchive, PhotoViewer, NudgeSheet, PushBridge
+  BrandSplash        the launch screen drawn in JS (matches the native splash)
+  PostMetadata, PlacePicker, PlaceViewer, PlaceMap (.native.tsx wraps react-native-maps; .tsx is the web stub), SongPicker, AttachmentRow
+  recs/              kit (ScoreBadge, PlaceRow, ListShelf, Tile, PersonRow…), RatingSlider, RateSheet, SendRecSheet,
+                     AddToListSheet, ListFormSheet, ReviewCard, ExploreMap (.native.tsx map; .tsx returns null)
+contexts/            AuthContext, ThemeContext (useTheme, makeStyles), SongPreviewContext (song preview playback)
 constants/theme.ts   palettes, spacing, radii, type, motion, layout caps
-lib/                 supabase client, uploads, signed photo URLs, meals, push, haptics
+app.config.js        adds the Android Maps key and `extra.hasGoogleMapsKey` to app.json at build time
+lib/                 supabase client, uploads, signed photo URLs, avatars, meals, push, haptics,
+                     places (Photon/Apple/Overpass parsing, merging, nearest-first ranking, distances, map links), geocode, userLocation, openMaps, mapsSupport,
+                     spotKind (emoji + kind of a spot), mapLabels (explore pin layout, "+n" groups, tap hit-testing),
+                     postMetadata + music (song search), songPreview (preview lookup, visible post),
+                     invite (invite links), clipboard, reveal (keyboard scroll maths),
+                     recs (places, ratings, reviews, lists, recs, explore RPCs), scores (score maths, taste labels,
+                     map boxes, push routes), confirm (cross-platform confirm dialog)
 supabase/migrations/ schema, RLS, push triggers, nudges
+supabase/functions/  invite (public redirect for invite links)
+modules/place-search/ local Expo module: Apple Maps place search, area spots and Apple's place card on iPhone (Swift, MapKit)
 ```
 
 ## Design rules
@@ -94,4 +336,6 @@ supabase/migrations/ schema, RLS, push triggers, nudges
 - **Screens:** wrap pages in `Screen` (`scroll`, `tabbed`, `flush`). It pads with `useSafeAreaInsets()` (the native `SafeAreaView` reports no top inset inside the full-screen capture modal), leaves room for the tab bar, and centers content in a column capped at `maxContentWidth` (560).
 - **Widths:** size anything from `useContentWidth()`, not the raw window width, so tablets keep phone proportions. Give a `flex: 1` TextInput `minWidth: 0` or it overflows narrow phones.
 - **Photos:** private bucket, so images load through signed URLs cached in `lib/photos.ts` (cleared on sign out). Use `imageFade()` for expo-image transitions (native only).
+- **Loading:** first loads show `Skeleton` / `Bone` placeholders (`components/ui/Skeleton.tsx`) shaped like the content, not spinners; refreshes keep what is already on screen. Spinners are only for actions and boot.
+- **Optimistic updates:** reactions, comments, display name, foodie add/accept/decline and nudges update on tap, then roll back with an error and `buzz.error()` if the server refuses.
 - **Haptics:** `buzz` in `lib/haptics.ts` — `tick` for a changed choice, `tap` for a physical action (shutter, swap, flip), `success` / `error` for results the user is waiting on. Never on mount, scroll or refresh.

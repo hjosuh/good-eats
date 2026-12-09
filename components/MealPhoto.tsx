@@ -8,7 +8,7 @@ import { buzz } from '@/lib/haptics';
 
 const swap = imageFade(180);
 
-/** 4:5 meal frame: tapping the main photo expands it; tapping the corner selfie swaps the two. */
+/** 4:5 meal frame: tapping either photo swaps food and selfie; long-pressing (or tapping when there's no selfie) expands. */
 export function MealPhoto({
   food,
   selfie,
@@ -24,6 +24,12 @@ export function MealPhoto({
   const [swapped, setSwapped] = useState(false);
   const main = swapped && selfie ? selfie : food;
   const inset = swapped ? food : selfie;
+  const canSwap = Boolean(selfie && inset);
+
+  function toggle() {
+    buzz.tap();
+    setSwapped((s) => !s);
+  }
 
   const content = main ? (
     <Image source={{ uri: main }} style={styles.fill} contentFit="cover" transition={swap} />
@@ -31,12 +37,15 @@ export function MealPhoto({
 
   return (
     <View style={[styles.frame, style]}>
-      {onPress && main ? (
+      {main && (canSwap || onPress) ? (
         <PressableScale
           accessibilityRole="button"
-          accessibilityLabel="Expand photo"
+          accessibilityLabel={canSwap ? 'swap photos' : 'expand photo'}
+          accessibilityHint={canSwap && onPress ? 'long press to expand' : undefined}
           pressedScale={0.988}
-          onPress={onPress}
+          onPress={canSwap ? toggle : onPress}
+          onLongPress={canSwap ? onPress : undefined}
+          delayLongPress={320}
           style={styles.fill}
         >
           {content}
@@ -44,15 +53,14 @@ export function MealPhoto({
       ) : (
         content
       )}
-      {selfie && inset ? (
+      {canSwap && inset ? (
         <PressableScale
           accessibilityRole="button"
-          accessibilityLabel="Swap photos"
+          accessibilityLabel="swap photos"
           pressedScale={0.94}
           onPress={(e) => {
             e.stopPropagation?.();
-            buzz.tap();
-            setSwapped((s) => !s);
+            toggle();
           }}
           style={styles.pip}
         >

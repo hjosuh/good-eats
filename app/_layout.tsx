@@ -1,6 +1,15 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavThemeProvider, useRouter, useSegments } from 'expo-router';
+import { isRunningInExpoGo } from 'expo';
+import {
+  DarkTheme,
+  DefaultTheme,
+  Stack,
+  ThemeProvider as NavThemeProvider,
+  useRouter,
+  useSegments,
+  type Href,
+} from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
@@ -15,17 +24,38 @@ import {
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
+import { BrandSplash, SPLASH_FADE_MS } from '@/components/BrandSplash';
 import { PushBridge } from '@/components/PushBridge';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { SongPreviewProvider } from '@/contexts/SongPreviewContext';
+import { homeRoute } from '@/lib/invite';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
 
 export { ErrorBoundary } from 'expo-router';
 
+// The launch screen stays up until the first screen is ready, so nobody sees a spinner or a wrong screen first.
 SplashScreen.preventAutoHideAsync();
+// Expo Go shows its own launch screen and warns about this.
+if (!isRunningInExpoGo()) SplashScreen.setOptions({ duration: 300, fade: true });
+
+/** Past this, the app draws the launch screen itself with a spinner, so a slow network never looks frozen. */
+const SPLASH_MAX_MS = 4000;
+/** Time for the first screen to draw, or for a redirect's transition to finish, before the splash fades. */
+const SETTLE_MS = 60;
+const REDIRECT_SETTLE_MS = 350;
 
 function needsOnboarding(username?: string | null) {
   if (!username) return true;
   return username.startsWith('eater_');
+}
+
+/** Where someone should be instead of `segments`, or null when they're already in the right place. */
+function redirectFor(signedIn: boolean, username: string | null | undefined, segments: string[]): Href | null {
+  if (segments[0] === 'auth-callback') return null;
+  const inAuth = segments[0] === '(auth)';
+  if (!signedIn) return inAuth ? null : '/(auth)/login';
+  if (needsOnboarding(username)) return segments.includes('onboarding') ? null : '/(auth)/onboarding';
+  return inAuth ? homeRoute() : null;
 }
 
 function AuthGate({ children }: { children: React.ReactNode }) {
@@ -33,30 +63,49 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const { colors } = useTheme();
   const segments = useSegments();
   const router = useRouter();
+  const [booted, setBooted] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [splashGone, setSplashGone] = useState(false);
+  const redirected = useRef(false);
+  const target = loading ? null : redirectFor(Boolean(session), profile?.username, segments as string[]);
 
   useEffect(() => {
-    if (loading) return;
-    if ((segments[0] as string) === 'auth-callback') return;
+    if (!target) return;
+    if (!booted) redirected.current = true;
+    router.replace(target);
+  }, [target, booted, router]);
 
-    const inAuth = segments[0] === '(auth)';
-
-    if (!session) {
-      if (!inAuth) router.replace('/(auth)/login');
-      return;
+  useEffect(() => {
+    if (booted) return;
+    if (loading) {
+      const timer = setTimeout(() => setSlow(true), SPLASH_MAX_MS);
+      return () => clearTimeout(timer);
     }
+    if (target) return;
+    const timer = setTimeout(() => setBooted(true), redirected.current ? REDIRECT_SETTLE_MS : SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [booted, loading, target]);
 
-    if (needsOnboarding(profile?.username)) {
-      if (!(segments as string[]).includes('onboarding')) router.replace('/(auth)/onboarding');
-      return;
-    }
+  useEffect(() => {
+    if (booted || slow) SplashScreen.hideAsync().catch(() => {});
+  }, [booted, slow]);
 
-    if (inAuth) {
-      router.replace('/(tabs)');
-    }
-  }, [session, profile?.username, loading, segments, router]);
+  useEffect(() => {
+    if (!booted) return;
+    const timer = setTimeout(() => setSplashGone(true), SPLASH_FADE_MS);
+    return () => clearTimeout(timer);
+  }, [booted]);
 
-  if (loading) {
-    return (
+  let content: React.ReactNode = null;
+  if (!loading) {
+    content = (
+      <>
+        {session && !needsOnboarding(profile?.username) ? <PushBridge /> : null}
+        {children}
+      </>
+    );
+  } else if (booted) {
+    content = (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>
         <ActivityIndicator color={colors.accent} />
       </View>
@@ -65,8 +114,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      {session && !needsOnboarding(profile?.username) ? <PushBridge /> : null}
-      {children}
+      {content}
+      {/* Sits under the native launch screen until it fades, then fades itself (and is the splash on web). */}
+      {splashGone ? null : <BrandSplash busy={slow && loading} hidden={booted} />}
     </>
   );
 }
@@ -107,6 +157,15 @@ function ThemedApp() {
           <Stack.Screen name="(auth)" />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="place/[id]" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="explore" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="lists" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="list/[id]" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="foodie/[id]" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen
+            name="review/[placeId]"
+            options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
+          />
           <Stack.Screen
             name="capture"
             options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
@@ -118,7 +177,7 @@ function ThemedApp() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     DMSans_400Regular,
     DMSans_500Medium,
     DMSans_600SemiBold,
@@ -126,17 +185,16 @@ export default function RootLayout() {
     DMSans_800ExtraBold,
   });
 
-  useEffect(() => {
-    if (fontsLoaded) SplashScreen.hideAsync();
-  }, [fontsLoaded]);
-
-  if (!fontsLoaded) return null;
+  // If the fonts fail, carry on with the system font rather than hold the launch screen forever.
+  if (!fontsLoaded && !fontError) return <BrandSplash />;
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider>
         <AuthProvider>
-          <ThemedApp />
+          <SongPreviewProvider>
+            <ThemedApp />
+          </SongPreviewProvider>
         </AuthProvider>
       </ThemeProvider>
     </GestureHandlerRootView>

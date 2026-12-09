@@ -9,6 +9,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles } from '@/contexts/ThemeContext';
 import { fonts, motion, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
+import { errorText } from '@/lib/copy';
+import { homeRoute } from '@/lib/invite';
 import { supabase } from '@/lib/supabase';
 
 function normalizeUsername(value: string) {
@@ -29,14 +31,14 @@ export default function OnboardingScreen() {
   }, [providedName]);
 
   if (!loading && !user) return <Redirect href="/(auth)/login" />;
-  if (!loading && profile && !profile.username.startsWith('eater_')) return <Redirect href="/(tabs)" />;
+  if (!loading && profile && !profile.username.startsWith('eater_')) return <Redirect href={homeRoute()} />;
 
   async function save() {
     if (!user) return;
     setError(null);
     const clean = normalizeUsername(username);
     if (clean.length < 3 || clean.startsWith('eater_')) {
-      setError('At least 3 letters or numbers.');
+      setError('at least 3 letters or numbers.');
       return;
     }
     setSaving(true);
@@ -45,20 +47,20 @@ export default function OnboardingScreen() {
       .upsert({ id: user.id, username: clean, display_name: displayName.trim() || clean });
     if (upsertError) {
       buzz.error();
-      setError(upsertError.code === '23505' ? 'That username is taken.' : upsertError.message);
+      setError(upsertError.code === '23505' ? 'that username is taken.' : errorText(upsertError, 'could not save.'));
       setSaving(false);
       return;
     }
     await refreshProfile();
     buzz.success();
-    router.replace('/(tabs)');
+    router.replace(homeRoute());
   }
 
   return (
     <Screen contentStyle={styles.content}>
       <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.form}>
         <Text style={styles.title}>pick a username</Text>
-        <Text style={styles.copy}>it’s how friends find you.</Text>
+        <Text style={styles.copy}>it’s how foodies find you.</Text>
         <TextField
           autoCapitalize="none"
           autoCorrect={false}
@@ -72,7 +74,7 @@ export default function OnboardingScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </Animated.View>
       <View style={styles.spacer} />
-      <Button label="Continue" onPress={save} loading={saving} disabled={username.length < 3} />
+      <Button label="continue" onPress={save} loading={saving} disabled={username.length < 3} />
     </Screen>
   );
 }

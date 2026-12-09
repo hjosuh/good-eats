@@ -1,6 +1,8 @@
+import { router } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useTheme } from '@/contexts/ThemeContext';
 import { fonts } from '@/constants/theme';
+import { buzz } from '@/lib/haptics';
 
 /** iOS: system tab bar (Liquid Glass on iOS 26+). */
 export function AppTabs() {
@@ -13,15 +15,33 @@ export function AppTabs() {
     >
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Icon sf={{ default: 'fork.knife', selected: 'fork.knife' }} />
-        <NativeTabs.Trigger.Label>Feed</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>feed</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="manage">
         <NativeTabs.Trigger.Icon sf={{ default: 'person.2', selected: 'person.2.fill' }} />
-        <NativeTabs.Trigger.Label>Circle</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>circle</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      {/* `disabled` keeps the native bar from selecting it; the press still arrives here. */}
+      <NativeTabs.Trigger
+        name="eats"
+        disabled
+        listeners={{
+          tabPress: () => {
+            buzz.tap();
+            router.push('/capture');
+          },
+        }}
+      >
+        <NativeTabs.Trigger.Icon sf={{ default: 'camera', selected: 'camera.fill' }} />
+        <NativeTabs.Trigger.Label>eats</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="recs">
+        <NativeTabs.Trigger.Icon sf={{ default: 'star', selected: 'star.fill' }} />
+        <NativeTabs.Trigger.Label>recs</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="profile">
         <NativeTabs.Trigger.Icon sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }} />
-        <NativeTabs.Trigger.Label>You</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>you</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   );

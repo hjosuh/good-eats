@@ -35,7 +35,7 @@ export async function registerForPush(ask = true): Promise<PushStatus> {
       await Notifications.setNotificationChannelAsync('default', {
         name: 'good eats',
         importance: Notifications.AndroidImportance.HIGH,
-        lightColor: '#0F7B6C',
+        lightColor: '#0B5F54',
       });
     }
 

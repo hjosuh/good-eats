@@ -1,0 +1,155 @@
+// Pure helpers for recs: scores, prices, cuisines, map boxes and push routes. No React Native imports, so the
+// node test runner can load this file directly.
+
+export const SCORE_MIN = 1;
+export const SCORE_MAX = 5;
+export const SCORE_STEP = 0.1;
+/** Where a fresh rating starts before anyone moves the slider. */
+export const SCORE_START = 4;
+
+export const REVIEW_MIN_PHOTOS = 2;
+export const REVIEW_MAX_PHOTOS = 6;
+export const REVIEW_MAX_DISHES = 5;
+export const DISH_MAX = 40;
+
+export const CUISINES = [
+  'american',
+  'bakery',
+  'bbq',
+  'breakfast',
+  'burgers',
+  'cafe',
+  'chinese',
+  'dessert',
+  'french',
+  'greek',
+  'indian',
+  'italian',
+  'japanese',
+  'korean',
+  'mediterranean',
+  'mexican',
+  'middle eastern',
+  'pizza',
+  'ramen',
+  'seafood',
+  'sushi',
+  'thai',
+  'vegan',
+  'vietnamese',
+  'other',
+] as const;
+
+export type Cuisine = (typeof CUISINES)[number];
+
+export function isCuisine(value: unknown): value is Cuisine {
+  return typeof value === 'string' && (CUISINES as readonly string[]).includes(value);
+}
+
+/** Postgres numerics can arrive as numbers or strings; anything else is "no score". */
+export function toScore(value: unknown): number | null {
+  const n = typeof value === 'string' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+}
+
+/** Rounds to one decimal and keeps it between 1.0 and 5.0. */
+export function clampScore(value: number): number {
+  if (!Number.isFinite(value)) return SCORE_MIN;
+  const rounded = Math.round(value * 10) / 10;
+  return Math.min(SCORE_MAX, Math.max(SCORE_MIN, rounded));
+}
+
+export function stepScore(score: number, steps: number): number {
+  return clampScore(score + steps * SCORE_STEP);
+}
+
+/** "4.2", always one decimal; a dash when there's no score yet. */
+export function formatScore(value: unknown): string {
+  const n = toScore(value);
+  return n === null ? '–' : (Math.round(n * 10) / 10).toFixed(1);
+}
+
+export type ScoreTier = 'must go' | 'great' | 'good' | 'meh' | 'skip';
+
+export function scoreTier(value: number): ScoreTier {
+  if (value >= 4.5) return 'must go';
+  if (value >= 4) return 'great';
+  if (value >= 3) return 'good';
+  if (value >= 2) return 'meh';
+  return 'skip';
+}
+
+/** A slider position (0 at the left edge, `width` at the right) as a score. */
+export function scoreAt(x: number, width: number): number {
+  if (!(width > 0)) return SCORE_START;
+  const t = Math.min(1, Math.max(0, x / width));
+  return clampScore(SCORE_MIN + t * (SCORE_MAX - SCORE_MIN));
+}
+
+/** Where a score sits on a slider `width` wide. */
+export function offsetOf(score: number, width: number): number {
+  return ((clampScore(score) - SCORE_MIN) / (SCORE_MAX - SCORE_MIN)) * Math.max(0, width);
+}
+
+export function priceLabel(price: unknown): string {
+  return typeof price === 'number' && price >= 1 && price <= 4 ? '$'.repeat(price) : '';
+}
+
+/** "japanese · $$", skipping whatever isn't known. */
+export function placeTags(cuisine: unknown, price: unknown): string {
+  return [isCuisine(cuisine) ? cuisine : null, priceLabel(price) || null].filter(Boolean).join(' · ');
+}
+
+/** How close two people's ratings run, in words. `match` is 0–100. */
+export function matchLabel(match: number): string {
+  if (match >= 90) return 'taste twin';
+  if (match >= 80) return 'great taste match';
+  if (match >= 65) return 'similar taste';
+  if (match >= 50) return 'some overlap';
+  return 'different tastes';
+}
+
+/** Adds a dish to a review's list: lower case, trimmed, no repeats, at most five. */
+export function addDish(dishes: string[], raw: string): string[] {
+  const dish = raw.trim().replace(/\s+/g, ' ').toLowerCase().slice(0, DISH_MAX);
+  if (!dish || dishes.includes(dish) || dishes.length >= REVIEW_MAX_DISHES) return dishes;
+  return [...dishes, dish];
+}
+
+export type Box = { south: number; west: number; north: number; east: number };
+
+/**
+ * The map box around a center. `span` is degrees across the taller side, like the map reports it. Longitudes wrap,
+ * so a box over the Pacific has west > east, which `explore_places` understands.
+ */
+export function boxAround(center: { lat: number; lng: number }, latSpan: number, lngSpan = latSpan): Box {
+  const half = Math.min(Math.abs(latSpan), 180) / 2;
+  const halfLng = Math.abs(lngSpan) / 2;
+  const south = Math.max(-90, center.lat - half);
+  const north = Math.min(90, center.lat + half);
+  if (halfLng >= 180) return { south, west: -180, north, east: 180 };
+  return { south, west: wrapLng(center.lng - halfLng), north, east: wrapLng(center.lng + halfLng) };
+}
+
+function wrapLng(lng: number): number {
+  const wrapped = ((((lng + 180) % 360) + 360) % 360) - 180;
+  return wrapped === -180 && lng > 0 ? 180 : wrapped;
+}
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const STATIC_ROUTES: Record<string, string> = {
+  '/': '/(tabs)',
+  '/friends': '/(tabs)',
+  '/capture': '/capture',
+  '/manage': '/(tabs)/manage',
+  '/recs': '/(tabs)/recs',
+};
+
+/** Where a notification's `url` should take the app, or null for anything unknown. */
+export function pushRoute(url: unknown): string | null {
+  if (typeof url !== 'string') return null;
+  if (STATIC_ROUTES[url]) return STATIC_ROUTES[url];
+  const match = /^\/(place|list)\/([^/?#]+)$/.exec(url);
+  return match && UUID.test(match[2]) ? `/${match[1]}/${match[2].toLowerCase()}` : null;
+}
