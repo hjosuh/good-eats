@@ -1,0 +1,111 @@
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { PostViewer } from '@/components/PostViewer';
+import { EmptyNote, StackHeader } from '@/components/recs/kit';
+import { Screen } from '@/components/ui/Screen';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
+import { space } from '@/constants/theme';
+import { errorText } from '@/lib/copy';
+import { photosForPosts } from '@/lib/posts';
+import { UUID } from '@/lib/scores';
+import { supabase } from '@/lib/supabase';
+import type { Post, PostWithPhotos } from '@/lib/types';
+
+type State =
+  | { status: 'loading' }
+  | { status: 'missing' }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; post: PostWithPhotos };
+
+function leave() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/(tabs)');
+}
+
+/** One plate, opened from a comment or reaction notification. */
+export default function PostScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const postId = typeof id === 'string' && UUID.test(id) ? id.toLowerCase() : null;
+  const [state, setState] = useState<State>({ status: postId ? 'loading' : 'missing' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!postId) {
+      setState({ status: 'missing' });
+      return;
+    }
+    let alive = true;
+    setState({ status: 'loading' });
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('posts')
+          .select('*, profiles:profiles!posts_user_id_fkey(*)')
+          .eq('id', postId)
+          .maybeSingle();
+        if (error) throw error;
+        const row = data as Post | null;
+        if (!row) {
+          if (alive) setState({ status: 'missing' });
+          return;
+        }
+        const [post] = await photosForPosts([row]);
+        if (alive) setState({ status: 'ready', post });
+      } catch (err) {
+        if (alive) setState({ status: 'error', message: errorText(err, 'could not open this plate.') });
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [postId, attempt]);
+
+  if (state.status === 'ready') {
+    return (
+      <View style={styles.fill}>
+        <PostViewer posts={[state.post]} startId={state.post.id} onClose={leave} onHidden={leave} />
+      </View>
+    );
+  }
+
+  return (
+    <Screen>
+      <StackHeader onBack={leave} />
+      {state.status === 'loading' ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.textMuted} />
+        </View>
+      ) : state.status === 'error' ? (
+        <EmptyNote
+          ios="exclamationmark.triangle.fill"
+          md="warning"
+          title={state.message}
+          action="try again"
+          onAction={() => setAttempt((n) => n + 1)}
+        />
+      ) : (
+        <EmptyNote
+          ios="fork.knife"
+          md="restaurant"
+          title="this plate isn't here anymore"
+          body="it may have been deleted, or you can't see it."
+        />
+      )}
+    </Screen>
+  );
+}
+
+const useStyles = makeStyles(() => ({
+  fill: {
+    flex: 1,
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: space.xxl,
+  },
+}));

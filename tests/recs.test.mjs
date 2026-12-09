@@ -17,6 +17,7 @@ import {
   clampScore,
   formatScore,
   matchLabel,
+  mutualLabel,
   offsetOf,
   placeTags,
   pushRoute,
@@ -72,6 +73,17 @@ test('place tags and taste labels read naturally', () => {
   ]);
 });
 
+test('suggested people say who you have in common', () => {
+  assert.equal(mutualLabel(0, []), '');
+  assert.equal(mutualLabel(1, ['Maya']), 'foodies with maya');
+  assert.equal(mutualLabel(2, ['Maya', 'Sam']), 'foodies with maya and sam');
+  assert.equal(mutualLabel(5, ['Maya', 'Sam']), 'foodies with maya and 4 more');
+  assert.equal(mutualLabel(2, ['Maya']), 'foodies with maya and 1 more');
+  assert.equal(mutualLabel(1, ['Maya', 'Sam']), 'foodies with maya');
+  assert.equal(mutualLabel(3, [null, '  ']), '3 mutual foodies');
+  assert.equal(mutualLabel(Number.NaN, ['Maya']), '');
+});
+
 test('map boxes wrap across the antimeridian and cover the world when zoomed out', () => {
   const lowell = boxAround({ lat: 42.6, lng: -71.3 }, 0.2);
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≈ ${b}`);
@@ -90,8 +102,11 @@ test('notification links only open known screens and real ids', () => {
   const id = '0F8FAD5B-D9CB-469F-A165-70867728950E';
   assert.equal(pushRoute(`/place/${id}`), `/place/${id.toLowerCase()}`);
   assert.equal(pushRoute(`/list/${id}`), `/list/${id.toLowerCase()}`);
+  assert.equal(pushRoute(`/post/${id}`), `/post/${id.toLowerCase()}`);
   assert.equal(pushRoute('/recs'), '/(tabs)/recs');
   assert.equal(pushRoute('/place/not-an-id'), null);
+  assert.equal(pushRoute('/post/not-an-id'), null);
+  assert.equal(pushRoute(`/post/${id}/edit`), null);
   assert.equal(pushRoute('/settings/../../x'), null);
   assert.equal(pushRoute(42), null);
 });

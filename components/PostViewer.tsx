@@ -11,6 +11,7 @@ import {
   type ListViewToken,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 import { MealPhoto } from '@/components/MealPhoto';
 import { PostMetadata } from '@/components/PostMetadata';
 import { PostResponses } from '@/components/PostResponses';
@@ -23,7 +24,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { songPreviewsSupported, useSongFocus } from '@/contexts/SongPreviewContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { gutter, maxContentWidth, space, type } from '@/constants/theme';
-import { clockTime, mealLabel } from '@/lib/meals';
+import { buzz } from '@/lib/haptics';
+import { clockTime, plateMeal } from '@/lib/meals';
 import { revealDelta } from '@/lib/reveal';
 import type { PostWithPhotos, ResponseAction } from '@/lib/types';
 
@@ -184,20 +186,35 @@ export function PostViewer({
               year: 'numeric',
             });
             const hasNoteOrMeta = !!(post.caption || post.location_name || post.apple_music_url);
+            const theirs = !!user && post.user_id !== user.id;
 
             return (
               <View style={[styles.post, index > 0 && styles.postDivider]}>
                 <View style={styles.author}>
-                  <Avatar name={name} path={avatar} size={36} />
-                  <View style={styles.authorText}>
-                    <Text style={styles.name} numberOfLines={1}>
-                      {name.toLowerCase()}
-                    </Text>
-                    <Text style={styles.meta}>
-                      {mealLabel(post.created_at)} · {date.toLowerCase()} · {clockTime(post.created_at)}
-                    </Text>
-                  </View>
-                  {user && post.user_id !== user.id ? (
+                  <PressableScale
+                    accessibilityRole={theirs ? 'link' : undefined}
+                    accessibilityLabel={theirs ? `open ${name.toLowerCase()}'s profile` : undefined}
+                    disabled={!theirs}
+                    pressedScale={0.98}
+                    onPress={() => {
+                      buzz.tick();
+                      onClose();
+                      router.push({ pathname: '/foodie/[id]', params: { id: post.user_id } });
+                    }}
+                    style={styles.authorLink}
+                  >
+                    <Avatar name={name} path={avatar} size={36} />
+                    <View style={styles.authorText}>
+                      <Text style={styles.name} numberOfLines={1}>
+                        {name.toLowerCase()}
+                      </Text>
+                      <Text style={styles.meta}>
+                        {plateMeal(post)} · {date.toLowerCase()} ·{' '}
+                        {post.backdated ? 'added late' : clockTime(post.created_at)}
+                      </Text>
+                    </View>
+                  </PressableScale>
+                  {theirs ? (
                     <PressableScale
                       accessibilityRole="button"
                       accessibilityLabel={`report or block ${name.toLowerCase()}`}
@@ -224,6 +241,7 @@ export function PostViewer({
                   postId={post.id}
                   ownerId={post.user_id}
                   onReveal={reveal}
+                  onLeave={onClose}
                   startAction={index === 0 ? (startAction ?? undefined) : undefined}
                 />
               </View>
@@ -304,6 +322,12 @@ const useStyles = makeStyles((c) => ({
     borderTopColor: c.hairline,
   },
   author: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm + 2,
+  },
+  authorLink: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm + 2,

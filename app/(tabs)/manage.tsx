@@ -16,11 +16,15 @@ import { motion, radii, space, type } from '@/constants/theme';
 import { copyText } from '@/lib/clipboard';
 import { buzz } from '@/lib/haptics';
 import { inviteLink, inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
-import { tasteMatches } from '@/lib/recs';
+import { peopleYouMayKnow, tasteMatches, type Suggestion } from '@/lib/recs';
+import { mutualLabel } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import type { Friendship, Profile } from '@/lib/types';
 
 type Row = Friendship & { other?: Profile | null };
+type Someone = Pick<Profile, 'id' | 'username' | 'display_name' | 'avatar_url'>;
+
+const SUGGESTIONS = 12;
 
 export default function CircleScreen() {
   const styles = useStyles();
@@ -34,6 +38,7 @@ export default function CircleScreen() {
   const [error, setError] = useState<string | null>(null);
   const [nudgeTarget, setNudgeTarget] = useState<Profile | null>(null);
   const [matches, setMatches] = useState<Map<string, number>>(new Map());
+  const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
   const loadRequest = useRef(0);
   const adding = useRef(new Set<string>());
 
@@ -74,6 +79,8 @@ export default function CircleScreen() {
         (rows) => setMatches(new Map(rows.map((m) => [m.user_id, Math.round(m.match)]))),
         () => undefined
       );
+      // Refreshed per visit rather than after each add, so a row you just added stays put showing "requested".
+      peopleYouMayKnow(SUGGESTIONS).then(setSuggestions, () => setSuggestions((s) => s ?? []));
     }, [load])
   );
 
@@ -124,8 +131,13 @@ export default function CircleScreen() {
   const outgoing = rows.filter((r) => r.status === 'pending' && r.requester_id === user?.id);
   const foodies = rows.filter((r) => r.status === 'accepted');
   const relation = (id: string) => rows.find((r) => r.other?.id === id);
+  // Drop anyone who became a foodie or sent you a request since this loaded; keep ones you just asked.
+  const suggested = (suggestions ?? []).filter((s) => {
+    const rel = relation(s.id);
+    return !rel || (rel.status === 'pending' && rel.requester_id === user?.id);
+  });
 
-  async function add(target: Profile) {
+  async function add(target: Someone) {
     if (!user || relation(target.id) || adding.current.has(target.id)) return;
     adding.current.add(target.id);
     const tempId = `pending-${target.id}`;
@@ -141,7 +153,7 @@ export default function CircleScreen() {
         status: 'pending',
         created_at: now,
         updated_at: now,
-        other: target,
+        other: { created_at: now, ...target },
       },
     ]);
     buzz.success();
@@ -276,6 +288,27 @@ export default function CircleScreen() {
               ))}
             </Section>
           ) : null}
+
+          {suggestions === null ? (
+            <Section label="people you may know">
+              <PeopleSkeleton count={3} />
+            </Section>
+          ) : suggested.length ? (
+            <Section label="people you may know">
+              {suggested.map((s, i) => {
+                const mutual = mutualLabel(s.mutual_count, s.mutual_names);
+                return (
+                  <Person key={s.id} profile={s} first={i === 0} note={mutual || undefined}>
+                    {relation(s.id) ? (
+                      <Text style={styles.status}>requested</Text>
+                    ) : (
+                      <Button label="add" size="sm" variant="secondary" onPress={() => add(s)} />
+                    )}
+                  </Person>
+                );
+              })}
+            </Section>
+          ) : null}
         </>
       )}
 
@@ -391,12 +424,15 @@ function Person({
   profile,
   first,
   match,
+  note,
   children,
 }: {
-  profile?: Profile | null;
+  profile?: Someone | null;
   first?: boolean;
   /** Taste match with you, 0–100, once you've rated enough of the same spots. */
   match?: number;
+  /** Replaces the handle, e.g. which foodies you have in common. */
+  note?: string;
   children?: ReactNode;
 }) {
   const styles = useStyles();
@@ -422,8 +458,14 @@ function Person({
             {name.toLowerCase()}
           </Text>
           <Text style={styles.handle} numberOfLines={1}>
-            @{profile?.username}
-            {match !== undefined ? <Text style={styles.matchText}>{`  ·  ${match}% taste match`}</Text> : null}
+            {note ? (
+              <Text style={styles.matchText}>{note}</Text>
+            ) : (
+              <>
+                @{profile?.username}
+                {match !== undefined ? <Text style={styles.matchText}>{`  ·  ${match}% taste match`}</Text> : null}
+              </>
+            )}
           </Text>
         </View>
       </PressableScale>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -55,7 +55,7 @@ export default function PlaceScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const { user } = useAuth();
-  const params = useLocalSearchParams<{ id: string; rate?: string }>();
+  const params = useLocalSearchParams<{ id: string }>();
   const id = typeof params.id === 'string' && UUID.test(params.id) ? params.id : null;
   // undefined while loading, null when the spot doesn't exist.
   const [detail, setDetail] = useState<PlaceDetail | null | undefined>(undefined);
@@ -67,7 +67,6 @@ export default function PlaceScreen() {
   const [rateOpen, setRateOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
-  const autoRate = useRef(params.rate === '1');
   const loadSeq = useRef(0);
 
   const load = useCallback(async () => {
@@ -101,14 +100,6 @@ export default function PlaceScreen() {
       load();
     }, [load])
   );
-
-  // Coming straight from posting a plate here: ask for a score once the spot has loaded.
-  useEffect(() => {
-    if (detail && autoRate.current) {
-      autoRate.current = false;
-      if (toScore(detail.stats?.my_score) === null) setRateOpen(true);
-    }
-  }, [detail]);
 
   const place = detail?.place;
   const stats = detail?.stats;

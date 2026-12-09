@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { PlaceViewer } from '@/components/PlaceViewer';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { useSongPreview } from '@/contexts/SongPreviewContext';
+import { songPreviewsSupported, useSongPreview } from '@/contexts/SongPreviewContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, imageFade, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
@@ -29,14 +29,13 @@ type MetadataPost = Pick<
 
 /**
  * Where a plate was eaten and what was playing. The place opens on a map (and, for rated spots, the spot's page); the
- * song opens in Apple Music, and while its preview plays a speaker toggle mutes it. `onLeave` closes whatever modal
- * this is shown in before navigating away.
+ * song opens in Apple Music. A speaker button beside the song mutes or unmutes every song preview, the same switch as
+ * the one in settings. `onLeave` closes whatever modal this is shown in before navigating away.
  */
 export function PostMetadata({ post, onLeave }: { post: MetadataPost; onLeave?: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const preview = useSongPreview();
-  const playing = !!post.apple_music_url && preview.current === post.apple_music_url;
   const [error, setError] = useState<string | null>(null);
   const [placeOpen, setPlaceOpen] = useState(false);
   const { location_name, location_address, location_lat, location_lng } = post;
@@ -60,70 +59,73 @@ export function PostMetadata({ post, onLeave }: { post: MetadataPost; onLeave?: 
 
   return (
     <View style={styles.outer}>
-      <View style={styles.row}>
-        {place ? (
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel={`show ${place.name} on the map`}
-            pressedScale={0.97}
-            onPress={() => {
-              buzz.tick();
-              setPlaceOpen(true);
-            }}
-            hitSlop={6}
-            style={styles.item}
-          >
-            <Icon ios="mappin.and.ellipse" md="place" size={13} color={colors.accent} />
-            <Text style={styles.link} numberOfLines={1}>
-              {place.name}
-            </Text>
-          </PressableScale>
-        ) : null}
+      <View style={styles.line}>
+        <View style={styles.row}>
+          {place ? (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={`show ${place.name} on the map`}
+              pressedScale={0.97}
+              onPress={() => {
+                buzz.tick();
+                setPlaceOpen(true);
+              }}
+              hitSlop={6}
+              style={styles.item}
+            >
+              <Icon ios="mappin.and.ellipse" md="place" size={13} color={colors.accent} />
+              <Text style={styles.link} numberOfLines={1}>
+                {place.name}
+              </Text>
+            </PressableScale>
+          ) : null}
 
-        {place && post.apple_music_url ? <Text style={styles.dot}>·</Text> : null}
+          {place && post.apple_music_url ? <Text style={styles.dot}>·</Text> : null}
 
-        {post.apple_music_url ? (
-          <PressableScale
-            accessibilityRole="link"
-            accessibilityLabel={`open ${post.apple_music_title || 'song'} in apple music`}
-            pressedScale={0.97}
-            onPress={openSong}
-            hitSlop={6}
-            style={styles.item}
-          >
-            {post.apple_music_artwork_url ? (
-              <Image
-                source={{ uri: post.apple_music_artwork_url }}
-                style={styles.art}
-                contentFit="cover"
-                transition={imageFade(120)}
-              />
-            ) : (
-              <Icon ios="music.note" md="music_note" size={13} color={colors.accent} />
-            )}
-            <Text style={styles.link} numberOfLines={1}>
-              {post.apple_music_title || 'apple music'}
-              {post.apple_music_artist ? <Text style={styles.artist}> · {post.apple_music_artist}</Text> : null}
-            </Text>
-          </PressableScale>
-        ) : null}
+          {post.apple_music_url ? (
+            <PressableScale
+              accessibilityRole="link"
+              accessibilityLabel={`open ${post.apple_music_title || 'song'} in apple music`}
+              pressedScale={0.97}
+              onPress={openSong}
+              hitSlop={6}
+              style={styles.item}
+            >
+              {post.apple_music_artwork_url ? (
+                <Image
+                  source={{ uri: post.apple_music_artwork_url }}
+                  style={styles.art}
+                  contentFit="cover"
+                  transition={imageFade(120)}
+                />
+              ) : (
+                <Icon ios="music.note" md="music_note" size={13} color={colors.accent} />
+              )}
+              <Text style={styles.link} numberOfLines={1}>
+                {post.apple_music_title || 'apple music'}
+                {post.apple_music_artist ? <Text style={styles.artist}> · {post.apple_music_artist}</Text> : null}
+              </Text>
+            </PressableScale>
+          ) : null}
+        </View>
 
-        {playing ? (
+        {post.apple_music_url && songPreviewsSupported ? (
           <PressableScale
             accessibilityRole="button"
             accessibilityLabel={preview.muted ? 'unmute song previews' : 'mute song previews'}
-            pressedScale={0.9}
+            pressedScale={0.88}
+            hitSlop={8}
             onPress={() => {
               buzz.tick();
               preview.toggleMuted();
             }}
-            hitSlop={10}
+            style={[styles.sound, preview.muted && styles.soundMuted]}
           >
             <Icon
               ios={preview.muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'}
               md={preview.muted ? 'volume_off' : 'volume_up'}
-              size={12}
-              color={preview.muted ? colors.textFaint : colors.accent}
+              size={15}
+              color={preview.muted ? colors.textMuted : colors.accent}
             />
           </PressableScale>
         ) : null}
@@ -159,12 +161,29 @@ const useStyles = makeStyles((c) => ({
   outer: {
     gap: space.xs,
   },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
   row: {
+    flex: 1,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: space.sm,
     rowGap: 4,
+  },
+  sound: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: c.accentSoft,
+  },
+  soundMuted: {
+    backgroundColor: c.fill,
   },
   item: {
     maxWidth: '100%',

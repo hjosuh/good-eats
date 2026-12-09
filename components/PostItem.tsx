@@ -1,4 +1,5 @@
 import { Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { MealPhoto } from '@/components/MealPhoto';
 import { PostMetadata } from '@/components/PostMetadata';
 import { Avatar } from '@/components/ui/Avatar';
@@ -7,7 +8,8 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, gutter, space, type } from '@/constants/theme';
-import { mealLabel, timeAgo } from '@/lib/meals';
+import { buzz } from '@/lib/haptics';
+import { plateMeal, timeAgo } from '@/lib/meals';
 import { reactionSummary } from '@/lib/responses';
 import type { PostWithPhotos, ResponseAction, ResponsePreview } from '@/lib/types';
 
@@ -40,16 +42,30 @@ export function PostItem({
   const reacted = reactionSummary(post.reactions ?? [], post.user_id);
   const latest = [...(post.latest_comments ?? [])].reverse();
   const commentCount = Math.max(post.comment_count?.[0]?.count ?? 0, latest.length);
+  const openFoodie = (id: string) => {
+    if (!user || id === user.id) return;
+    buzz.tick();
+    router.push({ pathname: '/foodie/[id]', params: { id } });
+  };
 
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
-        <Avatar name={name} path={post.profiles?.avatar_url} size={34} />
-        <Text style={styles.name} numberOfLines={1}>
-          {name.toLowerCase()}
-        </Text>
+        <PressableScale
+          accessibilityRole={canReact ? 'link' : undefined}
+          accessibilityLabel={canReact ? `open ${name.toLowerCase()}'s profile` : undefined}
+          disabled={!canReact}
+          pressedScale={0.98}
+          onPress={() => openFoodie(post.user_id)}
+          style={styles.who}
+        >
+          <Avatar name={name} path={post.profiles?.avatar_url} size={34} />
+          <Text style={styles.name} numberOfLines={1}>
+            {name.toLowerCase()}
+          </Text>
+        </PressableScale>
         <Text style={styles.meta}>
-          {mealLabel(post.created_at)} · {timeAgo(post.created_at)}
+          {plateMeal(post)} · {post.backdated ? 'added late' : timeAgo(post.created_at)}
         </Text>
         {onMore && user && user.id !== post.user_id ? (
           <PressableScale
@@ -135,9 +151,17 @@ export function PostItem({
               ) : null}
               {latest.map((comment) => {
                 const author = comment.profiles?.display_name || comment.profiles?.username || 'foodie';
+                const theirs = !!user && comment.user_id !== user.id;
                 return (
                   <Text key={comment.id} style={styles.comment} numberOfLines={2}>
-                    <Text style={styles.commentAuthor}>{author.toLowerCase()} </Text>
+                    <Text
+                      style={styles.commentAuthor}
+                      suppressHighlighting
+                      accessibilityRole={theirs ? 'link' : undefined}
+                      onPress={theirs ? () => openFoodie(comment.user_id) : undefined}
+                    >
+                      {author.toLowerCase()}{' '}
+                    </Text>
                     {comment.body}
                   </Text>
                 );
@@ -159,6 +183,12 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm + 2,
+  },
+  who: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm + 2,
+    flexShrink: 1,
   },
   name: {
     ...type.name,

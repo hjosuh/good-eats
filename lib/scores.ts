@@ -109,6 +109,20 @@ export function matchLabel(match: number): string {
   return 'different tastes';
 }
 
+/** "foodies with maya and 2 more" for a suggested person; empty when you share no foodies. */
+export function mutualLabel(count: number, names: readonly (string | null | undefined)[]): string {
+  const total = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  const shown = names
+    .map((n) => (n ?? '').trim().toLowerCase())
+    .filter(Boolean)
+    .slice(0, Math.min(2, total));
+  if (!total) return '';
+  if (!shown.length) return total === 1 ? '1 mutual foodie' : `${total} mutual foodies`;
+  if (total === 1) return `foodies with ${shown[0]}`;
+  if (total === 2 && shown.length === 2) return `foodies with ${shown[0]} and ${shown[1]}`;
+  return `foodies with ${shown[0]} and ${total - 1} more`;
+}
+
 /** Adds a dish to a review's list: lower case, trimmed, no repeats, at most five. */
 export function addDish(dishes: string[], raw: string): string[] {
   const dish = raw.trim().replace(/\s+/g, ' ').toLowerCase().slice(0, DISH_MAX);
@@ -150,6 +164,6 @@ const STATIC_ROUTES: Record<string, string> = {
 export function pushRoute(url: unknown): string | null {
   if (typeof url !== 'string') return null;
   if (STATIC_ROUTES[url]) return STATIC_ROUTES[url];
-  const match = /^\/(place|list)\/([^/?#]+)$/.exec(url);
+  const match = /^\/(place|list|post)\/([^/?#]+)$/.exec(url);
   return match && UUID.test(match[2]) ? `/${match[1]}/${match[2].toLowerCase()}` : null;
 }

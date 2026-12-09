@@ -6,18 +6,20 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
+import { NotificationSettings } from '@/components/NotificationSettings';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
 import { Sheet } from '@/components/ui/Sheet';
+import { Toggle } from '@/components/ui/Toggle';
 import { useAuth } from '@/contexts/AuthContext';
+import { songPreviewsSupported, useSongPreview } from '@/contexts/SongPreviewContext';
 import { makeStyles, useTheme, type ThemePreference } from '@/contexts/ThemeContext';
 import { fonts, motion, radii, space, type } from '@/constants/theme';
 import { AuthCancelled, deleteAccount } from '@/lib/auth';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { PRIVACY_URL, TERMS_URL, openLegal } from '@/lib/legal';
-import { registerForPush, type PushStatus } from '@/lib/push';
 import { blockedFoodies, unblockFoodie } from '@/lib/safety';
 import type { Profile } from '@/lib/types';
 import { supabase } from '@/lib/supabase';
@@ -38,7 +40,7 @@ export default function SettingsScreen() {
   const [nameFocused, setNameFocused] = useState(false);
   const [saved, setSaved] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
-  const [push, setPush] = useState<PushStatus | null>(null);
+  const { muted, setMuted } = useSongPreview();
   const nameRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [blocked, setBlocked] = useState<Pick<Profile, 'id' | 'username' | 'display_name' | 'avatar_url'>[] | null>(
@@ -105,9 +107,6 @@ export default function SettingsScreen() {
   const signedInWithApple = Platform.OS === 'ios' && (user?.app_metadata?.providers ?? []).includes('apple');
 
   useEffect(() => setName(profile?.display_name ?? ''), [profile?.display_name]);
-  useEffect(() => {
-    if (Platform.OS !== 'web') registerForPush(false).then(setPush);
-  }, []);
   useEffect(
     () => () => {
       if (savedTimer.current) clearTimeout(savedTimer.current);
@@ -142,9 +141,6 @@ export default function SettingsScreen() {
       setNameError(errorText(error, 'could not save your name.'));
     }
   }
-
-  const pushLabel =
-    push === 'enabled' ? 'on' : push === 'denied' ? 'off' : push === 'unavailable' ? 'unavailable' : '';
 
   return (
     <Screen scroll contentStyle={styles.content}>
@@ -219,25 +215,21 @@ export default function SettingsScreen() {
 
       {Platform.OS !== 'web' ? (
         <Group label="notifications">
-          {push === 'denied' ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="enable notifications"
-              onPress={async () => {
-                buzz.tick();
-                setPush(await registerForPush(true));
-              }}
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-            >
-              <Text style={styles.rowLabel}>push alerts</Text>
-              <Text style={styles.enableLink}>turn on</Text>
-            </Pressable>
-          ) : (
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>push alerts</Text>
-              <Text style={[styles.rowValue, push === 'enabled' && styles.enabledText]}>{pushLabel}</Text>
+          <NotificationSettings />
+        </Group>
+      ) : null}
+
+      {songPreviewsSupported ? (
+        <Group label="sound">
+          <View style={styles.row}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>song previews</Text>
+              <Text style={styles.rowHint}>
+                plays a post's song while you look at it. you can also tap the speaker on any post.
+              </Text>
             </View>
-          )}
+            <Toggle label="song previews" value={!muted} onValueChange={(on) => setMuted(!on)} />
+          </View>
         </Group>
       ) : null}
 
@@ -439,14 +431,20 @@ const useStyles = makeStyles((c) => ({
     fontSize: 15.5,
     color: c.textMuted,
   },
-  enabledText: {
-    color: c.accent,
-    fontFamily: fonts.medium,
-  },
   enableLink: {
     fontFamily: fonts.semibold,
     fontSize: 15.5,
     color: c.accent,
+  },
+  rowText: {
+    flex: 1,
+    gap: 2,
+    paddingVertical: space.sm,
+  },
+  rowHint: {
+    ...type.meta,
+    fontFamily: fonts.regular,
+    color: c.textMuted,
   },
   nameWrap: {
     flex: 1,

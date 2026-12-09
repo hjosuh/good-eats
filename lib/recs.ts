@@ -600,6 +600,48 @@ export async function ratedCount(userId: string) {
   return count ?? 0;
 }
 
+/** Someone to add: a foodie of your foodies (`mutual_count` > 0) or a fresh face to get you started. */
+export type Suggestion = MiniProfile & { mutual_count: number; mutual_names: string[] };
+
+/** Foodies of your foodies first, topped up with other eaters. Skips anyone you're linked or blocked with. */
+export async function peopleYouMayKnow(limit = 12) {
+  const { data, error } = await supabase.rpc('people_you_may_know', { p_limit: limit });
+  fail(error);
+  return ((data ?? []) as Suggestion[]).map((s) => ({
+    ...s,
+    mutual_count: s.mutual_count ?? 0,
+    mutual_names: s.mutual_names ?? [],
+  }));
+}
+
+/** Reviews someone has written, newest first, with the spot each one is about. */
+export type AuthoredReview = {
+  id: string;
+  place_id: string;
+  body: string | null;
+  photos: string[];
+  dishes: string[];
+  created_at: string;
+  place: { id: string; name: string } | null;
+};
+
+/** The newest `limit` reviews, plus how many they have written in all. */
+export async function reviewsBy(userId: string, limit = 30) {
+  const { data, error, count } = await supabase
+    .from('place_reviews')
+    .select('id, place_id, body, photos, dishes, created_at, place:places(id, name)', { count: 'exact' })
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  fail(error);
+  const reviews = ((data ?? []) as unknown as AuthoredReview[]).map((r) => ({
+    ...r,
+    photos: r.photos ?? [],
+    dishes: r.dishes ?? [],
+  }));
+  return { reviews, total: Math.max(count ?? 0, reviews.length) };
+}
+
 export function personName(p: { display_name?: string | null; username?: string | null } | null | undefined) {
   return (p?.display_name || p?.username || 'foodie').toLowerCase();
 }

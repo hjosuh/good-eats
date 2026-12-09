@@ -39,17 +39,21 @@ export function ReviewCard({
   first,
   onEdit,
   onHidden,
+  linkAuthor = true,
 }: {
   review: ReviewCardData;
   first?: boolean;
   onEdit?: () => void;
   /** Shows a report / block menu on others' reviews; called once one is sent. */
   onHidden?: () => void;
+  /** Off on the author's own profile, where their name would just open the same page again. */
+  linkAuthor?: boolean;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [viewing, setViewing] = useState<number | null>(null);
   const name = personName({ display_name: review.displayName, username: review.username });
+  const linked = !review.mine && linkAuthor;
   const safety = useSafetySheet(() => onHidden?.());
 
   return (
@@ -74,11 +78,12 @@ export function ReviewCard({
 
       <View style={styles.head}>
         <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel={name}
-          pressedScale={0.97}
+          accessibilityRole={linked ? 'link' : undefined}
+          accessibilityLabel={linked ? `open ${name}'s profile` : name}
+          pressedScale={linked ? 0.97 : 1}
+          disabled={!linked}
           onPress={() => {
-            if (review.mine) return;
+            if (!linked) return;
             buzz.tick();
             router.push({ pathname: '/foodie/[id]', params: { id: review.userId } });
           }}

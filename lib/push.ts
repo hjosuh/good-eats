@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { readPrefs, type NotificationKind, type NotificationPrefs } from '@/lib/notificationPrefs';
 import { supabase } from '@/lib/supabase';
 
 const TOKEN_KEY = 'goodeats.pushToken';
@@ -61,6 +62,36 @@ export async function registerForPush(ask = true): Promise<PushStatus> {
     console.info('Push unavailable:', err instanceof Error ? err.message : err);
     return 'unavailable';
   }
+}
+
+/** Whether the system will still show its permission prompt. Once it has been refused, only Settings can undo that. */
+export async function canPromptForPush(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  try {
+    const { granted, canAskAgain } = await Notifications.getPermissionsAsync();
+    return !granted && canAskAgain;
+  } catch {
+    return true;
+  }
+}
+
+/** The signed-in user's notification switches. The server enforces them, so they hold on every device. */
+export async function loadNotificationPrefs(userId: string): Promise<NotificationPrefs> {
+  const { data, error } = await supabase
+    .from('notification_prefs')
+    .select('posts, nudges, responses, recs')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  return readPrefs(data);
+}
+
+/** Saves one switch. Only that column is sent, so the others keep their values. */
+export async function saveNotificationPref(userId: string, kind: NotificationKind, enabled: boolean) {
+  const { error } = await supabase
+    .from('notification_prefs')
+    .upsert({ user_id: userId, [kind]: enabled }, { onConflict: 'user_id' });
+  if (error) throw error;
 }
 
 /** Call while still signed in so the row can be deleted under RLS. */

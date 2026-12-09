@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -13,9 +13,10 @@ import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, imageFade, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { errorText } from '@/lib/copy';
-import { localDate } from '@/lib/meals';
-import { calendarDays, monthLabel, monthStart } from '@/lib/memories';
-import { loadPlateMonth } from '@/lib/posts';
+import { dayLabel, localDate } from '@/lib/meals';
+import { calendarDays, monthLabel, monthStart, nextMonth, plateMonths } from '@/lib/memories';
+import { pendingPlateMonth, plateMonthRevealed } from '@/lib/plateReveal';
+import { loadPlateMonth, loadPlateRange } from '@/lib/posts';
 import { supabase } from '@/lib/supabase';
 import type { PostWithPhotos } from '@/lib/types';
 
@@ -54,12 +55,17 @@ export function PlateArchive({
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const generation = useRef(0);
+  const monthsRef = useRef<Month[]>([]);
   const posts = months.flatMap((month) => month.posts);
   const lastMonth = months.at(-1)?.date;
   const hasOlder = !!(oldest && lastMonth && oldest < lastMonth);
   const today = localDate();
   // Refreshes keep the plates on screen; only the very first load shows placeholders.
   const firstLoad = loading && !months.length;
+
+  useEffect(() => {
+    monthsRef.current = months;
+  }, [months]);
 
   const load = useCallback(async () => {
     const version = ++generation.current;
@@ -68,18 +74,25 @@ export function PlateArchive({
     setError(null);
     try {
       const current = monthStart(localDate());
-      const [first, currentPosts] = await Promise.all([
+      const reveal = pendingPlateMonth();
+      // Months already opened stay open, and the month a late plate was just filed under is opened too.
+      // Loading everything from there keeps the list unbroken: no month with plates is skipped.
+      const from = [reveal, monthsRef.current.at(-1)?.date].reduce<string>(
+        (earliest, month) => (month && month < earliest ? month : earliest),
+        current
+      );
+      const [first, plates] = await Promise.all([
         supabase
           .from('posts')
           .select('eaten_on', { count: 'exact' })
           .eq('user_id', userId)
           .order('eaten_on', { ascending: true })
           .limit(1),
-        loadPlateMonth(userId, current),
+        loadPlateRange(userId, from, nextMonth(current)),
       ]);
       if (first.error) throw first.error;
-      const archive: Month[] = [{ date: current, posts: currentPosts }];
-      if (!currentPosts.length && first.data.length) {
+      const archive: Month[] = plateMonths(plates, current);
+      if (!plates.length && first.data.length) {
         const latest = await supabase
           .from('posts')
           .select('eaten_on')
@@ -96,6 +109,7 @@ export function PlateArchive({
       setMonths(archive);
       setOldest(first.data[0]?.eaten_on ?? null);
       onTotal(first.count ?? 0);
+      plateMonthRevealed(reveal);
     } catch (err) {
       if (version === generation.current) {
         setError(errorText(err, 'could not load your plates.'));
@@ -152,16 +166,24 @@ export function PlateArchive({
     setSelected(id);
   }
 
+  function addPlate(date: string) {
+    buzz.tick();
+    router.push({ pathname: '/capture', params: { date } });
+  }
+
   return (
     <View style={styles.wrap}>
-      <Segmented
-        options={[
-          { value: 'memories', label: 'memories' },
-          { value: 'calendar', label: 'calendar' },
-        ]}
-        value={mode}
-        onChange={setMode}
-      />
+      <View style={styles.modeBar}>
+        <Segmented
+          options={[
+            { value: 'memories', label: 'memories' },
+            { value: 'calendar', label: 'calendar' },
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
+        {mode === 'calendar' ? <Text style={styles.hint}>tap an empty day to add a meal you missed</Text> : null}
+      </View>
 
       {firstLoad ? (
         <ArchiveSkeleton mode={mode} />
@@ -278,19 +300,27 @@ export function PlateArchive({
                       const isFuture = date > today;
 
                       if (!cover) {
+                        if (isFuture) {
+                          return (
+                            <View key={date} style={styles.daySlot}>
+                              <Text style={[styles.emptyDayText, styles.futureDayText]}>{dayNum}</Text>
+                            </View>
+                          );
+                        }
                         return (
-                          <View key={date} style={styles.daySlot}>
-                            <Text
-                              style={[
-                                styles.emptyDayText,
-                                isFuture && styles.futureDayText,
-                                isToday && styles.todayEmptyText,
-                              ]}
-                            >
-                              {dayNum}
-                            </Text>
-                            {isToday ? <View style={styles.todayDot} /> : null}
-                          </View>
+                          <PressableScale
+                            key={date}
+                            accessibilityRole="button"
+                            accessibilityLabel={`add a plate for ${dayLabel(date, today)}`}
+                            pressedScale={0.92}
+                            onPress={() => addPlate(date)}
+                            style={styles.daySlot}
+                          >
+                            <View style={styles.emptyDay}>
+                              <Text style={[styles.emptyDayText, isToday && styles.todayEmptyText]}>{dayNum}</Text>
+                              {isToday ? <View style={styles.todayDot} /> : null}
+                            </View>
+                          </PressableScale>
                         );
                       }
 
@@ -568,6 +598,23 @@ const useStyles = makeStyles((c) => ({
     fontFamily: fonts.regular,
     fontSize: 13.5,
     color: c.textMuted,
+  },
+  emptyDay: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 9,
+    backgroundColor: c.fill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeBar: {
+    gap: space.sm,
+  },
+  hint: {
+    ...type.meta,
+    fontSize: 12,
+    color: c.textFaint,
+    textAlign: 'center',
   },
   futureDayText: {
     color: c.textFaint,

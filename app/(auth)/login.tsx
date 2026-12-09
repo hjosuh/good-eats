@@ -61,7 +61,7 @@ export default function LoginScreen() {
             style={styles.apple}
             onPress={() => run('apple')}
           />
-        ) : (
+        ) : Platform.OS !== 'android' ? (
           <Provider
             label="continue with apple"
             solid
@@ -70,7 +70,7 @@ export default function LoginScreen() {
             onPress={() => run('apple')}
             icon={Platform.OS === 'ios' ? <Icon ios="apple.logo" md="call" color={colors.bg} size={18} /> : null}
           />
-        )}
+        ) : null}
         <Provider
           label="continue with google"
           loading={busy === 'google'}

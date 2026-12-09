@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type HostInstance } from 'react-native';
 import { Image } from 'expo-image';
 import * as Crypto from 'expo-crypto';
-import { ReactionPeek, type ReactionPeekData } from '@/components/ReactionPeek';
+import { router } from 'expo-router';
+import { PEEK_CLOSE_MS, ReactionPeek, type ReactionPeekData } from '@/components/ReactionPeek';
 import { useSafetySheet } from '@/components/SafetySheet';
 import { SelfieCam } from '@/components/SelfieCam';
 import { errorText } from '@/lib/copy';
@@ -40,6 +41,7 @@ export function PostResponses({
   ownerId,
   onReveal,
   startAction,
+  onLeave,
 }: {
   postId: string;
   /** Plate owners see everyone's reactions but can't react to their own plate. */
@@ -47,6 +49,8 @@ export function PostResponses({
   onReveal?: (target: HostInstance | null) => void;
   /** Once loaded, opens the selfie reaction camera or puts the cursor in the comment box. */
   startAction?: ResponseAction;
+  /** Closes whatever modal this is shown in before opening someone's profile. */
+  onLeave?: () => void;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -72,6 +76,31 @@ export function PostResponses({
   const commentBarRef = useRef<HostInstance>(null);
   const commentInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const started = useRef(false);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    },
+    []
+  );
+
+  /** Opens someone's profile. From the reaction peek, its circle shrinks away first so two modals don't close at once. */
+  function openProfile(userId: string, fromPeek = false) {
+    if (!userId || userId === user?.id) return;
+    buzz.tick();
+    const go = () => {
+      onLeave?.();
+      router.push({ pathname: '/foodie/[id]', params: { id: userId } });
+    };
+    if (!fromPeek) {
+      go();
+      return;
+    }
+    setPeek(null);
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    leaveTimer.current = setTimeout(go, PEEK_CLOSE_MS);
+  }
 
   const isOwner = Boolean(user) && user?.id === ownerId;
   const visibleReactions = reactions.filter((reaction) => reaction.user_id !== ownerId);
@@ -506,9 +535,16 @@ export function PostResponses({
                 }
 
                 return (
-                  <View key={reaction.user_id} style={styles.reactionItem}>
+                  <PressableScale
+                    key={reaction.user_id}
+                    accessibilityRole="link"
+                    accessibilityLabel={`open ${name.toLowerCase()}'s profile`}
+                    pressedScale={0.95}
+                    onPress={() => openProfile(reaction.user_id)}
+                    style={styles.reactionItem}
+                  >
                     {bubble}
-                  </View>
+                  </PressableScale>
                 );
               })}
             </ScrollView>
@@ -626,10 +662,25 @@ export function PostResponses({
               const pending = isPendingComment(comment);
               return (
                 <View key={comment.id} style={[styles.commentRow, pending && styles.pending]}>
-                  <Avatar name={author} path={comment.profiles?.avatar_url} size={28} />
+                  <PressableScale
+                    accessibilityRole={isOwn ? undefined : 'link'}
+                    accessibilityLabel={isOwn ? undefined : `open ${author.toLowerCase()}'s profile`}
+                    disabled={isOwn || pending}
+                    pressedScale={0.92}
+                    hitSlop={4}
+                    onPress={() => openProfile(comment.user_id)}
+                  >
+                    <Avatar name={author} path={comment.profiles?.avatar_url} size={28} />
+                  </PressableScale>
                   <View style={styles.commentContent}>
                     <View style={styles.commentMetaRow}>
-                      <Text style={styles.commentAuthor} numberOfLines={1}>
+                      <Text
+                        style={styles.commentAuthor}
+                        numberOfLines={1}
+                        suppressHighlighting
+                        accessibilityRole={isOwn ? undefined : 'link'}
+                        onPress={isOwn || pending ? undefined : () => openProfile(comment.user_id)}
+                      >
                         {author.toLowerCase()}
                       </Text>
                       <Text style={styles.commentTime}>{timeAgo(comment.created_at)}</Text>
@@ -739,9 +790,10 @@ export function PostResponses({
           // Wait for the lightbox to zoom away; iOS can't present the sheet while it's dismissing.
           setTimeout(
             () => safety.open({ type: 'reaction', id: postId, userId: shown.userId, name: shown.name }),
-            320
+            PEEK_CLOSE_MS
           );
         }}
+        onProfile={(shown) => openProfile(shown.userId, true)}
       />
       {safety.sheet}
     </View>

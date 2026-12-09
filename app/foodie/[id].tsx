@@ -12,6 +12,7 @@ import {
   Section,
   StackHeader,
 } from '@/components/recs/kit';
+import { ReviewCard } from '@/components/recs/ReviewCard';
 import { useSafetySheet } from '@/components/SafetySheet';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
@@ -33,7 +34,9 @@ import {
   personName,
   ratedPlaces,
   requestFoodie,
+  reviewsBy,
   tasteMatches,
+  type AuthoredReview,
   type FoodieLink,
   type MiniProfile,
   type PlaceList,
@@ -44,6 +47,7 @@ import { isBlocked, unblockFoodie } from '@/lib/safety';
 import { matchLabel } from '@/lib/scores';
 
 const TOP = 5;
+const REVIEWS_SHOWN = 3;
 
 export default function FoodieScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -58,6 +62,8 @@ type State = {
   match: TasteMatch | null;
   rated: Rated[] | null;
   lists: PlaceList[] | null;
+  reviews: AuthoredReview[] | null;
+  reviewTotal: number;
   blocked: boolean;
 };
 
@@ -69,6 +75,7 @@ function Foodie({ id }: { id: string }) {
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [allReviews, setAllReviews] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -84,10 +91,11 @@ function Foodie({ id }: { id: string }) {
         return;
       }
       const close = link.state === 'foodies';
-      const [matches, rated, lists] = await Promise.all([
+      const [matches, rated, lists, reviews] = await Promise.all([
         close ? tasteMatches().catch(() => [] as TasteMatch[]) : Promise.resolve([] as TasteMatch[]),
         ratedPlaces(id).catch(() => [] as Rated[]),
         browseLists('user', { owner: id }).catch(() => [] as PlaceList[]),
+        reviewsBy(id).catch(() => ({ reviews: [] as AuthoredReview[], total: 0 })),
       ]);
       setMissing(false);
       setState({
@@ -96,6 +104,8 @@ function Foodie({ id }: { id: string }) {
         match: matches.find((m) => m.user_id === id) ?? null,
         rated,
         lists,
+        reviews: reviews.reviews,
+        reviewTotal: reviews.total,
         blocked,
       });
     } catch (err) {
@@ -181,6 +191,11 @@ function Foodie({ id }: { id: string }) {
   const close = state?.link.state === 'foodies';
   const rated = state?.rated ?? null;
   const blocked = !!state?.blocked;
+  const scores = new Map((rated ?? []).map((r) => [r.place_id, r.score]));
+  const reviews = (state?.reviews ?? []).filter((r) => r.place && scores.has(r.place_id));
+  const shownReviews = allReviews ? reviews : reviews.slice(0, REVIEWS_SHOWN);
+  // only the newest 30 are fetched, so count from the server total
+  const reviewCount = reviews.length ? Math.max(state?.reviewTotal ?? 0, reviews.length) : 0;
 
   return (
     <Screen scroll contentStyle={styles.content}>
@@ -213,6 +228,12 @@ function Foodie({ id }: { id: string }) {
             </Text>
             <Text style={styles.stats}>
               <Text style={styles.statNum}>{rated?.length ?? 0}</Text> {rated?.length === 1 ? 'spot' : 'spots'}
+              {reviewCount ? (
+                <>
+                  {'  ·  '}
+                  <Text style={styles.statNum}>{reviewCount}</Text> {reviewCount === 1 ? 'review' : 'reviews'}
+                </>
+              ) : null}
               {state.lists?.length ? (
                 <>
                   {'  ·  '}
@@ -277,6 +298,41 @@ function Foodie({ id }: { id: string }) {
           )}
         </Section>
       )}
+
+      {!blocked && reviews.length ? (
+        <Section
+          label={`reviews · ${reviewCount}`}
+          action={reviews.length > REVIEWS_SHOWN ? (allReviews ? 'show less' : 'see all') : undefined}
+          onAction={() => {
+            buzz.tick();
+            setAllReviews((v) => !v);
+          }}
+        >
+          <Card>
+            {shownReviews.map((r, i) => (
+              <ReviewCard
+                key={r.id}
+                first={i === 0}
+                linkAuthor={false}
+                onHidden={load}
+                review={{
+                  id: r.id,
+                  userId: id,
+                  username: profile?.username ?? '',
+                  displayName: profile?.display_name ?? null,
+                  avatarUrl: profile?.avatar_url ?? null,
+                  score: scores.get(r.place_id) ?? 0,
+                  body: r.body ?? '',
+                  photos: r.photos,
+                  dishes: r.dishes,
+                  createdAt: r.created_at,
+                  place: r.place,
+                }}
+              />
+            ))}
+          </Card>
+        </Section>
+      ) : null}
 
       {state?.lists?.length ? (
         <Section label="lists">

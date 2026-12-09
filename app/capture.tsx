@@ -4,7 +4,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Crypto from 'expo-crypto';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { GestureDetector, usePinchGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { MealPhoto } from '@/components/MealPhoto';
 import { PhotoViewer } from '@/components/PhotoViewer';
 import { PlacePicker } from '@/components/PlacePicker';
 import { SongPicker } from '@/components/SongPicker';
+import { WhenSheet } from '@/components/WhenSheet';
 import { AttachmentRow } from '@/components/AttachmentRow';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -22,8 +23,19 @@ import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, gutter, maxContentWidth, motion, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { errorText } from '@/lib/copy';
-import { clockTime, localDate, mealLabel } from '@/lib/meals';
+import {
+  clockTime,
+  dayLabel,
+  filePlate,
+  localDate,
+  plateMeal,
+  shortDay,
+  validDay,
+  type MealSlot,
+} from '@/lib/meals';
+import { monthStart } from '@/lib/memories';
 import type { PinnedPlace } from '@/lib/places';
+import { revealPlateMonth } from '@/lib/plateReveal';
 import type { Song } from '@/lib/postMetadata';
 import { ensurePlace } from '@/lib/recs';
 import { postPhotoPath, supabase } from '@/lib/supabase';
@@ -39,6 +51,7 @@ export default function CaptureScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { user, profile } = useAuth();
+  const params = useLocalSearchParams<{ date?: string }>();
   const cameraRef = useRef<CameraView>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<'back' | 'front'>('back');
@@ -53,6 +66,13 @@ export default function CaptureScreen() {
   const [error, setError] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [now] = useState(() => new Date());
+  // null means "now": the plate follows the clock at the moment it is posted. Anything else is a late log.
+  const [pickedDay, setPickedDay] = useState<string | null>(() => {
+    const day = validDay(params.date);
+    return day && day !== localDate() ? day : null;
+  });
+  const [pickedMeal, setPickedMeal] = useState<MealSlot | null>(null);
+  const [whenOpen, setWhenOpen] = useState(false);
   const flash = useSharedValue(0);
   const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }));
   const [zoomRange, setZoomRange] = useState<ZoomRange>(NO_ZOOM);
@@ -138,7 +158,9 @@ export default function CaptureScreen() {
     setError(null);
     try {
       const postId = Crypto.randomUUID();
-      const eatenOn = localDate();
+      // Decided at the moment of posting, so an untouched post still lands on whatever day and meal it is then.
+      const filing = filePlate(pickedDay, pickedMeal);
+      const { eatenOn } = filing;
       const foodPath = await uploadJpeg(postPhotoPath(user.id, eatenOn, postId, 'food'), food);
       const selfiePath = selfie
         ? await uploadJpeg(postPhotoPath(user.id, eatenOn, postId, 'selfie'), selfie)
@@ -167,12 +189,18 @@ export default function CaptureScreen() {
         apple_music_artist: song?.artist ?? null,
         apple_music_artwork_url: song?.artworkUrl ?? null,
         place_id: placeId,
-        local_hour: new Date().getHours(),
+        local_hour: filing.hour,
+        backdated: filing.backdated,
       });
       if (insertError) throw insertError;
       buzz.success();
-      if (placeId) router.replace({ pathname: '/place/[id]', params: { id: placeId, rate: '1' } });
-      else router.replace('/(tabs)');
+      if (eatenOn === localDate()) {
+        router.dismissTo('/(tabs)');
+      } else {
+        // The plate belongs to a past day, so take them to where it now lives.
+        revealPlateMonth(monthStart(eatenOn));
+        router.dismissTo('/(tabs)/profile');
+      }
     } catch (err) {
       buzz.error();
       setError(errorText(err, 'could not post.'));
@@ -181,6 +209,24 @@ export default function CaptureScreen() {
   }
 
   if (step !== 'review' && !permission) return <View style={styles.camRoot} />;
+
+  const filing = filePlate(pickedDay, pickedMeal, now);
+  const today = localDate(now);
+  // Named by the same rule the post uses once it's up, so the review always matches what gets posted.
+  const meal = plateMeal({ local_hour: filing.hour, created_at: now.toISOString() });
+  const whenText = `${meal} · ${shortDay(filing.eatenOn, today)}`;
+  const whenSheet = (
+    <WhenSheet
+      open={whenOpen}
+      day={pickedDay}
+      meal={pickedMeal}
+      onClose={() => setWhenOpen(false)}
+      onChange={({ day, meal: slot }) => {
+        setPickedDay(day);
+        setPickedMeal(slot);
+      }}
+    />
+  );
 
   if (step !== 'review' && !permission?.granted) {
     return (
@@ -214,7 +260,7 @@ export default function CaptureScreen() {
   }
 
   if (step === 'review') {
-    const meta = `${mealLabel(now)} · ${clockTime(now)}`;
+    const meta = filing.backdated ? whenText : `${meal} · ${clockTime(now)}`;
     const reviewChrome = 56 + 64 + 52 + space.lg * 4;
     const photoWidth = Math.min(
       Math.min(width, maxContentWidth) - gutter * 2,
@@ -303,11 +349,24 @@ export default function CaptureScreen() {
                 title={song?.title}
                 detail={song?.artist}
                 artworkUrl={song?.artworkUrl}
-                note={Platform.OS === 'ios' ? undefined : 'iphone only'}
                 clearLabel="remove song"
                 disabled={busy}
                 onPress={() => setPicker('song')}
                 onClear={() => setSong(null)}
+              />
+              <AttachmentRow
+                ios="calendar"
+                md="calendar_today"
+                placeholder="log a different day or meal"
+                title={filing.backdated ? dayLabel(filing.eatenOn, today) : null}
+                detail={filing.backdated ? `${meal} · added late` : null}
+                clearLabel="back to now"
+                disabled={busy}
+                onPress={() => setWhenOpen(true)}
+                onClear={() => {
+                  setPickedDay(null);
+                  setPickedMeal(null);
+                }}
               />
             </View>
             <View style={styles.spacer} />
@@ -340,22 +399,22 @@ export default function CaptureScreen() {
             setPicker(null);
           }}
         />
-        {Platform.OS === 'ios' ? (
-          <SongPicker
-            visible={picker === 'song'}
-            onClose={() => setPicker(null)}
-            onSelect={(chosen) => {
-              setSong(chosen);
-              setPicker(null);
-            }}
-          />
-        ) : null}
+        <SongPicker
+          visible={picker === 'song'}
+          onClose={() => setPicker(null)}
+          onSelect={(chosen) => {
+            setSong(chosen);
+            setPicker(null);
+          }}
+        />
+        {whenSheet}
       </View>
     );
   }
 
   const maxViewWidth = Math.min(width, maxContentWidth) - 28;
-  const maxViewHeight = Math.max(260, height - insets.top - insets.bottom - 220);
+  // A late log carries a "when" chip under the top bar, so the viewfinder gives up that much height.
+  const maxViewHeight = Math.max(260, height - insets.top - insets.bottom - 220 - (filing.backdated ? 44 : 0));
   const viewWidth = Math.min(maxViewWidth, maxViewHeight * 0.8);
   const viewHeight = viewWidth * 1.25;
 
@@ -391,6 +450,25 @@ export default function CaptureScreen() {
           <View style={styles.glassSpacer} />
         )}
       </View>
+
+      {filing.backdated ? (
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel={`logging for ${dayLabel(filing.eatenOn, today)}, ${meal}. change day or meal`}
+          pressedScale={0.94}
+          onPress={() => {
+            buzz.tick();
+            setWhenOpen(true);
+          }}
+          style={styles.whenChip}
+        >
+          <Icon ios="calendar" md="calendar_today" color="#fff" size={13} />
+          <Text style={styles.whenChipText} numberOfLines={1}>
+            {whenText}
+          </Text>
+          <Icon ios="chevron.down" md="expand_more" color="#fff" size={11} />
+        </PressableScale>
+      ) : null}
 
       <View style={styles.viewfinderWrap}>
         <View style={[styles.viewfinder, { width: viewWidth, height: viewHeight }]}>
@@ -473,6 +551,7 @@ export default function CaptureScreen() {
           </PressableScale>
         </View>
       </View>
+      {whenSheet}
     </View>
   );
 }
@@ -561,6 +640,25 @@ const useStyles = makeStyles((c) => ({
     borderColor: glassBorder,
   },
   stepText: {
+    fontFamily: fonts.semibold,
+    color: '#fff',
+    fontSize: 13,
+    letterSpacing: -0.1,
+  },
+  whenChip: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 34,
+    marginBottom: space.xs,
+    paddingHorizontal: 14,
+    borderRadius: radii.pill,
+    backgroundColor: glassBg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: glassBorder,
+  },
+  whenChipText: {
     fontFamily: fonts.semibold,
     color: '#fff',
     fontSize: 13,

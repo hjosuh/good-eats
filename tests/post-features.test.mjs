@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { calendarDays, monthStart, nextMonth } from '../lib/memories.ts';
+import {
+  addDays,
+  dayLabel,
+  filePlate,
+  mealAvailable,
+  mealLabel,
+  mealOfHour,
+  plateMeal,
+  shortDate,
+  shortDay,
+  validDay,
+} from '../lib/meals.ts';
+import { calendarDays, monthStart, nextMonth, plateMonths, prevMonth } from '../lib/memories.ts';
 import {
   distanceMeters,
   formatDistance,
@@ -29,6 +41,124 @@ test('calendar preserves local posting dates, leap days, and weekday alignment',
   assert.equal(calendarDays('2026-11-01')[0], '2026-11-01');
   assert.equal(monthStart('2026-12-31'), '2026-12-01');
   assert.equal(nextMonth('2026-12-01'), '2027-01-01');
+  assert.equal(prevMonth('2026-12-01'), '2026-11-01');
+  assert.equal(prevMonth('2027-01-01'), '2026-12-01');
+});
+
+test('plates group into months newest first, and the current month is always there', () => {
+  const plates = [{ eaten_on: '2026-10-03' }, { eaten_on: '2026-12-02' }, { eaten_on: '2026-10-30' }, { eaten_on: '2026-07-01' }];
+  assert.deepEqual(
+    plateMonths(plates, '2026-12-01').map((m) => [m.date, m.posts.length]),
+    [['2026-12-01', 1], ['2026-10-01', 2], ['2026-07-01', 1]]
+  );
+  // Months with nothing in them are skipped, except the current one.
+  assert.deepEqual(
+    plateMonths([{ eaten_on: '2026-10-03' }], '2026-12-01').map((m) => [m.date, m.posts.length]),
+    [['2026-12-01', 0], ['2026-10-01', 1]]
+  );
+  assert.deepEqual(plateMonths([], '2026-12-01'), [{ date: '2026-12-01', posts: [] }]);
+});
+
+test('meals are bucketed by the hour, and a plate reads its own clock before its upload time', () => {
+  const buckets = Array.from({ length: 24 }, (_, h) => mealOfHour(h));
+  assert.deepEqual(buckets.slice(0, 5), ['late', 'late', 'late', 'late', 'breakfast']);
+  assert.equal(buckets[10], 'breakfast');
+  assert.equal(buckets[11], 'lunch');
+  assert.equal(buckets[14], 'lunch');
+  assert.equal(buckets[15], 'snack');
+  assert.equal(buckets[17], 'dinner');
+  assert.equal(buckets[21], 'dinner');
+  assert.equal(buckets[22], 'late');
+  assert.equal(mealLabel(new Date(2026, 11, 9, 23)), 'late night grubby');
+  assert.equal(mealLabel(new Date(2026, 11, 9, 12, 30)), 'lunch');
+
+  const uploaded = new Date(2026, 11, 9, 21).toISOString();
+  assert.equal(plateMeal({ created_at: uploaded, local_hour: 8 }), 'breakfast');
+  assert.equal(plateMeal({ created_at: uploaded, local_hour: 0 }), 'late night grubby');
+  assert.equal(plateMeal({ created_at: uploaded, local_hour: null }), 'dinner');
+  assert.equal(plateMeal({ created_at: uploaded }), 'dinner');
+  assert.equal(plateMeal({ created_at: uploaded, local_hour: 31 }), 'dinner');
+});
+
+test('a late plate is filed under the day and meal that were picked, and a normal post follows the clock', () => {
+  const evening = new Date(2026, 11, 9, 19, 42);
+
+  // Nothing picked: exactly what posting has always done.
+  assert.deepEqual(filePlate(null, null, evening), { eatenOn: '2026-12-09', hour: 19, backdated: false });
+  // Picking the meal it already is, or today by name, is still a normal post.
+  assert.deepEqual(filePlate('2026-12-09', 'dinner', evening), { eatenOn: '2026-12-09', hour: 19, backdated: false });
+  // A missed meal earlier today, and a whole missed day, land in that slot's representative hour.
+  assert.deepEqual(filePlate(null, 'breakfast', evening), { eatenOn: '2026-12-09', hour: 8, backdated: true });
+  assert.deepEqual(filePlate('2026-12-07', null, evening), { eatenOn: '2026-12-07', hour: 19, backdated: true });
+  assert.deepEqual(filePlate('2026-11-30', 'lunch', evening), { eatenOn: '2026-11-30', hour: 12, backdated: true });
+  assert.deepEqual(filePlate('2026-12-08', 'late', evening), { eatenOn: '2026-12-08', hour: 23, backdated: true });
+  // Every filed hour belongs to the meal that was picked.
+  for (const slot of ['breakfast', 'lunch', 'snack', 'dinner', 'late']) {
+    assert.equal(mealOfHour(filePlate('2026-12-01', slot, evening).hour), slot);
+  }
+  // Posting after midnight with nothing picked lands on the new day; a day picked earlier stays late.
+  const afterMidnight = new Date(2026, 11, 10, 0, 5);
+  assert.deepEqual(filePlate(null, null, afterMidnight), { eatenOn: '2026-12-10', hour: 0, backdated: false });
+  assert.deepEqual(filePlate('2026-12-09', null, afterMidnight), { eatenOn: '2026-12-09', hour: 23, backdated: true });
+});
+
+test('only meals that have started can be logged for today, but any meal can be logged for a past day', () => {
+  const morning = new Date(2026, 11, 9, 9, 0);
+  assert.equal(mealAvailable('breakfast', null, morning), true);
+  assert.equal(mealAvailable('lunch', null, morning), false);
+  assert.equal(mealAvailable('dinner', '2026-12-09', morning), false);
+  assert.equal(mealAvailable('late', null, morning), true);
+  assert.equal(mealAvailable('dinner', '2026-12-08', morning), true);
+  assert.equal(mealAvailable('lunch', '2026-12-08', new Date(2026, 11, 9, 1)), true);
+  assert.equal(mealAvailable('breakfast', null, new Date(2026, 11, 9, 3, 59)), false);
+  assert.equal(mealAvailable('breakfast', null, new Date(2026, 11, 9, 4)), true);
+});
+
+test('late-plate days must be real, recent enough, and not in the future', () => {
+  const today = '2026-12-09';
+  assert.equal(validDay('2026-12-09', today), '2026-12-09');
+  assert.equal(validDay('2026-12-08', today), '2026-12-08');
+  assert.equal(validDay('2020-01-01', today), '2020-01-01');
+  assert.equal(validDay('2019-12-31', today), null);
+  assert.equal(validDay('2026-12-10', today), null);
+  assert.equal(validDay('2026-02-30', today), null);
+  assert.equal(validDay('2026-13-01', today), null);
+  assert.equal(validDay('2024-02-29', today), '2024-02-29');
+  assert.equal(validDay('2025-02-29', today), null);
+  assert.equal(validDay('12/08/2026', today), null);
+  assert.equal(validDay('2026-12-08T00:00:00', today), null);
+  assert.equal(validDay(undefined, today), null);
+  assert.equal(validDay(['2026-12-08'], today), null);
+
+  assert.equal(addDays('2026-12-01', -1), '2026-11-30');
+  assert.equal(addDays('2026-01-01', -1), '2025-12-31');
+  assert.equal(addDays('2024-03-01', -1), '2024-02-29');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+
+  assert.equal(dayLabel('2026-12-09', today, 'en-US'), 'today');
+  assert.equal(dayLabel('2026-12-08', today, 'en-US'), 'yesterday');
+  assert.equal(dayLabel('2026-12-03', today, 'en-US'), 'thursday, dec 3');
+  assert.equal(dayLabel('2025-12-24', today, 'en-US'), 'wed, dec 24, 2025');
+  // Yesterday is worked out by the calendar, so it holds across a month and a year boundary.
+  assert.equal(dayLabel('2026-12-31', '2027-01-01', 'en-US'), 'yesterday');
+
+  assert.equal(shortDay('2026-12-09', today, 'en-US'), 'today');
+  assert.equal(shortDay('2026-12-08', today, 'en-US'), 'yesterday');
+  assert.equal(shortDay('2026-12-03', today, 'en-US'), 'dec 3');
+  assert.equal(shortDay('2025-12-24', today, 'en-US'), 'dec 24, 2025');
+  assert.equal(shortDay('2026-12-31', '2027-01-01', 'en-US'), 'yesterday');
+});
+
+test('a bare calendar day is never shifted by the time zone', () => {
+  const previous = process.env.TZ;
+  process.env.TZ = 'America/Los_Angeles';
+  try {
+    assert.equal(shortDate('2026-12-09'), shortDate(new Date(2026, 11, 9, 12)));
+    assert.match(shortDate('2026-12-09'), /9/);
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
 });
 
 test('Apple Music song links are canonicalized without tracking parameters', () => {

@@ -35,6 +35,8 @@ const OPEN = { damping: 18, stiffness: 200, mass: 0.85 };
 const BADGE_IN = { damping: 10, stiffness: 280, mass: 0.6 };
 const CLOSE = { duration: 210, easing: Easing.inOut(Easing.cubic) };
 const CLAMP = Extrapolation.CLAMP;
+/** How long to wait after closing before presenting or leaving: the zoom-out plus iOS finishing the dismissal. */
+export const PEEK_CLOSE_MS = 320;
 
 function reactedAgo(iso: string) {
   const ago = timeAgo(iso);
@@ -47,6 +49,7 @@ export function ReactionPeek({
   onClose,
   onEdit,
   onReport,
+  onProfile,
 }: {
   peek: ReactionPeekData | null;
   onClose: () => void;
@@ -54,6 +57,8 @@ export function ReactionPeek({
   onEdit?: () => void;
   /** Shown as "report" on someone else's reaction. */
   onReport?: (peek: ReactionPeekData) => void;
+  /** Makes someone else's name open their profile. */
+  onProfile?: (peek: ReactionPeekData) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -173,9 +178,25 @@ export function ReactionPeek({
       </Animated.View>
 
       <Animated.View pointerEvents="box-none" style={[styles.details, { top: centerY + size / 2 + 26 }, detailsStyle]}>
-        <Text style={styles.name} numberOfLines={1}>
-          {shown.name}
-        </Text>
+        {!shown.own && onProfile ? (
+          <PressableScale
+            accessibilityRole="link"
+            accessibilityLabel={`open ${shown.name}'s profile`}
+            pressedScale={0.96}
+            hitSlop={8}
+            onPress={() => onProfile(shown)}
+            style={styles.nameLink}
+          >
+            <Text style={styles.name} numberOfLines={1}>
+              {shown.name}
+            </Text>
+            <Icon ios="chevron.right" md="chevron_right" color="rgba(255,255,255,0.6)" size={13} />
+          </PressableScale>
+        ) : (
+          <Text style={styles.name} numberOfLines={1}>
+            {shown.name}
+          </Text>
+        )}
         <Text style={styles.meta}>{reactedAgo(shown.createdAt)}</Text>
         {shown.own && onEdit ? (
           <PressableScale
@@ -264,6 +285,13 @@ const styles = StyleSheet.create({
     ...type.name,
     fontSize: 17,
     color: '#fff',
+    flexShrink: 1,
+  },
+  nameLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: '100%',
   },
   meta: {
     ...type.meta,

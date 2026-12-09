@@ -35,6 +35,9 @@ const APPLE_LIMIT = 6;
 // available. Both are public instances for fair use; the second is tried when the first is busy.
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 const SPOTS_LIMIT = 200;
+// Android's default client identifies as "okhttp", which Photon refuses (403), and both services ask apps to
+// name themselves.
+const HEADERS = { 'User-Agent': 'GoodEats/1.0 (+https://hourzn.github.io/good-eats-policy/)' };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -94,7 +97,7 @@ async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
   else signal?.addEventListener('abort', stop);
   const timer = setTimeout(stop, PHOTON_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(url, { headers: HEADERS, signal: controller.signal });
     if (!response.ok) throw new Error('place search is unavailable right now.');
     return await response.json();
   } catch (error) {
@@ -168,7 +171,7 @@ async function overpass(query: string, signal?: AbortSignal): Promise<unknown> {
     try {
       const response = await fetch(host, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: { ...HEADERS, 'Content-Type': 'application/x-www-form-urlencoded' },
         body: `data=${encodeURIComponent(query)}`,
         signal,
       });
