@@ -289,6 +289,14 @@ it shows a small spinner instead of looking frozen. The splash art is `assets/im
 colour and size are in the `expo-splash-screen` plugin in `app.json` (keep `imageWidth` in step with
 `BrandSplash`). Splash changes are native, so they need a new EAS build.
 
+Staying signed in: the session is refreshed only while the app is in the foreground, and right away on
+resume (`AppState` in `lib/supabase.ts`). If a refresh fails on a bad connection, auth-js keeps the user
+signed in but, for the next 60 seconds, has supabase-js send requests with only the anon key. Uploads and
+inserts then fail RLS ("new row violates row-level security policy") and reads come back empty.
+`lib/sessionFetch.ts` wraps the client's fetch so a signed-in user's request never goes out anonymously.
+It retries the refresh once (shared across requests, at most every 10 seconds). If the session still can't
+be recovered, it fails with "can't reach good eats right now…" (or "sign in again…" when the session is gone).
+
 The calendar uses each post's saved `eaten_on` date, not the viewer's time zone. It shows the current
 month and months containing plates; tapping a date starts at that day's newest plate.
 
@@ -393,7 +401,7 @@ components/
 contexts/            AuthContext, ThemeContext (useTheme, makeStyles), SongPreviewContext (song preview playback)
 constants/theme.ts   palettes, spacing, radii, type, motion, layout caps
 app.config.js        adds the Android Maps key and `extra.hasGoogleMapsKey` to app.json at build time
-lib/                 supabase client, uploads, signed photo URLs, avatars, meals (meal slots, late-plate filing), plateReveal, notificationPrefs, push, haptics,
+lib/                 supabase client (+ sessionFetch: refreshes a lost session instead of sending a signed-in request anonymously), uploads, signed photo URLs, avatars, meals (meal slots, late-plate filing), plateReveal, notificationPrefs, push, haptics,
                      places (Photon/Apple/Overpass parsing, merging, nearest-first ranking, distances, map links), geocode, userLocation, openMaps, mapsSupport,
                      spotKind (emoji + kind of a spot), mapLabels (explore pin layout, "+n" groups, tap hit-testing),
                      postMetadata + music (song search), songPreview (preview lookup, visible post),

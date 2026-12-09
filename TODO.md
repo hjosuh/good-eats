@@ -34,9 +34,13 @@
 - [x] Commit and push these features (`f55f15a` on `main`).
 - [x] Build iOS build 16 and submit it to App Store Connect (EAS submission finished).
 - [x] Build Android versionCode 8 and download the verified APK to `~/Downloads/good-eats-v8.apk`.
+- [x] Fix "new row violates row-level security policy" when posting after the app sat in the background: refresh the session on resume, and never send a signed-in request without the user's token (recover it first, or show "can't reach good eats right now").
+- [x] Pass TypeScript and all 64 tests for this fix.
 
 ## Still to do
 
+- [ ] Commit, push and ship the posting-session fix: iOS build 17 and Android versionCode 9 (build 16 / v8 and older still have the bug; until then, an affected user can force-quit and reopen the app, or sign out and back in).
+- [ ] On a phone, check the fix: leave the app in the background for over an hour, reopen it, and post a meal right away.
 - [ ] On a phone, test profile links: tap a commenter, a reaction (with and without a selfie), a plate's author, and a feed comment name; each should close the plate and open their profile.
 - [ ] On a phone, check "people you may know" on the Circle tab: mutual names show, **add** turns into "requested", and a brand-new account still sees suggestions.
 - [ ] On a phone, test push alerts: switch each kind off and on and confirm the matching push stops and starts; comment or react from another foodie and tap the alert to open the plate.
