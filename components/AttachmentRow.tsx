@@ -4,7 +4,7 @@ import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, imageFade, radii, space, type } from '@/constants/theme';
+import { imageFade, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 
 type Props = {
@@ -15,8 +15,6 @@ type Props = {
   title?: string | null;
   detail?: string | null;
   artworkUrl?: string | null;
-  /** Shown instead of the chevron when the row cannot be used on this device. */
-  note?: string;
   disabled?: boolean;
   clearLabel: string;
   onPress: () => void;
@@ -31,7 +29,6 @@ export function AttachmentRow({
   title,
   detail,
   artworkUrl,
-  note,
   disabled,
   clearLabel,
   onPress,
@@ -42,13 +39,13 @@ export function AttachmentRow({
   const filled = Boolean(title);
 
   return (
-    <View style={[styles.row, note && styles.unavailable]}>
+    <View style={[styles.row, disabled && styles.unavailable]}>
       <PressableScale
         accessibilityRole="button"
         accessibilityLabel={filled ? `${placeholder}: ${title}` : placeholder}
-        accessibilityState={{ disabled: Boolean(disabled || note) }}
+        accessibilityState={{ disabled: Boolean(disabled) }}
         pressedScale={0.985}
-        disabled={disabled || Boolean(note)}
+        disabled={disabled}
         onPress={() => {
           buzz.tick();
           onPress();
@@ -80,8 +77,7 @@ export function AttachmentRow({
             </Text>
           )}
         </View>
-        {!filled && note ? <Text style={styles.note}>{note}</Text> : null}
-        {!filled && !note ? <Icon ios="chevron.right" md="chevron_right" size={13} color={colors.textFaint} /> : null}
+        {!filled ? <Icon ios="chevron.right" md="chevron_right" size={13} color={colors.accent} /> : null}
       </PressableScale>
       {filled ? (
         <PressableScale
@@ -149,7 +145,7 @@ const useStyles = makeStyles((c) => ({
   placeholder: {
     ...type.body,
     fontSize: 16,
-    color: c.textMuted,
+    color: c.accent,
   },
   title: {
     ...type.name,
@@ -159,11 +155,6 @@ const useStyles = makeStyles((c) => ({
     ...type.meta,
     color: c.textMuted,
     marginTop: 1,
-  },
-  note: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    color: c.textFaint,
   },
   clear: {
     width: 28,

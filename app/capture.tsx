@@ -345,7 +345,7 @@ export default function CaptureScreen() {
               <AttachmentRow
                 ios="music.note"
                 md="music_note"
-                placeholder="add a song"
+                placeholder="search apple music"
                 title={song?.title}
                 detail={song?.artist}
                 artworkUrl={song?.artworkUrl}

@@ -9,7 +9,7 @@ const source = ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }
 ).outputText;
 
-function playback({ saved = null, deferSaved = false } = {}) {
+function playback({ saved = null, deferSaved = false, platform = 'android', silentRinger = false } = {}) {
   const effects = [];
   const clips = [];
   const writes = [];
@@ -17,9 +17,10 @@ function playback({ saved = null, deferSaved = false } = {}) {
   const savedValue = deferSaved ? new Promise((resolve) => { restore = resolve; }) : Promise.resolve(saved);
   let stateListener;
   let created = 0;
+  let playsInSilentMode = false;
   const player = {
     playing: false,
-    play() { this.playing = true; },
+    play() { this.playing = !silentRinger || playsInSilentMode; },
     pause() { this.playing = false; },
     replace(clip) { clips.push(clip.uri); },
     remove() {},
@@ -36,7 +37,7 @@ function playback({ saved = null, deferSaved = false } = {}) {
     },
     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }) },
     'react-native': {
-      Platform: { OS: 'android' },
+      Platform: { OS: platform },
       AppState: {
         currentState: 'active',
         addEventListener: (_, listener) => {
@@ -55,7 +56,7 @@ function playback({ saved = null, deferSaved = false } = {}) {
     },
     'expo-audio': {
       createAudioPlayer: () => { created++; return player; },
-      setAudioModeAsync: async () => {},
+      setAudioModeAsync: async (mode) => { playsInSilentMode = mode.playsInSilentMode; },
     },
     '@/lib/songPreview': { fetchPreviewUrl: async (song) => `https://audio.apple.com/${song}.m4a` },
   };
@@ -81,6 +82,22 @@ function playback({ saved = null, deferSaved = false } = {}) {
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('a silent ringer does not mute Android media, but still silences iPhone previews', async () => {
+  for (const platform of ['android', 'ios']) {
+    const audio = playback({ platform, silentRinger: true });
+    try {
+      audio.value.claim('feed', 'first');
+      await settle();
+      assert.equal(audio.player.playing, platform === 'android', platform);
+      audio.value.setMuted(true);
+      await settle();
+      assert.equal(audio.player.playing, false);
+    } finally {
+      audio.cleanup();
+    }
+  }
+});
 
 test('Android plays a post preview, follows the active screen, and releases playback', async () => {
   const audio = playback();

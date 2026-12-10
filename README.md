@@ -358,15 +358,16 @@ the number. Instead the **reviews** pill opens the maps' own page for the spot: 
 rating, or Google Maps' place page with Google's rating and reviews.
 
 **Songs** are searched in `SongPicker` through Apple's public iTunes Search API (no key) and stored
-with title, artist and artwork on iOS and Android. Searching and preview playback do not require the Apple
+with title, artist and artwork on iOS and Android. Tap **search apple music** on the capture review screen,
+then select a song to attach it. Searching and preview playback do not require the Apple
 Music app or a subscription. Tapping the song on a plate opens it in Apple Music (or the web).
 
 On iOS and Android the song's Apple preview plays (looped, faded in) while its plate fills the screen,
 in the feed and in the plate viewer; `SongPreviewProvider` keeps one shared `expo-audio` player and the
 newest screen to claim a song wins. The clip URL is looked up at play time with the iTunes lookup API
-(`lib/songPreview.ts`, cached per song), so nothing extra is stored. Previews follow the silent switch,
+(`lib/songPreview.ts`, cached per song), so nothing extra is stored. Previews follow the iPhone silent switch,
 stop in the background and pause other audio while playing; the speaker / mute button next to the song (and
-Settings → song previews) turns the sound off, and the choice is remembered on the phone. Android uses the device's media volume. Some songs or regions have no preview.
+Settings → song previews) turns the sound off, and the choice is remembered on the phone. Android uses media volume even when the ringer is silent or on vibrate. Some songs or regions have no preview.
 Builds made before `expo-audio` was added cannot play previews.
 
 **Invites** — "invite a foodie" on the Circle tab shares

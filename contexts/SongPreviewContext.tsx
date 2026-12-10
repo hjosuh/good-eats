@@ -51,7 +51,7 @@ const SongPreviewContext = createContext<Value>({
 /**
  * Plays the 30 second Apple Music preview of the post on screen. Screens claim the song they are
  * showing; the most recent claim wins, so a plate viewer opened over the feed takes over and hands
- * back when it closes. Playback stops in the background and respects the silent switch.
+ * back when it closes. Playback stops in the background and respects the iPhone silent switch.
  */
 export function SongPreviewProvider({ children }: { children: ReactNode }) {
   const [current, setCurrent] = useState<string | null>(null);
@@ -89,7 +89,8 @@ export function SongPreviewProvider({ children }: { children: ReactNode }) {
       player.current.loop = true;
       ready.current = module
         .setAudioModeAsync({
-          playsInSilentMode: false,
+          // Android's ringer controls calls and notifications, not the user's media volume.
+          playsInSilentMode: Platform.OS === 'android',
           interruptionMode: 'doNotMix',
           shouldPlayInBackground: false,
           allowsRecording: false,

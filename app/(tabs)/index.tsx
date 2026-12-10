@@ -121,7 +121,7 @@ export default function FeedScreen() {
 
   const unlocked = mine.length > 0;
 
-  // The post filling the screen gets its song played (iPhone only).
+  // The post filling the screen gets its song played.
   const pickVisible = useCallback(() => {
     if (!songPreviewsSupported) return;
     const items = postsRef.current.flatMap((post) => {
