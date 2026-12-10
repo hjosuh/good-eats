@@ -154,6 +154,24 @@ npx eas build --platform ios --profile production --auto-submit      # → TestF
 npx eas build --platform android --profile production --auto-submit  # → Google Play internal testing
 ```
 
+### Verified release: December 10, 2026
+
+Both builds below use commit `724ea4e4e2c08fbcf09820e592f9dfb6b6ed7d07` on `editorial-redesign`
+(restored colors, recs/visit photos, foodie controls, plate editing/deletion and locked push links).
+
+- **iOS 1.0.0 (21):** [production build](https://expo.dev/accounts/jhou/projects/good-eats/builds/e7c0a753-4361-432b-ada6-91b2c820f2fc)
+  is `FINISHED`. Its [submission](https://expo.dev/accounts/jhou/projects/good-eats/submissions/7c799a42-df9e-4f7e-9f67-7f3f2d4c7f31)
+  is also `FINISHED`, with no error, completed at `2026-12-10T22:58:33.436Z`.
+  Expo's submission record explicitly associates it with build 21 and the commit above.
+  This confirms upload to App Store Connect/TestFlight, not public App Store approval.
+- **Android 1.0.0 (13):** [APK build / install page](https://expo.dev/accounts/jhou/projects/good-eats/builds/2ca3314b-6f97-4650-85df-aa1056febf59)
+  is `FINISHED` using the `android-apk` profile, completed at `2026-12-10T23:13:11.823Z`.
+  [Download the APK](https://expo.dev/artifacts/eas/QypmLpz5auojXTLToPtI2NFwd1tb1IrBHUBwUIfPluw.apk).
+  The local `~/Downloads/good-eats-v13.apk` matches that artifact byte-for-byte by SHA-256:
+  `845948026983c37426cbe3456cabc91792eca095dc203dc8d8bf60ceafa8b8fb`.
+  Its manifest identifies `com.hjosuh.goodeats`, version code `13`, version name `1.0.0`;
+  ZIP integrity and Android APK signature verification both pass.
+
 Android submits to the **internal** track (`submit.production.android` in `eas.json`). Google Play needs two
 one-time steps first: upload the very first `.aab` by hand in Play Console → Test and release → Internal testing,
 and give EAS a Google service account JSON key (Play Console access, upload with `npx eas credentials -p android`
