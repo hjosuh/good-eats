@@ -42,10 +42,11 @@
 - [x] Upgrade Expo to Starter and upload the v10 APK to EAS for a shareable install link: https://expo.dev/accounts/jhou/projects/good-eats/builds/47b3f52b-9865-4ff5-8e7b-fd6ce5869747
 - [x] Build the Google Play app bundle (versionCode 11, with the posting fix) on EAS ([build finished](https://expo.dev/accounts/jhou/projects/good-eats/builds/948c2724-0b48-4b7a-8096-a727b6720f7d)) and download the verified file to `~/Downloads/good-eats-play-v11.aab`.
 - [x] Verify the hosted v10 APK and v11 AAB match the local files by SHA-256, both signatures verify, and both use the same signing certificate.
+- [x] Verify live Apple Music search, selection, preview playback on vibrate, mute and background pause on an Android 14 emulator. [Download the signed v12 APK](https://expo.dev/accounts/jhou/projects/good-eats/builds/ef089518-4ee4-4534-9c46-bc737dd1080e); it upgrades v10 in place and matches `~/Downloads/good-eats-v12.apk` by SHA-256.
 
 ## Still to do
 
-- [ ] Get testers onto build 19 / v10 (16 / v8 and older still have the posting bug; until they update, wait a minute and retry, or force-quit and reopen the app).
+- [ ] Get testers onto iOS build 19 / Android v12 (16 / v8 and older still have the posting bug; Android v10 also predates the preview audio fix).
 - [ ] On a phone, check the fix: leave the app in the background for over an hour, reopen it, and post a meal right away.
 - [ ] On a phone, test profile links: tap a commenter, a reaction (with and without a selfie), a plate's author, and a feed comment name; each should close the plate and open their profile.
 - [ ] On a phone, check "people you may know" on the Circle tab: mutual names show, **add** turns into "requested", and a brand-new account still sees suggestions.
