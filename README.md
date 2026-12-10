@@ -164,6 +164,7 @@ npx eas build --platform ios --profile production --local --output ~/Downloads/g
 npx eas submit --platform ios --profile production --path ~/Downloads/good-eats-ios.ipa   # submissions are not limited
 JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ANDROID_HOME=~/Library/Android/sdk \
   npx eas build --platform android --profile android-apk --local --output ~/Downloads/good-eats.apk
+npx eas upload --platform android --build-path ~/Downloads/good-eats.apk   # shareable install link, no credits
 ```
 
 The database sends pushes itself (`private.send_push`, via `pg_net`). The `jhou` Expo account has enhanced

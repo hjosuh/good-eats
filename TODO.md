@@ -39,6 +39,8 @@
 - [x] Commit and push the fix (`0a46fd3` on `main`).
 - [x] Build iOS build 19 on this Mac (Expo's free build credits are used up until Jan 1) and submit it to App Store Connect (submission finished).
 - [x] Build Android versionCode 10 on this Mac and download the verified APK to `~/Downloads/good-eats-v10.apk` (same signing key as v8, so it installs as an update).
+- [x] Upgrade Expo to Starter and upload the v10 APK to EAS for a shareable install link: https://expo.dev/accounts/jhou/projects/good-eats/builds/47b3f52b-9865-4ff5-8e7b-fd6ce5869747
+- [x] Build the Google Play app bundle (versionCode 11, with the posting fix) on EAS and download the verified file to `~/Downloads/good-eats-play-v11.aab`.
 
 ## Still to do
 
@@ -56,5 +58,6 @@
 - [ ] In Play Console, complete the user-generated-content and Data safety sections.
 - [ ] Accept the Developer Program Policies, Play App Signing Terms, and US export-law declarations in Play Console.
 - [ ] Set and verify the privacy-policy and terms URLs in both store listings.
-- [ ] Build and upload an Android production app bundle (AAB) for Google Play.
+- [ ] Upload `~/Downloads/good-eats-play-v11.aab` by hand in Play Console → Test and release → Internal testing (Google requires the first upload to be manual).
+- [ ] To let `eas submit` upload later Android builds to Play, create a Google service account key with Play Console access and add it with `npx eas credentials -p android` → Google Service Account (EAS has none yet; never commit the key).
 - [ ] Add Apple Sign in revocation secrets in Supabase if deletion should also unlink the user's Apple account.
