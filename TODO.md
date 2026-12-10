@@ -37,10 +37,11 @@
 - [x] Fix "new row violates row-level security policy" when posting after the app sat in the background: refresh the session on resume, and never send a signed-in request without the user's token (recover it first, or show "can't reach good eats right now").
 - [x] Pass TypeScript and all 64 tests for this fix.
 - [x] Commit and push the fix (`0a46fd3` on `main`).
-- [x] Build iOS build 19 on this Mac (Expo's free build credits are used up until Jan 1) and submit it to App Store Connect (submission finished).
+- [x] Build iOS build 19 on this Mac when Expo's free build credits were exhausted and submit it to App Store Connect ([EAS submission finished](https://expo.dev/accounts/jhou/projects/good-eats/submissions/f98365b2-6f35-4606-ab2c-4bed70db6609)).
 - [x] Build Android versionCode 10 on this Mac and download the verified APK to `~/Downloads/good-eats-v10.apk` (same signing key as v8, so it installs as an update).
 - [x] Upgrade Expo to Starter and upload the v10 APK to EAS for a shareable install link: https://expo.dev/accounts/jhou/projects/good-eats/builds/47b3f52b-9865-4ff5-8e7b-fd6ce5869747
-- [x] Build the Google Play app bundle (versionCode 11, with the posting fix) on EAS and download the verified file to `~/Downloads/good-eats-play-v11.aab`.
+- [x] Build the Google Play app bundle (versionCode 11, with the posting fix) on EAS ([build finished](https://expo.dev/accounts/jhou/projects/good-eats/builds/948c2724-0b48-4b7a-8096-a727b6720f7d)) and download the verified file to `~/Downloads/good-eats-play-v11.aab`.
+- [x] Verify the hosted v10 APK and v11 AAB match the local files by SHA-256, both signatures verify, and both use the same signing certificate.
 
 ## Still to do
 
