@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
   },
   circleShadow: {
     position: 'absolute',
-    backgroundColor: '#12100E',
+    backgroundColor: '#121617',
     shadowColor: '#000',
     shadowOpacity: 0.45,
     shadowRadius: 28,

@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
   frame: {
     borderRadius: radii.md,
     overflow: 'hidden',
-    backgroundColor: '#12100E',
+    backgroundColor: '#121617',
   },
   fill: {
     width: '100%',

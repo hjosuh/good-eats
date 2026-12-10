@@ -409,6 +409,7 @@ export function PlateArchive({
         authorName={authorName}
         authorAvatar={authorAvatar}
         onClose={() => setSelected(null)}
+        onChanged={load}
         onLoadMore={hasOlder ? loadOlder : undefined}
         loadingMore={loadingMore}
         error={error}

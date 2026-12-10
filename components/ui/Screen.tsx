@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode } from 'react';
+import { type ComponentRef, type ReactElement, type ReactNode, type Ref } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -27,6 +27,8 @@ type Props = {
   /** Scroll and viewport size of the scrolling area (only with `scroll`). */
   onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   onLayout?: (event: LayoutChangeEvent) => void;
+  /** The scroll view (only with `scroll`), e.g. to jump to a section. */
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
 };
 
 export function useTabBarSpace() {
@@ -39,7 +41,17 @@ export function useContentWidth() {
   return Math.min(useWindowDimensions().width, maxContentWidth);
 }
 
-export function Screen({ children, scroll, tabbed, flush, contentStyle, refreshControl, onScroll, onLayout }: Props) {
+export function Screen({
+  children,
+  scroll,
+  tabbed,
+  flush,
+  contentStyle,
+  refreshControl,
+  onScroll,
+  onLayout,
+  scrollRef,
+}: Props) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
@@ -51,6 +63,7 @@ export function Screen({ children, scroll, tabbed, flush, contentStyle, refreshC
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {scroll ? (
           <ScrollView
+            ref={scrollRef}
             contentContainerStyle={pad}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}

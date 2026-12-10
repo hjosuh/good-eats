@@ -167,6 +167,7 @@ function ThemedApp() {
           <Stack.Screen name="lists" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="list/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="foodie/[id]" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="foodies" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen
             name="review/[placeId]"
             options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}

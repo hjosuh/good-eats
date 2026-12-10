@@ -16,6 +16,8 @@ type Props = {
   detail?: string | null;
   artworkUrl?: string | null;
   disabled?: boolean;
+  /** `raised` for rows on a sheet, which already sits on the card color. */
+  tone?: 'canvas' | 'raised';
   clearLabel: string;
   onPress: () => void;
   onClear: () => void;
@@ -30,6 +32,7 @@ export function AttachmentRow({
   detail,
   artworkUrl,
   disabled,
+  tone = 'canvas',
   clearLabel,
   onPress,
   onClear,
@@ -37,9 +40,10 @@ export function AttachmentRow({
   const styles = useStyles();
   const { colors } = useTheme();
   const filled = Boolean(title);
+  const raised = tone === 'raised';
 
   return (
-    <View style={[styles.row, disabled && styles.unavailable]}>
+    <View style={[styles.row, raised && styles.rowRaised, disabled && styles.unavailable]}>
       <PressableScale
         accessibilityRole="button"
         accessibilityLabel={filled ? `${placeholder}: ${title}` : placeholder}
@@ -53,9 +57,14 @@ export function AttachmentRow({
         style={styles.main}
       >
         {artworkUrl ? (
-          <Image source={{ uri: artworkUrl }} style={styles.art} contentFit="cover" transition={imageFade(120)} />
+          <Image
+            source={{ uri: artworkUrl }}
+            style={[styles.art, raised && styles.inset]}
+            contentFit="cover"
+            transition={imageFade(120)}
+          />
         ) : (
-          <View style={[styles.badge, filled && styles.badgeFilled]}>
+          <View style={[styles.badge, raised && styles.inset, filled && styles.badgeFilled]}>
             <Icon ios={ios} md={md} size={16} color={filled ? colors.accent : colors.textMuted} />
           </View>
         )}
@@ -90,7 +99,7 @@ export function AttachmentRow({
             buzz.tick();
             onClear();
           }}
-          style={styles.clear}
+          style={[styles.clear, raised && styles.inset]}
         >
           <Icon ios="xmark" md="close" size={13} color={colors.textMuted} />
         </PressableScale>
@@ -106,6 +115,12 @@ const useStyles = makeStyles((c) => ({
     alignItems: 'center',
     borderRadius: radii.md,
     backgroundColor: c.card,
+  },
+  rowRaised: {
+    backgroundColor: c.fill,
+  },
+  inset: {
+    backgroundColor: c.surface,
   },
   unavailable: {
     opacity: 0.6,

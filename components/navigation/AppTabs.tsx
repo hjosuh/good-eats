@@ -115,7 +115,7 @@ const useStyles = makeStyles((c) => ({
     borderRadius: radii.pill,
     backgroundColor: barFill(c),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.scheme === 'dark' ? 'rgba(245,240,235,0.12)' : 'rgba(30,26,22,0.10)',
+    borderColor: c.scheme === 'dark' ? 'rgba(243,245,244,0.12)' : 'rgba(13,20,18,0.10)',
     shadowColor: '#000',
     shadowOpacity: c.scheme === 'dark' ? 0.45 : 0.08,
     shadowRadius: 18,

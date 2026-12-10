@@ -26,12 +26,14 @@ import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { motion, space, type } from '@/constants/theme';
+import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import {
   acceptFoodie,
   browseLists,
   declineFoodie,
+  removeFoodie,
   foodieLink,
   loadProfile,
   personName,
@@ -163,8 +165,9 @@ function Foodie({ id }: { id: string }) {
     }
   }
 
+  /** Turns down their request, or takes back yours. */
   async function decline() {
-    if (!state || state.link.state !== 'incoming' || busy) return;
+    if (!state || (state.link.state !== 'incoming' && state.link.state !== 'sent') || busy) return;
     const { link } = state;
     setBusy(true);
     setError(null);
@@ -174,10 +177,35 @@ function Foodie({ id }: { id: string }) {
       buzz.tick();
     } catch (err) {
       buzz.error();
-      setError(errorText(err, 'could not decline that.'));
+      setError(errorText(err, link.state === 'sent' ? 'could not cancel that.' : 'could not decline that.'));
     } finally {
       setBusy(false);
     }
+  }
+
+  function remove() {
+    if (!state || state.link.state !== 'foodies' || busy) return;
+    const { link } = state;
+    buzz.tick();
+    confirmDestructive(
+      `remove ${name}?`,
+      "you'll stop seeing each other's plates. they won't be told.",
+      'remove',
+      async () => {
+        setBusy(true);
+        setError(null);
+        try {
+          await removeFoodie(link.id);
+          buzz.success();
+          await load();
+        } catch (err) {
+          buzz.error();
+          setError(errorText(err, 'could not remove them.'));
+        } finally {
+          setBusy(false);
+        }
+      }
+    );
   }
 
   if (missing) {
@@ -253,15 +281,21 @@ function Foodie({ id }: { id: string }) {
             <Button label="decline" variant="secondary" disabled={busy} onPress={decline} style={styles.action} />
             <Button label="accept foodie" loading={busy} onPress={connect} style={styles.action} />
           </View>
+        ) : state.link.state === 'sent' ? (
+          <Button label="cancel request" variant="secondary" loading={busy} onPress={decline} />
         ) : (
-          <Button
-            label={state.link.state === 'sent' ? 'requested' : 'add foodie'}
-            variant={state.link.state === 'sent' ? 'secondary' : 'primary'}
-            disabled={state.link.state === 'sent'}
-            loading={busy}
-            onPress={connect}
-          />
+          <Button label="add foodie" loading={busy} onPress={connect} />
         )
+      ) : state && close ? (
+        <Button
+          label="foodies"
+          variant="secondary"
+          icon={<Icon ios="checkmark" md="check" size={15} color={colors.text} />}
+          accessibilityLabel={`foodies with ${name}`}
+          accessibilityHint="removes this foodie"
+          loading={busy}
+          onPress={remove}
+        />
       ) : null}
       <ErrorLine text={error} />
 

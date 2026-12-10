@@ -9,7 +9,7 @@ Food check-ins with your circle on Expo + Supabase. Post whenever you eat; your 
 - expo-camera, expo-image, expo-haptics, expo-notifications (Expo push sent from Postgres via pg_net)
 - Reanimated 4 for motion
 - iOS: native tab bar (Liquid Glass on iOS 26). Android/web: floating pill tab bar. Both use five tabs: Feed, Circle, Eats (opens the camera), Recs, You
-- Light + dark theme (System / Light / Dark in Settings): warm "candlelit" palettes (espresso + saffron dark, cream + terracotta light), Newsreader serif for titles, spot names and scores, DM Sans for everything else
+- Light + dark theme (System / Light / Dark in Settings): cool near-black + teal dark, white + deep teal light, Newsreader serif for titles, spot names and scores, DM Sans for everything else
 - Layouts fit phones from 320pt wide up to Pro Max; tablets get a centered phone-width column
 
 ## Run
@@ -132,6 +132,11 @@ plate 😍`, and a selfie added later pushes once more), opening `/post/<id>`. Y
 and blocked foodies, never push, and repeat comments from one foodie within 30 seconds send one push.
 Plates logged late (see Screens) never push.
 
+A "just ate" push links home and carries the plate's id as `postId`; `pushRoute` (`lib/scores.ts`) opens
+`/post/<postId>` for it instead. If you haven't posted for that day yet, the plate screen asks the
+`locked_plate` RPC whose plate it is and shows "post to see maya's plate" with an **open camera** button
+(filed under the plate's day if it's from an earlier day); posting returns to the plate, now unlocked.
+
 To get an installable Android APK (universal, any device; sideload it, no Play Store needed):
 
 ```bash
@@ -199,12 +204,21 @@ via MCP `apply_migration` or the Dashboard SQL editor.
 `post_reactions`, and the private `post-reactions` photo bucket
 (`20261205072155_fix_reaction_emoji_constraint.sql` corrects its emoji check in production).
 Responses inherit the parent post's visibility, including the existing foodies/post-to-unlock rule.
-Users can remove their own comments. A reaction can be changed to another emoji or selfie but never
-removed: `20261205080311`–`20261205080326` add 👎, revoke `DELETE` on `post_reactions`, and refuse to
-clear a selfie once it is set. (The old `reactions_delete_own` policy is now inert; drop it in the
-Dashboard SQL editor with `drop policy reactions_delete_own on public.post_reactions;`.)
+Users can remove their own comments. `20261205080311`–`20261205080326` add 👎, revoke `DELETE` on
+`post_reactions`, and refuse to clear a selfie once it is set (a reaction can still swap emoji or selfie).
 `20261205115449_no_reactions_on_own_plates.sql` stops anyone reacting to their own plate; older
 self-reactions are hidden and locked rather than deleted.
+`20261210223341_reactions_can_be_removed.sql` grants `DELETE` back, so the existing `reactions_delete_own`
+policy lets you remove your own reaction (the app then deletes its selfie from your own folder).
+`20261210225229_reaction_pushes_once_per_foodie.sql` keeps reaction pushes to at most two per foodie per plate
+(the reaction, then a selfie added later) by logging sent ones in `private.reaction_pushes`, so removing a
+reaction and reacting again doesn't push the owner again.
+Plate owners can edit and delete their plates (`posts_update_own`, `posts_delete_own`); comments and
+reactions cascade. `20261210223327_plate_owner_deletes_reaction_photos.sql` lets the plate owner delete the
+reaction selfies filed under their plate, so `deletePlate` (`lib/posts.ts`) removes those, then the plate
+photos, then the row. `20261210223322_locked_plate_teaser.sql` adds `locked_plate(p_post)`: for the author's
+foodies only (never your own plates or ones you reported), it returns the author's public profile fields and
+the plate's day, nothing about the plate itself.
 `20261205080454_post_place_and_song_details.sql` adds the place coordinates/address and the song
 artist/artwork columns, each constrained (paired coordinates, Apple-hosted artwork only).
 `20261205091455_nudges_ten_per_minute_push_access_token.sql` lets a foodie nudge the same foodie up to 10
@@ -252,7 +266,7 @@ How scores work:
 Privacy:
 - Reviews and the scores attached to them are public to signed-in users.
 - Ratings are public: any signed-in foodie can see anyone's scores, on their profile and on each spot's page, whether or not you are foodies. Only the owner can change or remove a rating.
-- Foodie requests can be declined. Declining deletes the pending request, so nothing is left behind for either side. Only your circle's taste match stays private to foodies.
+- Foodie requests can be declined, and a request you sent can be cancelled. Both delete the pending request, so nothing is left behind for either side. Removing a foodie deletes the friendship the same way, without telling them. Only your circle's taste match stays private to foodies.
 - Rating a spot removes it from your want-to-try list.
 - Deleting a review keeps your score.
 
@@ -263,9 +277,9 @@ Featured lists are set with the sparkle button in the header of a public list, b
 
 - Auth / onboarding (Apple, Google or phone code, then username claim)
 - Feed — your plates from today, then foodies’ 4:5 meal photos with a selfie inset; tap either photo to swap them (here, in post details and full screen). Locked until you post today. Plates eaten from 10pm to 4am get the “late night grubby” tag; a plate logged late shows “added late” instead of a time
-- Post details — open a plate with "react · comment" (or long-press its photo; plates without a selfie open on tap), comment, or react with an emoji (😍 😋 🤤 🔥 😂 👏 👎) and an optional selfie (front camera only, no library photos); a reaction can be changed but not removed (and you can't react to your own plate), tapping a reaction selfie springs it open in a circle with its emoji, the reaction and comment boxes scroll into view above the keyboard, and the location and song open from the plate; scroll down for the next loaded plate. Tapping someone else's name or photo (the plate's author, a commenter, a reaction, or the name under a reaction selfie, and in the feed the author and comment-preview names) closes the plate and opens their foodie profile
+- Post details — open a plate with "react · comment" (or long-press its photo; plates without a selfie open on tap), comment, or react with an emoji (😍 😋 🤤 🔥 😂 👏 👎) and an optional selfie (front camera only, no library photos); a reaction can be changed or removed (and you can't react to your own plate), tapping a reaction selfie springs it open in a circle with its emoji, the reaction and comment boxes scroll into view above the keyboard, and the location and song open from the plate; scroll down for the next loaded plate. Tapping someone else's name or photo (the plate's author, a commenter, a reaction, or the name under a reaction selfie, and in the feed the author and comment-preview names) closes the plate and opens their foodie profile. Your own plates (in the feed strip, post details and the calendar) have a **…** menu to edit the caption, location or song, or delete the plate along with its photos, comments and reactions
 - Capture — food → optional selfie → caption, optional location (search or drop a pin on a map) and song (search Apple Music on iOS and Android); post as many times a day as you like. Posting returns to the feed, including when a spot is attached. Open the spot from the plate to rate it. Missed a meal? The review's "log a different day or meal" row (or tapping an empty calendar day) files the plate under another day and meal; see below.
-- Circle — invite a foodie (share sheet or copy link), find foodies, requests (accept or decline), nudge foodies (5 preset nudges, spam away: up to 10 per minute per foodie); each foodie shows your taste match, and tapping one opens their recs profile. At the bottom, **people you may know** suggests up to 12 people to add: foodies of your foodies first ("foodies with maya and 2 more"), then other users so a new account always has someone to add
+- Circle — invite a foodie (share sheet or copy link), find foodies (someone who sent you a request shows **accept** in search), requests (accept or decline, cancel ones you sent), remove a foodie (after a confirm; they aren't told), nudge foodies (5 preset nudges, spam away: up to 10 per minute per foodie); each foodie shows your taste match, and tapping one opens their recs profile. At the bottom, **people you may know** suggests up to 12 people to add: foodies of your foodies first ("foodies with maya and 2 more"), then other users so a new account always has someone to add
 - Eats — the center tab opens Capture instead of switching tabs
 - Recs — the hub, top to bottom:
   - search spots; results nearest first, with your, circle and average scores
@@ -276,7 +290,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
   - trending near you
   - featured lists
   - taste twins
-  - fresh reviews
+  - fresh reviews (three or more photos show as a mosaic with a "+N" tile; tapping a review opens it on its spot's page)
 - Explore — a full-screen map (Apple Maps / OpenFreeMap on Android) with a **rated by circle / explore** toggle:
   - **rated by circle** shows spots your foodies have rated, as score pins (yours, else your circle's, else the average).
   - **explore** shows every restaurant, café and bar on the map. Rated ones keep their score pins, and the rest show an emoji badge for what they are (☕ café, 🍕 pizza, 🍸 bar, 🍣 sushi…). The first switch searches the area in view, and after the map moves a **search this area** pill searches again (on a map wider than about 28 km it asks you to zoom in first).
@@ -286,11 +300,11 @@ Featured lists are set with the sparkle button in the header of a public list, b
   - **reviews** shows what the maps know about the spot. On iPhone (iOS 18 and later) that is Apple's own place card inside the app (photos, the Apple Maps rating, hours, phone and website); on older iPhones it opens the spot in Apple Maps, and on Android the spot's Google Maps page (Google's rating and reviews).
   - The **list** pill (with a count) flips to a list mode, sorted by score in circle mode and by distance in explore, and back to the map. Rows show the same emoji and kind.
   - Without a map (web, or Android without a key) the same toggle drives a list of spots near you.
-- Spot — name, cuisine, price and tags; your, circle and average scores; the rate sheet (1.0–5.0 slider plus ± 0.1 steps); want to try; add to a list; send to foodies; open in maps; "what to order" (most-mentioned dishes); reviews; everyone's ratings (your circle first, "see all" past 8); and plates posted there
+- Spot — name, cuisine, price and tags; your, circle and average scores; your visits (tap one to see its photos full screen); the rate sheet (1.0–5.0 slider plus ± 0.1 steps); want to try; add to a list; send to foodies; open in maps; "what to order" (most-mentioned dishes); reviews; everyone's ratings (your circle first, "see all" past 8); and plates posted there
 - Review — score, text, 2–6 photos (camera or library), up to 5 dishes, price and cuisine; editable and deletable
 - Lists — your been, want-to-try and custom lists, plus shared and featured lists. A list shows ranked spots with scores. Spots are added from a spot's "add to list" sheet. You can edit a list, share it with foodies (they can add spots too), make it public, or feature it (admins)
-- Foodie profile — top spots, all rated spots, their reviews (3 shown, "see all" for the newest 30; the count is their full total) and their lists, visible to everyone; taste match once you are foodies. **add foodie** sends a request; an incoming request shows **accept** and **decline** buttons
-- You — an open profile header with a tappable profile photo (take, choose, or remove) over meal, foodie and spot counts, a been and lists row, month-grouped Memories and a photo Calendar with daily plate counts, where an empty day (today or earlier) is tappable to add a meal you missed; load older months without a 36-post cutoff
+- Foodie profile — top spots, all rated spots, their reviews (3 shown, "see all" for the newest 30; the count is their full total) and their lists, visible to everyone; taste match once you are foodies. **add foodie** sends a request, which you can cancel; an incoming request shows **accept** and **decline** buttons; the **foodies** button removes them after a confirm
+- You — an open profile header with a tappable profile photo (take, choose, or remove) over meal, foodie and spot counts (tap foodies for a searchable list of everyone you're foodies with), a been and lists row, month-grouped Memories and a photo Calendar with daily plate counts, where an empty day (today or earlier) is tappable to add a meal you missed; load older months without a 36-post cutoff
 - Settings — a borderless list: username, display name (edit in place), appearance, push alerts (a sheet with a switch per kind), song previews (sound on or off), blocked foodies, legal links + delete account (confirm sheet), sign out, app version
 
 On startup, auth routing waits for both the saved session and that user's profile before choosing
@@ -430,7 +444,7 @@ modules/place-search/ local Expo module: Apple Maps place search, area spots and
 ## Design rules
 
 - **Theme:** build styles with `makeStyles((c) => …)` and the tokens in `constants/theme.ts` (`space`, `gutter` = 20, `radii`, `type`, `motion`). Never hard-code colors; every palette key exists in light and dark.
-- **Editorial look:** type, whitespace and photos carry the hierarchy, not boxes. Lists sit straight on the canvas with hairline dividers (`Card` is a plain wrapper; `TileRow` for segmented stats), with no bordered cards. Serif (`type.display` / `title` / `place` / `figure`) is for screen titles, spot names and numbers; sans for body, handles, meta and buttons; `type.eyebrow` for section labels. Photos use `radii.photo` (5). Scores use `ScoreBadge` (a saffron-tinted pill for 4+, outlined for 3+, quiet below). Repeated row actions are `variant="plain"` accent text buttons. Inputs and segmented controls are borderless warm fills (`TextField tone="raised"` inside sheets). The teal brand color is only for the app icon and launch splash.
+- **Editorial look:** type, whitespace and photos carry the hierarchy, not boxes. Lists sit straight on the canvas with hairline dividers (`Card` is a plain wrapper; `TileRow` for segmented stats), with no bordered cards. Serif (`type.display` / `title` / `place` / `figure`) is for screen titles, spot names and numbers; sans for body, handles, meta and buttons; `type.eyebrow` for section labels. Photos use `radii.photo` (5). Scores use `ScoreBadge` (a teal-tinted pill for 4+, outlined for 3+, quiet below). Repeated row actions are `variant="plain"` accent text buttons. Inputs and segmented controls are borderless fills (`TextField tone="raised"` / `Segmented tone="raised"` inside sheets).
 - **Screens:** wrap pages in `Screen` (`scroll`, `tabbed`, `flush`). It pads with `useSafeAreaInsets()` (the native `SafeAreaView` reports no top inset inside the full-screen capture modal), leaves room for the tab bar, and centers content in a column capped at `maxContentWidth` (560).
 - **Widths:** size anything from `useContentWidth()`, not the raw window width, so tablets keep phone proportions. Give a `flex: 1` TextInput `minWidth: 0` or it overflows narrow phones.
 - **Photos:** private bucket, so images load through signed URLs cached in `lib/photos.ts` (cleared on sign out). Use `imageFade()` for expo-image transitions (native only).

@@ -516,13 +516,35 @@ export function StatRow({ children }: { children: ReactNode }) {
   return <View style={styles.stats}>{children}</View>;
 }
 
-export function Stat({ value, label }: { value: number; label: string }) {
+export function Stat({ value, label, onPress }: { value: number; label: string; onPress?: () => void }) {
   const styles = useStyles();
-  return (
-    <View style={styles.stat} accessible accessibilityLabel={`${value} ${label}`}>
+  const body = (
+    <>
       <Text style={styles.statNum}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
-    </View>
+    </>
+  );
+  if (!onPress) {
+    return (
+      <View style={styles.stat} accessible accessibilityLabel={`${value} ${label}`}>
+        {body}
+      </View>
+    );
+  }
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={`${value} ${label}, see all`}
+      hitSlop={8}
+      pressedScale={0.94}
+      onPress={() => {
+        buzz.tick();
+        onPress();
+      }}
+      style={styles.stat}
+    >
+      {body}
+    </PressableScale>
   );
 }
 

@@ -82,6 +82,8 @@ insert into public.posts (id, user_id, eaten_on, food_path) values
 insert into public.post_reactions (post_id, user_id, emoji) values
   ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', '55555555-5555-4555-8555-555555555555', U&'\+01F60D');
 \ir ../supabase/migrations/20261205115449_no_reactions_on_own_plates.sql
+\ir ../supabase/migrations/20261210223327_plate_owner_deletes_reaction_photos.sql
+\ir ../supabase/migrations/20261210223341_reactions_can_be_removed.sql
 
 create function pg_temp.assert_true(ok boolean, label text) returns void language plpgsql as $$
 begin
@@ -179,6 +181,29 @@ select pg_temp.assert_true((select count(*) = 2 from public.post_comments), 'can
 set local request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';
 select pg_temp.assert_true((select count(*) = 1 from storage.objects where bucket_id = 'post-reactions'),
   'post owner can read friend reaction photos');
+delete from public.post_reactions where user_id <> auth.uid();
+select pg_temp.assert_true((select count(*) = 1 from public.post_reactions), 'post owner cannot remove a foodie reaction');
+
+-- Deleting a plate cleans up the reaction selfies on it, but only on plates you own.
+reset role;
+insert into storage.objects(bucket_id,name) values
+  ('post-reactions','22222222-2222-4222-8222-222222222222/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/99999999-9999-4999-8999-999999999999.jpg');
+insert into public.post_reactions(post_id,user_id,emoji,photo_path) values
+  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222',U&'\+01F60D',
+   '22222222-2222-4222-8222-222222222222/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/99999999-9999-4999-8999-999999999999.jpg');
+set local role authenticated;
+select pg_temp.assert_true((select count(*) = 2 from storage.objects where bucket_id = 'post-reactions'),
+  'both reaction photos are visible to the plate owner');
+delete from storage.objects where bucket_id = 'post-reactions';
+reset role;
+select pg_temp.assert_true((select count(*) = 0 from storage.objects where bucket_id = 'post-reactions'
+  and name like '%/aaaaaaaa-%'), 'post owner can delete reaction photos on their plate');
+select pg_temp.assert_true((select count(*) = 1 from storage.objects where bucket_id = 'post-reactions'
+  and name like '%/bbbbbbbb-%'), 'cannot delete reaction photos on someone else''s plate');
+delete from public.post_reactions where post_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+delete from storage.objects where bucket_id = 'post-reactions';
+set local role authenticated;
+
 select pg_temp.expect_error(
   $$insert into public.post_reactions(post_id,user_id,emoji) values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',auth.uid(),U&'\+01F60D')$$, '42501');
 select pg_temp.assert_true((select count(*) = 1 from public.post_reactions), 'owner cannot react to their own plate');
@@ -199,7 +224,7 @@ select pg_temp.assert_true((select count(*) = 0 from storage.objects where bucke
 select pg_temp.expect_error(
   $$insert into public.post_reactions(post_id,user_id,emoji) values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',auth.uid(),U&'\+01F60D')$$, '42501');
 
--- Reactions are permanent: the emoji can change (thumbs down included) and the selfie can be retaken, never removed.
+-- The emoji can change (thumbs down included) and the selfie can be retaken but not cleared; the whole reaction can go.
 set local request.jwt.claim.sub = '33333333-3333-4333-8333-333333333333';
 update public.post_reactions set emoji = U&'\+01F44E' where user_id = auth.uid();
 select pg_temp.assert_true((select emoji = U&'\+01F44E' from public.post_reactions where user_id = auth.uid()),
@@ -213,9 +238,8 @@ select pg_temp.assert_true((select photo_path like '%/88888888-%' from public.po
   'a reaction selfie can be retaken');
 select pg_temp.expect_error(
   $$update public.post_reactions set photo_path = null where user_id = auth.uid()$$, '23514');
-select pg_temp.expect_error(
-  $$delete from public.post_reactions where user_id = auth.uid()$$, '42501');
-select pg_temp.assert_true((select count(*) = 1 from public.post_reactions), 'a reaction cannot be removed');
+delete from public.post_reactions where user_id = auth.uid();
+select pg_temp.assert_true((select count(*) = 0 from public.post_reactions), 'own reaction can be removed');
 delete from storage.objects where bucket_id = 'post-reactions';
 delete from public.post_comments where user_id = auth.uid();
 select pg_temp.assert_true((select count(*) = 1 from public.post_comments), 'own comment can be removed');

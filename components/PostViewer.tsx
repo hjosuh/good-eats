@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Keyboard,
@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { MealPhoto } from '@/components/MealPhoto';
 import { PostMetadata } from '@/components/PostMetadata';
+import { usePlateMenu } from '@/components/PlateMenu';
 import { PostResponses } from '@/components/PostResponses';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -27,7 +28,7 @@ import { gutter, maxContentWidth, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { clockTime, plateMeal } from '@/lib/meals';
 import { revealDelta } from '@/lib/reveal';
-import type { PostWithPhotos, ResponseAction } from '@/lib/types';
+import type { Post, PostWithPhotos, ResponseAction } from '@/lib/types';
 
 export function PostViewer({
   posts,
@@ -37,6 +38,7 @@ export function PostViewer({
   authorAvatar,
   onClose,
   onHidden,
+  onChanged,
   onLoadMore,
   loadingMore,
   error,
@@ -50,6 +52,8 @@ export function PostViewer({
   onClose: () => void;
   /** After reporting or blocking someone here, so the caller can refetch what's still visible. */
   onHidden?: () => void;
+  /** After you edit or delete one of your own plates here, so the caller can refetch. */
+  onChanged?: () => void;
   onLoadMore?: () => void;
   loadingMore?: boolean;
   error?: string | null;
@@ -65,6 +69,22 @@ export function PostViewer({
   const songOwner = useId();
   const { user } = useAuth();
   const safety = useSafetySheet(() => onHidden?.());
+  // Saved edits show right away, before the caller's refetch lands.
+  const [edits, setEdits] = useState<Record<string, Post>>({});
+  const plateMenu = usePlateMenu({
+    onEdited: (saved) => {
+      setEdits((current) => ({ ...current, [saved.id]: saved }));
+      onChanged?.();
+    },
+    onDeleted: () => {
+      onChanged?.();
+      onClose();
+    },
+  });
+  const plates = useMemo(
+    () => posts.map((post) => (edits[post.id] ? { ...post, ...edits[post.id], profiles: post.profiles } : post)),
+    [posts, edits]
+  );
   const [visibleId, setVisibleId] = useState<string | null>(startId);
   const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const first = viewableItems.find((token) => token.isViewable);
@@ -77,8 +97,8 @@ export function PostViewer({
     setVisibleId(startId);
   }, [startId]);
 
-  const open = !!startId && posts.some((post) => post.id === startId);
-  useSongFocus(songOwner, posts.find((post) => post.id === visibleId)?.apple_music_url, open);
+  const open = !!startId && plates.some((post) => post.id === startId);
+  useSongFocus(songOwner, plates.find((post) => post.id === visibleId)?.apple_music_url, open);
 
   const scrollIntoView = useCallback((target: HostInstance) => {
     const viewport = listRef.current?.getNativeScrollRef();
@@ -135,9 +155,9 @@ export function PostViewer({
   }, [revealAfter]);
 
   if (!startId) return null;
-  const start = posts.findIndex((post) => post.id === startId);
+  const start = plates.findIndex((post) => post.id === startId);
   if (start < 0) return null;
-  const sliced = posts.slice(start);
+  const sliced = plates.slice(start);
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
@@ -187,6 +207,7 @@ export function PostViewer({
             });
             const hasNoteOrMeta = !!(post.caption || post.location_name || post.apple_music_url);
             const theirs = !!user && post.user_id !== user.id;
+            const mine = !!user && post.user_id === user.id;
 
             return (
               <View style={[styles.post, index > 0 && styles.postDivider]}>
@@ -221,6 +242,16 @@ export function PostViewer({
                       hitSlop={10}
                       pressedScale={0.9}
                       onPress={() => safety.open({ type: 'post', id: post.id, userId: post.user_id, name })}
+                    >
+                      <Icon ios="ellipsis" md="more_horiz" size={18} color={colors.textMuted} />
+                    </PressableScale>
+                  ) : mine ? (
+                    <PressableScale
+                      accessibilityRole="button"
+                      accessibilityLabel="plate options"
+                      hitSlop={10}
+                      pressedScale={0.9}
+                      onPress={() => plateMenu.open(post)}
                     >
                       <Icon ios="ellipsis" md="more_horiz" size={18} color={colors.textMuted} />
                     </PressableScale>
@@ -270,6 +301,7 @@ export function PostViewer({
         />
       </KeyboardAvoidingView>
       {safety.sheet}
+      {plateMenu.sheet}
     </Modal>
   );
 }

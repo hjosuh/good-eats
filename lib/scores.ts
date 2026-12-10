@@ -160,9 +160,13 @@ const STATIC_ROUTES: Record<string, string> = {
   '/recs': '/(tabs)/recs',
 };
 
-/** Where a notification's `url` should take the app, or null for anything unknown. */
-export function pushRoute(url: unknown): string | null {
+/**
+ * Where a notification's `url` should take the app, or null for anything unknown. A "just ate" push links
+ * home and names the plate in `postId`, so it opens that plate (or what it takes to see it) instead.
+ */
+export function pushRoute(url: unknown, postId?: unknown): string | null {
   if (typeof url !== 'string') return null;
+  if (url === '/' && typeof postId === 'string' && UUID.test(postId)) return `/post/${postId.toLowerCase()}`;
   if (STATIC_ROUTES[url]) return STATIC_ROUTES[url];
   const match = /^\/(place|list|post)\/([^/?#]+)$/.exec(url);
   return match && UUID.test(match[2]) ? `/${match[1]}/${match[2].toLowerCase()}` : null;

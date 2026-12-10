@@ -23,61 +23,57 @@ export type Palette = {
   skeleton: string;
 };
 
-/**
- * Warm, candlelit palettes: espresso and saffron after dark, paper and terracotta by day.
- * Surfaces stay close to the canvas so type, whitespace and photos carry the hierarchy.
- */
 export const palettes: Record<ColorScheme, Palette> = {
   light: {
     scheme: 'light',
-    bg: '#FAF6F0',
-    surface: '#FFFCF7',
-    card: '#F2ECE3',
-    fill: '#ECE5DA',
-    text: '#1E1A16',
-    textMuted: '#6E655C',
-    textFaint: '#A0968B',
-    accent: '#B0502A',
-    accentPressed: '#963F1F',
-    accentSoft: 'rgba(176, 80, 42, 0.10)',
-    onAccent: '#FFFCF7',
-    hairline: 'rgba(30, 26, 22, 0.09)',
-    danger: '#C23B32',
-    dangerSoft: 'rgba(194, 59, 50, 0.09)',
-    scrim: 'rgba(20, 14, 8, 0.45)',
-    skeleton: 'rgba(30, 26, 22, 0.07)',
+    bg: '#FFFFFF',
+    surface: '#FFFFFF',
+    card: '#F7F7F5',
+    fill: '#F2F2EE',
+    text: '#0D1412',
+    textMuted: '#666E6B',
+    textFaint: '#9FA6A3',
+    accent: '#0B5F54',
+    accentPressed: '#084A41',
+    accentSoft: '#E6F1EF',
+    onAccent: '#FFFFFF',
+    hairline: 'rgba(13, 20, 18, 0.08)',
+    danger: '#C93C3C',
+    dangerSoft: 'rgba(201, 60, 60, 0.09)',
+    scrim: 'rgba(6, 10, 9, 0.45)',
+    skeleton: 'rgba(13, 20, 18, 0.07)',
   },
   dark: {
     scheme: 'dark',
-    bg: '#12100E',
-    surface: '#1B1815',
-    card: '#1B1815',
-    fill: '#24201C',
-    text: '#F5F0EB',
-    textMuted: '#9C9288',
-    textFaint: '#635B53',
-    accent: '#E09F3E',
-    accentPressed: '#C88A2E',
-    accentSoft: 'rgba(224, 159, 62, 0.14)',
-    onAccent: '#12100E',
-    hairline: 'rgba(245, 240, 235, 0.08)',
-    danger: '#E8735E',
-    dangerSoft: 'rgba(232, 115, 94, 0.13)',
-    scrim: 'rgba(8, 6, 4, 0.66)',
-    skeleton: 'rgba(245, 240, 235, 0.07)',
+    bg: '#080A0B',
+    surface: '#121617',
+    card: '#131719',
+    fill: '#1C2123',
+    text: '#F3F5F4',
+    textMuted: '#8E9794',
+    textFaint: '#596360',
+    accent: '#3AA894',
+    accentPressed: '#2F8E7D',
+    accentSoft: 'rgba(58, 168, 148, 0.15)',
+    onAccent: '#04110E',
+    hairline: 'rgba(243, 245, 244, 0.09)',
+    danger: '#EF6F6F',
+    dangerSoft: 'rgba(239, 111, 111, 0.13)',
+    scrim: 'rgba(0, 0, 0, 0.65)',
+    skeleton: 'rgba(243, 245, 244, 0.075)',
   },
 };
 
 /** The floating tab bar's fill: nearly opaque so scrolling content doesn't muddy the labels. */
 export function barFill(c: Palette) {
-  return c.scheme === 'dark' ? 'rgba(24, 21, 18, 0.94)' : 'rgba(255, 252, 247, 0.94)';
+  return c.scheme === 'dark' ? 'rgba(18, 22, 23, 0.94)' : 'rgba(255, 255, 255, 0.94)';
 }
 
-/** Tint behind a score numeral: saffron (or terracotta) at a whisper, with a slightly stronger edge. */
+/** Tint behind a score numeral: the accent at a whisper, with a slightly stronger edge. */
 export function scoreTint(c: Palette) {
   return c.scheme === 'dark'
-    ? { fill: 'rgba(224, 159, 62, 0.14)', edge: 'rgba(224, 159, 62, 0.28)' }
-    : { fill: 'rgba(176, 80, 42, 0.08)', edge: 'rgba(176, 80, 42, 0.22)' };
+    ? { fill: 'rgba(58, 168, 148, 0.15)', edge: 'rgba(58, 168, 148, 0.3)' }
+    : { fill: 'rgba(11, 95, 84, 0.07)', edge: 'rgba(11, 95, 84, 0.22)' };
 }
 
 /** The app icon's colors. The launch screen uses them in light and dark mode alike (see app.json). */

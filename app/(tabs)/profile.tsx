@@ -100,7 +100,11 @@ export default function ProfileScreen() {
             <StatRow>
               {total !== null ? <Stat value={total} label={total === 1 ? 'meal' : 'meals'} /> : null}
               {friendCount !== null ? (
-                <Stat value={friendCount} label={friendCount === 1 ? 'foodie' : 'foodies'} />
+                <Stat
+                  value={friendCount}
+                  label={friendCount === 1 ? 'foodie' : 'foodies'}
+                  onPress={() => router.push('/foodies')}
+                />
               ) : null}
               {spotCount ? <Stat value={spotCount} label={spotCount === 1 ? 'spot' : 'spots'} /> : null}
             </StatRow>

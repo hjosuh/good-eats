@@ -10,14 +10,16 @@ type Props = TextInputProps & {
   tone?: 'canvas' | 'raised';
 };
 
-/** A borderless field on a soft warm fill; on the canvas it brightens a step while focused. */
+/** A borderless field on a soft fill; on the canvas it brightens a step while focused. */
 export function TextField({ leading, tone = 'canvas', style, onFocus, onBlur, ...rest }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const focus = useSharedValue(0);
-  const idle = tone === 'raised' ? colors.fill : colors.card;
-  const active = colors.fill;
+  const dark = colors.scheme === 'dark';
+  // Light mode's card barely shows on white, so fields start on the fill there and deepen a step when focused.
+  const idle = tone === 'raised' || !dark ? colors.fill : colors.card;
+  const active = dark ? (tone === 'raised' ? '#252B2D' : colors.fill) : '#EAEAE5';
 
   useEffect(() => {
     focus.value = withTiming(focused ? 1 : 0, { duration: 180 });

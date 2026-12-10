@@ -104,6 +104,9 @@ test('notification links only open known screens and real ids', () => {
   assert.equal(pushRoute(`/list/${id}`), `/list/${id.toLowerCase()}`);
   assert.equal(pushRoute(`/post/${id}`), `/post/${id.toLowerCase()}`);
   assert.equal(pushRoute('/recs'), '/(tabs)/recs');
+  assert.equal(pushRoute('/', id), `/post/${id.toLowerCase()}`);
+  assert.equal(pushRoute('/'), '/(tabs)');
+  assert.equal(pushRoute('/', 'not-an-id'), '/(tabs)');
   assert.equal(pushRoute('/place/not-an-id'), null);
   assert.equal(pushRoute('/post/not-an-id'), null);
   assert.equal(pushRoute(`/post/${id}/edit`), null);

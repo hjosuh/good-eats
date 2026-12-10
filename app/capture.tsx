@@ -38,6 +38,7 @@ import type { PinnedPlace } from '@/lib/places';
 import { revealPlateMonth } from '@/lib/plateReveal';
 import type { Song } from '@/lib/postMetadata';
 import { ensurePlace } from '@/lib/recs';
+import { UUID } from '@/lib/scores';
 import { postPhotoPath, supabase } from '@/lib/supabase';
 import { uploadJpeg, type Shot } from '@/lib/upload';
 import { activeStop, clampZoom, NO_ZOOM, zoomLabel, zoomStops, type ZoomRange } from '@/lib/zoom';
@@ -51,7 +52,9 @@ export default function CaptureScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { user, profile } = useAuth();
-  const params = useLocalSearchParams<{ date?: string }>();
+  const params = useLocalSearchParams<{ date?: string; then?: string }>();
+  // Set when posting to unlock a foodie's plate, so posting goes back to that plate instead of home.
+  const thenPost = typeof params.then === 'string' && UUID.test(params.then) ? params.then.toLowerCase() : null;
   const cameraRef = useRef<CameraView>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<'back' | 'front'>('back');
@@ -194,7 +197,10 @@ export default function CaptureScreen() {
       });
       if (insertError) throw insertError;
       buzz.success();
-      if (eatenOn === localDate()) {
+      if (thenPost) {
+        if (router.canGoBack()) router.back();
+        else router.replace({ pathname: '/post/[id]', params: { id: thenPost } });
+      } else if (eatenOn === localDate()) {
         router.dismissTo('/(tabs)');
       } else {
         // The plate belongs to a past day, so take them to where it now lives.

@@ -58,12 +58,15 @@ export function ReviewCard({
   const safety = useSafetySheet(() => onHidden?.());
   const place = review.place;
   const count = review.photos.length;
+  // Three or more photos: a big lead photo beside two stacked ones, all inside the column.
+  const lead = Math.round(((column - PHOTO_GAP) * 2) / 3);
+  const side = { width: column - lead - PHOTO_GAP, height: (lead - PHOTO_GAP) / 2 };
 
-  const photo = (path: string, i: number, size: { width: number; height: number }) => (
+  const photo = (path: string, i: number, size: { width: number; height: number }, more = 0) => (
     <PressableScale
       key={path}
       accessibilityRole="imagebutton"
-      accessibilityLabel={`photo ${i + 1} of ${count}`}
+      accessibilityLabel={more ? `photo ${i + 1} of ${count}, ${more} more` : `photo ${i + 1} of ${count}`}
       pressedScale={0.98}
       onPress={() => {
         buzz.tick();
@@ -77,8 +80,21 @@ export function ReviewCard({
         transition={imageFade(160)}
         recyclingKey={path}
       />
+      {more ? (
+        <View style={[styles.more, size]}>
+          <Text style={styles.moreText}>+{more}</Text>
+        </View>
+      ) : null}
     </PressableScale>
   );
+
+  // Away from its spot (recs, profiles), tapping the review opens it on the spot's page.
+  const openReview = place
+    ? () => {
+        buzz.tick();
+        router.push({ pathname: '/place/[id]', params: { id: place.id, review: review.id } });
+      }
+    : null;
 
   const author = (
     <PressableScale
@@ -162,17 +178,13 @@ export function ReviewCard({
           })}
         </View>
       ) : count > 2 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.photos}
-          style={styles.photoScroll}
-        >
-          {review.photos.map((path, i) => {
-            const width = Math.round(column * 0.62);
-            return photo(path, i, { width, height: Math.round(width * 1.25) });
-          })}
-        </ScrollView>
+        <View style={styles.pair}>
+          {photo(review.photos[0], 0, { width: lead, height: lead })}
+          <View style={styles.stack}>
+            {photo(review.photos[1], 1, side)}
+            {photo(review.photos[2], 2, side, count - 3)}
+          </View>
+        </View>
       ) : null}
 
       {place ? (
@@ -182,16 +194,26 @@ export function ReviewCard({
         </View>
       ) : null}
 
-      {review.body ? <Text style={styles.body}>{review.body}</Text> : null}
-
-      {review.dishes.length ? (
-        <View style={styles.dishes}>
-          {review.dishes.map((dish) => (
-            <View key={dish} style={styles.dish}>
-              <Text style={styles.dishText}>{dish}</Text>
+      {review.body || review.dishes.length ? (
+        <PressableScale
+          accessibilityRole={openReview ? 'link' : undefined}
+          accessibilityLabel={openReview && place ? `open this review at ${place.name}` : undefined}
+          disabled={!openReview}
+          pressedScale={openReview ? 0.99 : 1}
+          onPress={() => openReview?.()}
+          style={styles.text}
+        >
+          {review.body ? <Text style={styles.body}>{review.body}</Text> : null}
+          {review.dishes.length ? (
+            <View style={styles.dishes}>
+              {review.dishes.map((dish) => (
+                <View key={dish} style={styles.dish}>
+                  <Text style={styles.dishText}>{dish}</Text>
+                </View>
+              ))}
             </View>
-          ))}
-        </View>
+          ) : null}
+        </PressableScale>
       ) : null}
 
       <PhotoPager photos={review.photos} index={viewing} onClose={() => setViewing(null)} />
@@ -313,16 +335,29 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     gap: PHOTO_GAP,
   },
-  photoScroll: {
-    marginHorizontal: -gutter,
-  },
-  photos: {
+  stack: {
     gap: PHOTO_GAP,
-    paddingHorizontal: gutter,
   },
   photo: {
     borderRadius: radii.photo,
     backgroundColor: c.fill,
+  },
+  more: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    borderRadius: radii.photo,
+    backgroundColor: 'rgba(0,0,0,0.42)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moreText: {
+    fontFamily: fonts.serifMedium,
+    fontSize: 24,
+    color: '#FFFFFF',
+  },
+  text: {
+    gap: space.md,
   },
   dishes: {
     flexDirection: 'row',

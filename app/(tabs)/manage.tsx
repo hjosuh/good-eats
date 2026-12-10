@@ -14,9 +14,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { motion, radii, space, type } from '@/constants/theme';
 import { copyText } from '@/lib/clipboard';
+import { confirmDestructive } from '@/lib/confirm';
+import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { inviteLink, inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
-import { peopleYouMayKnow, tasteMatches, type Suggestion } from '@/lib/recs';
+import { peopleYouMayKnow, removeFoodie, tasteMatches, type Suggestion } from '@/lib/recs';
 import { mutualLabel } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import type { Friendship, Profile } from '@/lib/types';
@@ -209,6 +211,31 @@ export default function CircleScreen() {
     load();
   }
 
+  function remove(row: Row) {
+    const name = (row.other?.display_name || row.other?.username || 'this foodie').toLowerCase();
+    buzz.tick();
+    confirmDestructive(
+      `remove ${name}?`,
+      "you'll stop seeing each other's plates. they won't be told.",
+      'remove',
+      async () => {
+        loadRequest.current += 1;
+        setError(null);
+        setRows((current) => current.filter((r) => r.id !== row.id));
+        try {
+          await removeFoodie(row.id);
+          buzz.success();
+        } catch (err) {
+          setRows((current) => [...current, row]);
+          buzz.error();
+          setError(errorText(err, 'could not remove them.'));
+          return;
+        }
+        load();
+      }
+    );
+  }
+
   return (
     <Screen scroll tabbed contentStyle={styles.content}>
       <Text style={styles.title}>circle</Text>
@@ -237,7 +264,9 @@ export default function CircleScreen() {
             const rel = relation(p.id);
             return (
               <Person key={p.id} profile={p} first={i === 0}>
-                {rel ? (
+                {rel?.status === 'pending' && rel.addressee_id === user?.id ? (
+                  <Button label="accept" size="sm" onPress={() => accept(rel)} />
+                ) : rel ? (
                   <Text style={styles.status}>{rel.status === 'accepted' ? 'foodie' : 'requested'}</Text>
                 ) : (
                   <Button label="add" size="sm" variant="secondary" onPress={() => add(p)} />
@@ -274,7 +303,19 @@ export default function CircleScreen() {
                 first={i === 0}
                 match={r.other ? matches.get(r.other.id) : undefined}
               >
-                <Button label="nudge" size="sm" variant="plain" onPress={() => setNudgeTarget(r.other ?? null)} />
+                <View style={styles.actions}>
+                  <Button label="nudge" size="sm" variant="plain" onPress={() => setNudgeTarget(r.other ?? null)} />
+                  <PressableScale
+                    accessibilityRole="button"
+                    accessibilityLabel={`remove ${(r.other?.display_name || r.other?.username || 'foodie').toLowerCase()}`}
+                    hitSlop={8}
+                    pressedScale={0.88}
+                    onPress={() => remove(r)}
+                    style={styles.remove}
+                  >
+                    <Icon ios="person.badge.minus" md="person_remove" size={17} color={colors.textMuted} />
+                  </PressableScale>
+                </View>
               </Person>
             ))}
           </Section>
@@ -283,7 +324,7 @@ export default function CircleScreen() {
             <Section label="sent">
               {outgoing.map((r, i) => (
                 <Person key={r.id} profile={r.other} first={i === 0}>
-                  <Text style={styles.status}>requested</Text>
+                  <Button label="cancel" size="sm" variant="secondary" onPress={() => decline(r)} />
                 </Person>
               ))}
             </Section>
@@ -525,6 +566,12 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
+  },
+  remove: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   inviteMain: {
     flex: 1,

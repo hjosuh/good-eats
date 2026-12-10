@@ -569,9 +569,15 @@ export async function acceptFoodie(id: string) {
   fail(error);
 }
 
-/** Turns down a foodie request. The request is removed, so nothing is left pending for either side. */
+/** Turns down or takes back a foodie request. The request is removed, so nothing is left pending for either side. */
 export async function declineFoodie(id: string) {
   const { error } = await supabase.from('friendships').delete().eq('id', id).eq('status', 'pending');
+  fail(error);
+}
+
+/** Stops being foodies. Either side can, and the other isn't told; adding each other again starts a new request. */
+export async function removeFoodie(id: string) {
+  const { error } = await supabase.from('friendships').delete().eq('id', id).eq('status', 'accepted');
   fail(error);
 }
 

@@ -73,7 +73,7 @@ const useStyles = makeStyles((c) => ({
     bottom: PAD,
     left: PAD,
     borderRadius: radii.md - 3,
-    backgroundColor: c.scheme === 'dark' ? '#2C2722' : c.surface,
+    backgroundColor: c.scheme === 'dark' ? '#262C2E' : c.surface,
     shadowColor: '#000',
     shadowOpacity: c.scheme === 'dark' ? 0.2 : 0.06,
     shadowRadius: 6,
@@ -81,7 +81,7 @@ const useStyles = makeStyles((c) => ({
     elevation: 1,
   },
   thumbRaised: {
-    backgroundColor: c.scheme === 'dark' ? '#38312A' : c.surface,
+    backgroundColor: c.scheme === 'dark' ? '#2E3639' : c.surface,
   },
   item: {
     flex: 1,

@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import { PhotoViewer, type ViewerPhoto } from '@/components/PhotoViewer';
 import { PlaceMap } from '@/components/PlaceMap';
 import { AddToListSheet } from '@/components/recs/AddToListSheet';
 import {
@@ -46,6 +47,7 @@ import {
   type SpotRating,
 } from '@/lib/recs';
 import { UUID, formatScore, placeTags, scoreTier, toScore } from '@/lib/scores';
+import { supabase } from '@/lib/supabase';
 
 const PREVIEW_SPAN = 0.008;
 const PLATE = 92;
@@ -54,12 +56,21 @@ const RATINGS_SHOWN = 8;
 export default function PlaceScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { user } = useAuth();
-  const params = useLocalSearchParams<{ id: string }>();
+  const { user, profile } = useAuth();
+  const params = useLocalSearchParams<{ id: string; review?: string }>();
   const id = typeof params.id === 'string' && UUID.test(params.id) ? params.id : null;
+  // Opened from a review elsewhere: that review leads the list and the page scrolls to it.
+  const focusReview = typeof params.review === 'string' && UUID.test(params.review) ? params.review : null;
   // undefined while loading, null when the spot doesn't exist.
   const [detail, setDetail] = useState<PlaceDetail | null | undefined>(undefined);
   const [plates, setPlates] = useState<Map<string, string>>(new Map());
+  const [visitExtras, setVisitExtras] = useState<Map<string, { selfieUrl: string | null; caption: string | null }>>(
+    new Map()
+  );
+  const [viewing, setViewing] = useState<ViewerPhoto | null>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const reviewsY = useRef<number | null>(null);
+  const scrolledTo = useRef<string | null>(null);
   const [ratings, setRatings] = useState<SpotRating[]>([]);
   const [allRatings, setAllRatings] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +98,11 @@ export default function PlaceScreen() {
             if (seq === loadSeq.current) setPlates(urls);
           })
           .catch(() => {});
+        loadVisitExtras(next.my_visits.map((v) => v.id))
+          .then((extras) => {
+            if (seq === loadSeq.current) setVisitExtras(extras);
+          })
+          .catch(() => {});
       }
     } catch (err) {
       if (seq !== loadSeq.current) return;
@@ -100,6 +116,38 @@ export default function PlaceScreen() {
       load();
     }, [load])
   );
+
+  const reviews = useMemo(() => {
+    const all = detail?.reviews ?? [];
+    const lead = focusReview ? all.find((r) => r.id === focusReview) : undefined;
+    return lead ? [lead, ...all.filter((r) => r !== lead)] : all;
+  }, [detail, focusReview]);
+
+  const jumpToReview = useCallback(() => {
+    if (!focusReview || scrolledTo.current === focusReview || reviewsY.current === null) return;
+    if (!detail?.reviews.some((r) => r.id === focusReview)) return;
+    scrolledTo.current = focusReview;
+    scrollRef.current?.scrollTo({ y: Math.max(0, reviewsY.current - space.md), animated: true });
+  }, [detail, focusReview]);
+
+  useEffect(() => {
+    jumpToReview();
+  }, [jumpToReview]);
+
+  function openVisit(visit: PlaceDetail['my_visits'][number]) {
+    const foodUrl = plates.get(visit.food_path);
+    if (!foodUrl) return;
+    buzz.tick();
+    const extra = visitExtras.get(visit.id);
+    setViewing({
+      foodUrl,
+      selfieUrl: extra?.selfieUrl ?? null,
+      authorName: profile?.display_name || profile?.username || 'you',
+      authorAvatar: profile?.avatar_url,
+      meta: shortDate(visit.eaten_on),
+      caption: extra?.caption ?? null,
+    });
+  }
 
   const place = detail?.place;
   const stats = detail?.stats;
@@ -219,6 +267,7 @@ export default function PlaceScreen() {
   return (
     <Screen
       scroll
+      scrollRef={scrollRef}
       contentStyle={styles.content}
       refreshControl={
         <RefreshControl
@@ -423,17 +472,24 @@ export default function PlaceScreen() {
               {detail.my_visits.map((v) => {
                 const uri = plates.get(v.food_path);
                 return (
-                  <View key={v.id} style={styles.plateWrap}>
+                  <PressableScale
+                    key={v.id}
+                    accessibilityRole="imagebutton"
+                    accessibilityLabel={`open your plate from ${shortDate(v.eaten_on)}`}
+                    disabled={!uri}
+                    pressedScale={0.96}
+                    onPress={() => openVisit(v)}
+                    style={styles.plateWrap}
+                  >
                     <Image
                       source={uri ? { uri } : undefined}
                       style={styles.plate}
                       contentFit="cover"
                       transition={imageFade(160)}
                       recyclingKey={v.id}
-                      accessibilityLabel={`your plate from ${shortDate(v.eaten_on)}`}
                     />
                     <Text style={styles.plateDate}>{shortDate(v.eaten_on)}</Text>
-                  </View>
+                  </PressableScale>
                 );
               })}
             </ScrollView>
@@ -441,45 +497,52 @@ export default function PlaceScreen() {
         </Section>
       ) : null}
 
-      <Section
-        label={`reviews${detail.reviews.length ? ` · ${detail.reviews.length}` : ''}`}
-        action={myReview ? undefined : 'write one'}
-        onAction={() => writeReview(myScore)}
+      <View
+        onLayout={(e) => {
+          reviewsY.current = e.nativeEvent.layout.y;
+          jumpToReview();
+        }}
       >
-        {detail.reviews.length ? (
-          <Card>
-            {detail.reviews.map((r, i) => (
-              <ReviewCard
-                key={r.id}
-                first={i === 0}
-                onEdit={r.mine ? () => writeReview() : undefined}
-                onHidden={load}
-                review={{
-                  id: r.id,
-                  userId: r.user_id,
-                  username: r.profile.username,
-                  displayName: r.profile.display_name,
-                  avatarUrl: r.profile.avatar_url,
-                  score: r.score,
-                  body: r.body,
-                  photos: r.photos,
-                  dishes: r.dishes,
-                  createdAt: r.created_at,
-                  mine: r.mine,
-                  foodie: r.foodie,
-                }}
-              />
-            ))}
-          </Card>
-        ) : (
-          <EmptyNote
-            ios="text.bubble"
-            md="rate_review"
-            title="no reviews yet"
-            body="be the first. a review needs a score and at least two photos."
-          />
-        )}
-      </Section>
+        <Section
+          label={`reviews${detail.reviews.length ? ` · ${detail.reviews.length}` : ''}`}
+          action={myReview ? undefined : 'write one'}
+          onAction={() => writeReview(myScore)}
+        >
+          {reviews.length ? (
+            <Card>
+              {reviews.map((r, i) => (
+                <ReviewCard
+                  key={r.id}
+                  first={i === 0}
+                  onEdit={r.mine ? () => writeReview() : undefined}
+                  onHidden={load}
+                  review={{
+                    id: r.id,
+                    userId: r.user_id,
+                    username: r.profile.username,
+                    displayName: r.profile.display_name,
+                    avatarUrl: r.profile.avatar_url,
+                    score: r.score,
+                    body: r.body,
+                    photos: r.photos,
+                    dishes: r.dishes,
+                    createdAt: r.created_at,
+                    mine: r.mine,
+                    foodie: r.foodie,
+                  }}
+                />
+              ))}
+            </Card>
+          ) : (
+            <EmptyNote
+              ios="text.bubble"
+              md="rate_review"
+              title="no reviews yet"
+              body="be the first. a review needs a score and at least two photos."
+            />
+          )}
+        </Section>
+      </View>
 
       <RateSheet
         open={rateOpen}
@@ -503,7 +566,24 @@ export default function PlaceScreen() {
           <SendRecSheet open={sendOpen} placeId={id} name={place.name} onClose={() => setSendOpen(false)} />
         </>
       ) : null}
+      <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
     </Screen>
+  );
+}
+
+/** Selfies and captions for your own plates here (always readable to you), for the full-screen viewer. */
+async function loadVisitExtras(ids: string[]) {
+  const { data, error } = await supabase.from('posts').select('id, selfie_path, caption').in('id', ids);
+  if (error) throw error;
+  const selfies = await signPaths(data.map((row) => row.selfie_path)).catch(() => new Map<string, string>());
+  return new Map(
+    data.map((row) => [
+      row.id as string,
+      {
+        selfieUrl: row.selfie_path ? (selfies.get(row.selfie_path) ?? null) : null,
+        caption: (row.caption as string | null) || null,
+      },
+    ])
   );
 }
 
