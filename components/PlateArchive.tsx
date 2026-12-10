@@ -234,7 +234,9 @@ export function PlateArchive({
                             />
                             {post.selfieUrl ? (
                               <View style={styles.selfieFrame}>
-                                <Image source={{ uri: post.selfieUrl }} style={styles.fill} contentFit="cover" />
+                                <View style={styles.selfieClip}>
+                                  <Image source={{ uri: post.selfieUrl }} style={styles.fill} contentFit="cover" />
+                                </View>
                               </View>
                             ) : null}
                             <LinearGradient
@@ -431,7 +433,7 @@ function ArchiveSkeleton({ mode }: { mode: 'memories' | 'calendar' }) {
           {[0, 1].map((row) => (
             <View key={row} style={styles.memoryRow}>
               {[0, 1, 2].map((col) => (
-                <Bone key={col} w="auto" aspect={4 / 5} r={radii.md} style={styles.skeletonCell} />
+                <Bone key={col} w="auto" aspect={4 / 5} r={radii.photo} style={styles.skeletonCell} />
               ))}
             </View>
           ))}
@@ -456,7 +458,7 @@ function ArchiveSkeleton({ mode }: { mode: 'memories' | 'calendar' }) {
         {CALENDAR_SKELETON_WEEKS.map((week, weekIndex) => (
           <View key={weekIndex} style={styles.weekRow}>
             {week.map((cell) => (
-              <Bone key={cell} w="auto" aspect={0.76} r={9} style={styles.skeletonCell} />
+              <Bone key={cell} w="auto" aspect={0.76} r={6} style={styles.skeletonCell} />
             ))}
           </View>
         ))}
@@ -499,9 +501,9 @@ const useStyles = makeStyles((c) => ({
     paddingHorizontal: 2,
   },
   monthTitle: {
-    fontFamily: fonts.semibold,
-    fontSize: 17,
-    letterSpacing: -0.35,
+    fontFamily: fonts.serifMedium,
+    fontSize: 20,
+    lineHeight: 24,
     color: c.text,
   },
   monthMeta: {
@@ -510,16 +512,16 @@ const useStyles = makeStyles((c) => ({
     color: c.textFaint,
   },
   memoryRows: {
-    gap: 6,
+    gap: 3,
   },
   memoryRow: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 3,
   },
   tile: {
     flex: 1,
     aspectRatio: 4 / 5,
-    borderRadius: radii.md,
+    borderRadius: radii.photo,
     overflow: 'hidden',
     backgroundColor: c.fill,
   },
@@ -530,17 +532,25 @@ const useStyles = makeStyles((c) => ({
     width: '100%',
     height: '100%',
   },
+  // Shadow on the outer frame, clipping on the inner one (iOS drops shadows on clipping views).
   selfieFrame: {
     position: 'absolute',
-    top: 6,
-    left: 6,
-    width: '28%',
+    top: 5,
+    left: 5,
+    width: '24%',
     aspectRatio: 3 / 4,
-    borderRadius: 7,
-    overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: 'rgba(0,0,0,0.8)',
+    borderRadius: 4,
     backgroundColor: '#000',
+    shadowColor: '#000',
+    shadowOpacity: 0.4,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
+  },
+  selfieClip: {
+    flex: 1,
+    borderRadius: 4,
+    overflow: 'hidden',
   },
   tileGradient: {
     position: 'absolute',
@@ -602,7 +612,7 @@ const useStyles = makeStyles((c) => ({
   emptyDay: {
     width: '100%',
     height: '100%',
-    borderRadius: 9,
+    borderRadius: 6,
     backgroundColor: c.fill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -634,11 +644,9 @@ const useStyles = makeStyles((c) => ({
   dayPhotoFrame: {
     width: '100%',
     height: '100%',
-    borderRadius: 9,
+    borderRadius: 6,
     overflow: 'hidden',
     backgroundColor: c.fill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.scheme === 'dark' ? 'rgba(255,255,255,0.2)' : 'rgba(13,20,18,0.1)',
   },
   dayPhotoToday: {
     borderWidth: 1.5,
@@ -682,11 +690,8 @@ const useStyles = makeStyles((c) => ({
     color: c.bg,
   },
   emptyCard: {
-    padding: space.xl + 4,
-    borderRadius: radii.lg,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
+    paddingVertical: space.xxl,
+    paddingHorizontal: space.lg,
     alignItems: 'center',
     gap: space.xs + 2,
   },
@@ -694,14 +699,14 @@ const useStyles = makeStyles((c) => ({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: c.fill,
+    backgroundColor: c.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: space.xs,
   },
   emptyTitle: {
-    ...type.name,
-    fontSize: 16,
+    ...type.place,
+    fontSize: 19,
     color: c.text,
   },
   emptyBtn: {

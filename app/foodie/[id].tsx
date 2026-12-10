@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import {
@@ -11,6 +11,9 @@ import {
   PlaceRowsSkeleton,
   Section,
   StackHeader,
+  Stat,
+  StatRow,
+  StatRowSkeleton,
 } from '@/components/recs/kit';
 import { ReviewCard } from '@/components/recs/ReviewCard';
 import { useSafetySheet } from '@/components/SafetySheet';
@@ -22,7 +25,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { motion, radii, space, type } from '@/constants/theme';
+import { motion, space, type } from '@/constants/theme';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import {
@@ -218,7 +221,7 @@ function Foodie({ id }: { id: string }) {
         <HeroSkeleton />
       ) : (
         <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.hero}>
-          <Avatar name={name} path={profile?.avatar_url} size={76} />
+          <Avatar name={name} path={profile?.avatar_url} size={84} />
           <View style={styles.heroText}>
             <Text style={styles.name} numberOfLines={1}>
               {name}
@@ -226,22 +229,14 @@ function Foodie({ id }: { id: string }) {
             <Text style={styles.handle} numberOfLines={1}>
               @{profile?.username}
             </Text>
-            <Text style={styles.stats}>
-              <Text style={styles.statNum}>{rated?.length ?? 0}</Text> {rated?.length === 1 ? 'spot' : 'spots'}
-              {reviewCount ? (
-                <>
-                  {'  ·  '}
-                  <Text style={styles.statNum}>{reviewCount}</Text> {reviewCount === 1 ? 'review' : 'reviews'}
-                </>
-              ) : null}
-              {state.lists?.length ? (
-                <>
-                  {'  ·  '}
-                  <Text style={styles.statNum}>{state.lists.length}</Text> {state.lists.length === 1 ? 'list' : 'lists'}
-                </>
-              ) : null}
-            </Text>
           </View>
+          <StatRow>
+            <Stat value={rated?.length ?? 0} label={rated?.length === 1 ? 'spot' : 'spots'} />
+            {reviewCount ? <Stat value={reviewCount} label={reviewCount === 1 ? 'review' : 'reviews'} /> : null}
+            {state.lists?.length ? (
+              <Stat value={state.lists.length} label={state.lists.length === 1 ? 'list' : 'lists'} />
+            ) : null}
+          </StatRow>
         </Animated.View>
       )}
 
@@ -372,14 +367,16 @@ function MatchCard({ match, name }: { match: TasteMatch | null; name: string }) 
 function HeroSkeleton() {
   const styles = useStyles();
   return (
-    <Skeleton style={styles.hero}>
-      <Bone w={76} h={76} r={38} />
-      <View style={styles.heroText}>
-        <Bone w={140} h={18} />
-        <Bone w={90} h={11} />
-        <Bone w={110} h={11} />
-      </View>
-    </Skeleton>
+    <View style={styles.hero}>
+      <Skeleton style={styles.hero}>
+        <Bone w={84} h={84} r={42} />
+        <View style={styles.heroText}>
+          <Bone w={140} h={22} />
+          <Bone w={90} h={11} />
+        </View>
+      </Skeleton>
+      <StatRowSkeleton />
+    </View>
   );
 }
 
@@ -389,35 +386,28 @@ const useStyles = makeStyles((c) => ({
     gap: space.xl,
   },
   hero: {
-    flexDirection: 'row',
     alignItems: 'center',
     gap: space.lg,
   },
   heroText: {
-    flex: 1,
-    gap: 4,
+    alignItems: 'center',
+    gap: 2,
   },
   name: {
     ...type.title,
+    fontSize: 28,
+    lineHeight: 33,
     color: c.text,
   },
   handle: {
     ...type.meta,
     color: c.textMuted,
   },
-  stats: {
-    ...type.meta,
-    color: c.textMuted,
-    marginTop: 2,
-  },
-  statNum: {
-    ...type.label,
-    color: c.text,
-  },
   match: {
-    padding: space.lg,
-    borderRadius: radii.lg,
-    backgroundColor: c.accentSoft,
+    paddingVertical: space.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
     gap: 2,
   },
   matchRow: {
@@ -428,6 +418,7 @@ const useStyles = makeStyles((c) => ({
   matchPct: {
     ...type.display,
     color: c.accent,
+    fontVariant: ['tabular-nums'],
   },
   matchTitle: {
     ...type.name,

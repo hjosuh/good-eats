@@ -64,7 +64,9 @@ export function MealPhoto({
           }}
           style={styles.pip}
         >
-          <Image source={{ uri: inset }} style={styles.fill} contentFit="cover" transition={swap} />
+          <View style={styles.pipClip}>
+            <Image source={{ uri: inset }} style={styles.fill} contentFit="cover" transition={swap} />
+          </View>
         </PressableScale>
       ) : null}
     </View>
@@ -75,7 +77,7 @@ const useStyles = makeStyles((c) => ({
   frame: {
     width: '100%',
     aspectRatio: 4 / 5,
-    borderRadius: radii.xl,
+    borderRadius: radii.md,
     overflow: 'hidden',
     backgroundColor: c.fill,
   },
@@ -83,16 +85,24 @@ const useStyles = makeStyles((c) => ({
     width: '100%',
     height: '100%',
   },
+  // Shadow lives on the outer view; iOS drops shadows on views that clip.
   pip: {
     position: 'absolute',
-    top: 14,
-    left: 14,
-    width: '27%',
+    top: 12,
+    left: 12,
+    width: '24%',
     aspectRatio: 3 / 4,
-    borderRadius: radii.md,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: '#000',
+    borderRadius: radii.sm,
     backgroundColor: '#000',
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  pipClip: {
+    flex: 1,
+    borderRadius: radii.sm,
+    overflow: 'hidden',
   },
 }));

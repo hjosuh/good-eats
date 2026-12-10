@@ -254,6 +254,7 @@ export function PlacePicker({
 
         <View style={styles.search}>
           <TextField
+            tone="raised"
             value={term}
             onChangeText={(text) => {
               moved.current = true;
@@ -435,9 +436,7 @@ const useStyles = makeStyles((c) => ({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
+    backgroundColor: c.fill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -541,7 +540,7 @@ const useStyles = makeStyles((c) => ({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: c.card,
+    backgroundColor: c.fill,
     alignItems: 'center',
     justifyContent: 'center',
   },

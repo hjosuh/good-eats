@@ -94,6 +94,7 @@ export function SongPicker({
 
         <View style={styles.search}>
           <TextField
+            tone="raised"
             value={term}
             onChangeText={setTerm}
             autoFocus
@@ -192,9 +193,7 @@ const useStyles = makeStyles((c) => ({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
+    backgroundColor: c.fill,
     alignItems: 'center',
     justifyContent: 'center',
   },

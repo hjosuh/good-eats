@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import { Icon } from '@/components/ui/Icon';
@@ -106,8 +106,6 @@ const useStyles = makeStyles((c) => ({
     alignItems: 'center',
     borderRadius: radii.md,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
   },
   unavailable: {
     opacity: 0.6,

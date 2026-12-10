@@ -921,8 +921,6 @@ const useStyles = makeStyles((c) => ({
     padding: space.md,
     borderRadius: radii.lg,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
     gap: space.md,
   },
   composerTop: {
@@ -1034,15 +1032,12 @@ const useStyles = makeStyles((c) => ({
     paddingVertical: 4,
     borderRadius: radii.pill,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
   commentInputFocused: {
-    borderColor: c.textFaint,
-    backgroundColor: c.surface,
+    backgroundColor: c.fill,
   },
   commentInput: {
     flex: 1,

@@ -9,7 +9,7 @@ import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, gutter, imageFade, motion, radii, space, type } from '@/constants/theme';
+import { fonts, gutter, imageFade, motion, radii, scoreTint, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { deviceLocale } from '@/lib/geocode';
 import { formatDistance, usesMiles, type SpotDetails } from '@/lib/places';
@@ -154,39 +154,43 @@ export function Section({
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const styles = useStyles();
-  return <View style={[styles.card, style]}>{children}</View>;
+  return <View style={style}>{children}</View>;
 }
 
 type BadgeSize = 'sm' | 'md' | 'lg';
-const BADGE: Record<BadgeSize, { box: number; font: number }> = {
-  sm: { box: 30, font: 12 },
-  md: { box: 40, font: 14.5 },
-  lg: { box: 64, font: 24 },
+const BADGE: Record<BadgeSize, { height: number; minWidth: number; font: number; pad: number }> = {
+  sm: { height: 28, minWidth: 42, font: 16, pad: 9 },
+  md: { height: 36, minWidth: 52, font: 20, pad: 11 },
+  lg: { height: 56, minWidth: 82, font: 31, pad: 16 },
 };
 
-/** A score in a soft circle: deep green for great spots, a tint for good ones, gray below that. */
+/** A score as a serif numeral in a translucent pill: saffron-tinted for great spots, outlined for good, quiet below. */
 export function ScoreBadge({ score, size = 'md', caption }: { score: unknown; size?: BadgeSize; caption?: string }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const n = toScore(score);
-  const { box, font } = BADGE[size];
-  const bg = n === null ? colors.fill : n >= 4 ? colors.accent : n >= 3 ? colors.accentSoft : colors.fill;
-  const fg = n === null ? colors.textFaint : n >= 4 ? colors.onAccent : n >= 3 ? colors.accent : colors.textMuted;
+  const { height, minWidth, font, pad } = BADGE[size];
+  const tint = scoreTint(colors);
+  const great = n !== null && n >= 4;
+  const good = n !== null && n >= 3;
+  const fg = n === null ? colors.textFaint : good ? colors.accent : colors.textMuted;
   return (
     <View style={styles.badgeWrap} accessible accessibilityLabel={`${caption ? `${caption} ` : ''}${formatScore(n)}`}>
       <View
         style={[
           styles.badge,
           {
-            width: box,
-            height: box,
-            borderRadius: box / 2,
-            backgroundColor: bg,
+            height,
+            minWidth,
+            paddingHorizontal: pad,
+            backgroundColor: great ? tint.fill : 'transparent',
+            borderColor: good ? tint.edge : colors.hairline,
           },
         ]}
       >
-        <Text style={[styles.badgeText, { fontSize: font, color: fg }]}>{formatScore(n)}</Text>
+        <Text style={[styles.badgeText, { fontSize: font, lineHeight: Math.round(font * 1.2), color: fg }]}>
+          {formatScore(n)}
+        </Text>
       </View>
       {caption ? <Text style={styles.badgeCaption}>{caption}</Text> : null}
     </View>
@@ -299,7 +303,7 @@ export function PlaceRowsSkeleton({ count = 3 }: { count?: number }) {
             <Bone w={[132, 104, 150][i % 3]} h={12} />
             <Bone w={[180, 140, 120][i % 3]} h={9} />
           </View>
-          <Bone w={30} h={30} r={15} />
+          <Bone w={42} h={28} r={14} />
         </View>
       ))}
     </Skeleton>
@@ -459,19 +463,26 @@ export function ListShelf({ lists }: { lists: PlaceList[] | null }) {
   );
 }
 
-/** A foodie with an optional line underneath and something on the right. Taps open their page. */
-/** A square-ish shortcut card: an icon, a title and one line under it. */
+/** Shortcuts side by side in one low row, split by hairlines instead of boxed. */
+export function TileRow({ children }: { children: ReactNode }) {
+  const styles = useStyles();
+  return <View style={styles.tileRow}>{children}</View>;
+}
+
+/** One segment of a `TileRow`: an icon and title over a line of meta. */
 export function Tile({
   ios,
   md,
   title,
   meta,
+  first,
   onPress,
 }: {
   ios: SFSymbol;
   md: AndroidSymbol;
   title: string;
   meta: string;
+  first?: boolean;
   onPress: () => void;
 }) {
   const styles = useStyles();
@@ -480,19 +491,52 @@ export function Tile({
     <PressableScale
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${meta}`}
-      pressedScale={0.97}
+      pressedScale={0.96}
       onPress={() => {
         buzz.tick();
         onPress();
       }}
-      style={styles.tile}
+      style={[styles.tile, !first && styles.tileDivider]}
     >
-      <Icon ios={ios} md={md} size={18} color={colors.accent} />
-      <View>
+      <View style={styles.tileHead}>
+        <Icon ios={ios} md={md} size={13} color={colors.accent} />
         <Text style={styles.tileTitle}>{title}</Text>
-        <Text style={styles.tileMeta}>{meta}</Text>
       </View>
+      <Text style={styles.tileMeta} numberOfLines={1}>
+        {meta}
+      </Text>
     </PressableScale>
+  );
+}
+
+/** A foodie with an optional line underneath and something on the right. Taps open their page. */
+/** Profile stats as typographic columns: a big serif number over a tiny tracked label. */
+export function StatRow({ children }: { children: ReactNode }) {
+  const styles = useStyles();
+  return <View style={styles.stats}>{children}</View>;
+}
+
+export function Stat({ value, label }: { value: number; label: string }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.stat} accessible accessibilityLabel={`${value} ${label}`}>
+      <Text style={styles.statNum}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+export function StatRowSkeleton({ count = 3 }: { count?: number }) {
+  const styles = useStyles();
+  return (
+    <Skeleton style={styles.stats}>
+      {Array.from({ length: count }, (_, i) => (
+        <View key={i} style={styles.stat}>
+          <Bone w={28} h={22} />
+          <Bone w={46} h={8} />
+        </View>
+      ))}
+    </Skeleton>
   );
 }
 
@@ -515,7 +559,7 @@ export function PersonRow({
     <>
       <Avatar name={name} path={profile.avatar_url} size={36} />
       <View style={styles.rowText}>
-        <Text style={styles.placeName} numberOfLines={1}>
+        <Text style={styles.personName} numberOfLines={1}>
           {name}
         </Text>
         <Text style={styles.meta} numberOfLines={1}>
@@ -612,28 +656,21 @@ export const useStyles = makeStyles((c) => ({
     backgroundColor: c.accentSoft,
   },
   section: {
-    gap: space.sm,
+    gap: space.xs,
   },
   sectionTitle: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    paddingHorizontal: 4,
+    paddingBottom: space.xs,
   },
   sectionLabel: {
-    ...type.label,
+    ...type.eyebrow,
     color: c.textMuted,
   },
   sectionAction: {
     ...type.label,
     color: c.accent,
-  },
-  card: {
-    borderRadius: radii.lg,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
-    paddingHorizontal: space.lg,
   },
   divider: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -641,44 +678,52 @@ export const useStyles = makeStyles((c) => ({
   },
   badgeWrap: {
     alignItems: 'center',
-    gap: 2,
+    gap: 3,
   },
   badge: {
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: radii.pill,
+    borderWidth: 1,
   },
   badgeText: {
-    fontFamily: fonts.bold,
-    letterSpacing: -0.3,
+    ...type.figure,
     fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
   },
   badgeCaption: {
-    fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontFamily: fonts.semibold,
+    fontSize: 8.5,
+    letterSpacing: 0.9,
+    textTransform: 'uppercase',
     color: c.textFaint,
   },
   placeRow: {
-    minHeight: 64,
-    paddingVertical: space.md,
+    minHeight: 76,
+    paddingVertical: space.md + 2,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
   },
   rank: {
-    width: 22,
-    fontFamily: fonts.bold,
-    fontSize: 15,
+    width: 26,
+    ...type.figure,
+    fontSize: 19,
     color: c.textFaint,
     fontVariant: ['tabular-nums'],
   },
   rowText: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
   skeletonText: {
     gap: 8,
   },
   placeName: {
+    ...type.place,
+    color: c.text,
+  },
+  personName: {
     ...type.name,
     color: c.text,
   },
@@ -756,12 +801,12 @@ export const useStyles = makeStyles((c) => ({
   listCover: {
     width: '100%',
     aspectRatio: 1.25,
-    borderRadius: radii.md,
+    borderRadius: radii.sm,
     backgroundColor: c.fill,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   listEmoji: {
     fontSize: 40,
@@ -784,8 +829,10 @@ export const useStyles = makeStyles((c) => ({
     color: c.onAccent,
   },
   listTitle: {
-    ...type.name,
-    fontSize: 14,
+    fontFamily: fonts.serifMedium,
+    fontSize: 17,
+    lineHeight: 21,
+    letterSpacing: -0.15,
     color: c.text,
   },
   personRow: {
@@ -800,7 +847,7 @@ export const useStyles = makeStyles((c) => ({
   },
   stackItem: {
     borderWidth: 2,
-    borderColor: c.card,
+    borderColor: c.bg,
   },
   error: {
     ...type.meta,
@@ -814,14 +861,28 @@ export const useStyles = makeStyles((c) => ({
     paddingHorizontal: gutter,
     gap: space.md,
   },
+  tileRow: {
+    flexDirection: 'row',
+    paddingVertical: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
+  },
   tile: {
     flex: 1,
-    minHeight: 84,
-    padding: space.lg,
-    borderRadius: radii.lg,
-    backgroundColor: c.card,
-    gap: space.sm,
-    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: space.sm,
+    paddingVertical: 2,
+  },
+  tileDivider: {
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: c.hairline,
+  },
+  tileHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   tileTitle: {
     ...type.name,
@@ -829,6 +890,29 @@ export const useStyles = makeStyles((c) => ({
   },
   tileMeta: {
     ...type.meta,
+    fontSize: 12,
+    color: c.textMuted,
+  },
+  stats: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: space.xxl,
+  },
+  stat: {
+    alignItems: 'center',
+    gap: 4,
+    minWidth: 48,
+  },
+  statNum: {
+    ...type.figure,
+    fontSize: 28,
+    lineHeight: 32,
+    color: c.text,
+    fontVariant: ['tabular-nums'],
+  },
+  statLabel: {
+    ...type.eyebrow,
+    fontSize: 10,
     color: c.textMuted,
   },
 }));

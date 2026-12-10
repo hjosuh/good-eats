@@ -779,8 +779,6 @@ const useStyles = makeStyles((c) => ({
     height: 38,
     borderRadius: 19,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -815,8 +813,6 @@ const useStyles = makeStyles((c) => ({
     paddingVertical: 7,
     borderRadius: radii.pill,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
   },
   reviewMeta: {
     ...type.meta,
@@ -835,8 +831,6 @@ const useStyles = makeStyles((c) => ({
   captionWrap: {
     borderRadius: radii.md,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
     paddingHorizontal: space.lg,
   },
   attachments: { gap: space.sm },

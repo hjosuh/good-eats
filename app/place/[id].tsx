@@ -525,7 +525,7 @@ function PlaceSkeleton() {
         <View style={styles.scores}>
           {[0, 1, 2].map((i) => (
             <View key={i} style={styles.scoreCol}>
-              <Bone w={64} h={64} r={32} />
+              <Bone w={82} h={56} r={28} />
               <Bone w={44} h={10} />
             </View>
           ))}
@@ -534,9 +534,9 @@ function PlaceSkeleton() {
           <Bone w="48%" h={50} r={radii.md} />
           <Bone w="48%" h={50} r={radii.md} />
         </View>
-        <Bone w="100%" h={150} r={radii.lg} />
+        <Bone w="100%" h={150} r={radii.md} />
         <Bone w={90} h={11} />
-        <Bone w="100%" h={120} r={radii.lg} />
+        <Bone w="100%" h={120} r={radii.md} />
       </Skeleton>
     </Screen>
   );
@@ -560,11 +560,12 @@ const useStyles = makeStyles((c) => ({
     gap: 4,
     minWidth: 84,
   },
+  // Same footprint as a large `ScoreBadge`.
   rateCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 1.5,
+    minWidth: 82,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: c.accent,
     alignItems: 'center',
@@ -618,7 +619,7 @@ const useStyles = makeStyles((c) => ({
   },
   map: {
     height: 150,
-    borderRadius: radii.lg,
+    borderRadius: radii.md,
     overflow: 'hidden',
     backgroundColor: c.fill,
   },

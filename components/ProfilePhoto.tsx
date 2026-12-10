@@ -152,7 +152,7 @@ const useStyles = makeStyles((c) => ({
     bottom: -2,
     backgroundColor: c.accent,
     borderWidth: 2,
-    borderColor: c.card,
+    borderColor: c.bg,
     alignItems: 'center',
     justifyContent: 'center',
   },

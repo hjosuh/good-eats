@@ -121,7 +121,9 @@ export function PhotoViewer({ photo, onClose }: { photo: ViewerPhoto | null; onC
                 onPress={toggleSwap}
                 style={styles.pip}
               >
-                <Image source={{ uri: inset }} style={styles.fill} contentFit="cover" transition={swapFade} />
+                <View style={styles.pipClip}>
+                  <Image source={{ uri: inset }} style={styles.fill} contentFit="cover" transition={swapFade} />
+                </View>
               </PressableScale>
             ) : null}
           </Animated.View>
@@ -198,25 +200,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   frame: {
-    borderRadius: radii.xl,
+    borderRadius: radii.md,
     overflow: 'hidden',
-    backgroundColor: '#121617',
+    backgroundColor: '#12100E',
   },
   fill: {
     width: '100%',
     height: '100%',
   },
+  // Shadow lives on the outer view; iOS drops shadows on views that clip.
   pip: {
     position: 'absolute',
-    top: 14,
-    left: 14,
-    width: '28%',
+    top: 12,
+    left: 12,
+    width: '24%',
     aspectRatio: 3 / 4,
-    borderRadius: radii.md,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: '#000',
+    borderRadius: radii.sm,
     backgroundColor: '#000',
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  pipClip: {
+    flex: 1,
+    borderRadius: radii.sm,
+    overflow: 'hidden',
   },
   bottomBar: {
     paddingHorizontal: gutter + 4,

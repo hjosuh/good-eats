@@ -302,8 +302,6 @@ const useStyles = makeStyles((c) => ({
     height: 36,
     borderRadius: 18,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },

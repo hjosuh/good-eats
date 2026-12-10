@@ -1,16 +1,15 @@
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { PlateArchive } from '@/components/PlateArchive';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
-import { Tile } from '@/components/recs/kit';
+import { Stat, StatRow, StatRowSkeleton, Tile, TileRow } from '@/components/recs/kit';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
-import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, radii, space, type } from '@/constants/theme';
+import { space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { ratedCount } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
@@ -82,8 +81,8 @@ export default function ProfileScreen() {
         </PressableScale>
       </View>
 
-      <View style={styles.heroCard}>
-        <ProfilePhoto name={display || '?'} size={62} onError={setPhotoError} />
+      <View style={styles.hero}>
+        <ProfilePhoto name={display || '?'} size={84} onError={setPhotoError} />
         <View style={styles.heroText}>
           <Text style={styles.name} numberOfLines={1}>
             {display.toLowerCase()}
@@ -91,35 +90,22 @@ export default function ProfileScreen() {
           <Text style={styles.handle} numberOfLines={1}>
             @{profile?.username}
           </Text>
-          {statsLoading ? (
-            <Skeleton style={styles.stats}>
-              <Bone w={58} h={11} style={styles.statBone} />
-              <Bone w={66} h={11} style={styles.statBone} />
-            </Skeleton>
-          ) : total !== null || friendCount !== null ? (
-            <View style={styles.stats}>
-              {total !== null ? (
-                <Text style={styles.stat}>
-                  <Text style={styles.statNum}>{total}</Text> {total === 1 ? 'meal' : 'meals'}
-                </Text>
-              ) : null}
-              {total !== null && friendCount !== null ? <Text style={styles.dot}>·</Text> : null}
-              {friendCount !== null ? (
-                <Text style={styles.stat}>
-                  <Text style={styles.statNum}>{friendCount}</Text> {friendCount === 1 ? 'foodie' : 'foodies'}
-                </Text>
-              ) : null}
-              {spotCount ? (
-                <>
-                  <Text style={styles.dot}>·</Text>
-                  <Text style={styles.stat}>
-                    <Text style={styles.statNum}>{spotCount}</Text> {spotCount === 1 ? 'spot' : 'spots'}
-                  </Text>
-                </>
-              ) : null}
-            </View>
-          ) : null}
         </View>
+        {statsLoading ? (
+          <View style={styles.statsWrap}>
+            <StatRowSkeleton />
+          </View>
+        ) : total !== null || friendCount !== null ? (
+          <View style={styles.statsWrap}>
+            <StatRow>
+              {total !== null ? <Stat value={total} label={total === 1 ? 'meal' : 'meals'} /> : null}
+              {friendCount !== null ? (
+                <Stat value={friendCount} label={friendCount === 1 ? 'foodie' : 'foodies'} />
+              ) : null}
+              {spotCount ? <Stat value={spotCount} label={spotCount === 1 ? 'spot' : 'spots'} /> : null}
+            </StatRow>
+          </View>
+        ) : null}
       </View>
       {photoError ? (
         <Text accessibilityRole="alert" style={[styles.error, styles.photoError]}>
@@ -127,8 +113,9 @@ export default function ProfileScreen() {
         </Text>
       ) : null}
 
-      <View style={styles.tiles}>
+      <TileRow>
         <Tile
+          first
           ios="checkmark.seal.fill"
           md="verified"
           title="been"
@@ -136,7 +123,7 @@ export default function ProfileScreen() {
           onPress={() => router.push({ pathname: '/list/[id]', params: { id: 'been' } })}
         />
         <Tile ios="list.star" md="list" title="lists" meta="saved spots" onPress={() => router.push('/lists')} />
-      </View>
+      </TileRow>
 
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
@@ -162,6 +149,7 @@ export default function ProfileScreen() {
   );
 }
 
+/** A big serif number over a tiny tracked label. */
 const useStyles = makeStyles((c) => ({
   content: {
     paddingTop: space.sm,
@@ -180,71 +168,43 @@ const useStyles = makeStyles((c) => ({
   settingsBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
+    marginRight: -8,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroCard: {
-    flexDirection: 'row',
+  hero: {
     alignItems: 'center',
     gap: space.lg,
-    padding: space.lg + 2,
-    borderRadius: radii.lg,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
+    paddingTop: space.sm,
+    paddingBottom: space.xs,
   },
   heroText: {
-    flex: 1,
+    alignItems: 'center',
     gap: 2,
   },
   name: {
     ...type.title,
+    fontSize: 28,
+    lineHeight: 33,
     color: c.text,
   },
   handle: {
     ...type.meta,
     color: c.textMuted,
   },
-  stats: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    marginTop: space.xs + 2,
-  },
-  stat: {
-    ...type.meta,
-    color: c.textMuted,
-  },
-  statBone: {
-    marginVertical: 3,
-  },
-  statNum: {
-    fontFamily: fonts.bold,
-    color: c.text,
-  },
-  dot: {
-    ...type.meta,
-    color: c.textFaint,
+  statsWrap: {
+    marginTop: space.xs,
   },
   section: {
-    gap: space.md,
-  },
-  tiles: {
-    flexDirection: 'row',
     gap: space.md,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 2,
   },
   label: {
-    ...type.label,
+    ...type.eyebrow,
     color: c.textMuted,
   },
   count: {

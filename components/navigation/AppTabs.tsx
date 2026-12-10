@@ -1,13 +1,11 @@
-import { useEffect } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, radii } from '@/constants/theme';
+import { barFill, fonts, radii } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 
 type Tab = { label: string; ios: SFSymbol; md: AndroidSymbol; action?: boolean };
@@ -59,19 +57,10 @@ function PillTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const count = state.routes.filter((route) => TABS[route.name]).length;
   // Five 64pt slots overflow small phones (320pt), so shrink to fit.
   const slot = Math.min(MAX_SLOT, Math.floor((width - SIDE_MARGIN * 2 - PAD * 2 - 2) / Math.max(count, 1)));
-  const x = useSharedValue(state.index * slot);
-
-  useEffect(() => {
-    x.value = withTiming(state.index * slot, { duration: 240, easing: Easing.out(Easing.cubic) });
-  }, [state.index, slot, x]);
-
-  const indicator = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
-  const showIndicator = !TABS[state.routes[state.index]?.name]?.action;
 
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 12) + 4 }]}>
       <View style={styles.bar}>
-        {showIndicator ? <Animated.View style={[styles.indicator, { width: slot }, indicator]} /> : null}
         {state.routes.map((route, index) => {
           const tab = TABS[route.name];
           if (!tab) return null;
@@ -119,26 +108,20 @@ const useStyles = makeStyles((c) => ({
     right: 0,
     alignItems: 'center',
   },
+  // No active pill: the accent tint alone marks the current tab.
   bar: {
     flexDirection: 'row',
     padding: PAD,
     borderRadius: radii.pill,
-    backgroundColor: c.surface,
-    borderWidth: 1,
-    borderColor: c.hairline,
+    backgroundColor: barFill(c),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.scheme === 'dark' ? 'rgba(245,240,235,0.12)' : 'rgba(30,26,22,0.10)',
     shadowColor: '#000',
-    shadowOpacity: c.scheme === 'dark' ? 0.4 : 0.08,
-    shadowRadius: 16,
+    shadowOpacity: c.scheme === 'dark' ? 0.45 : 0.08,
+    shadowRadius: 18,
     shadowOffset: { width: 0, height: 6 },
     elevation: 8,
-  },
-  indicator: {
-    position: 'absolute',
-    top: PAD,
-    left: PAD,
-    height: SLOT_HEIGHT,
-    borderRadius: radii.pill,
-    backgroundColor: c.accentSoft,
+    ...(Platform.OS === 'web' ? ({ backdropFilter: 'blur(24px)' } as object) : null),
   },
   slot: {
     height: SLOT_HEIGHT,

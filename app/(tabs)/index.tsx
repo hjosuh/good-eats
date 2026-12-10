@@ -236,7 +236,7 @@ export default function FeedScreen() {
                 style={styles.locked}
               >
                 <View style={styles.lockBadge}>
-                  <Icon ios="lock.fill" md="lock" color={colors.textMuted} size={20} />
+                  <Icon ios="lock.fill" md="lock" color={colors.accent} size={20} />
                 </View>
                 <Text style={styles.lockedTitle}>post to see today’s feed</Text>
                 <Text style={styles.lockedMeta}>
@@ -325,7 +325,7 @@ function FeedSkeleton() {
             <Bone w={nameWidth} h={11} />
             <Bone w={40} h={9} style={styles.skeletonMeta} />
           </View>
-          <Bone aspect={4 / 5} r={radii.xl} />
+          <Bone aspect={4 / 5} r={radii.md} />
           <Bone w={index ? '46%' : '64%'} h={11} />
         </View>
       ))}
@@ -360,16 +360,14 @@ const useStyles = makeStyles((c) => ({
   },
   strip: {
     paddingHorizontal: gutter,
-    gap: space.sm + 2,
+    gap: 3,
   },
   thumbWrap: {
     width: 60,
     height: 75,
-    borderRadius: radii.md,
+    borderRadius: radii.photo,
     overflow: 'hidden',
     backgroundColor: c.fill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
   },
   thumbImage: {
     width: '100%',
@@ -378,10 +376,7 @@ const useStyles = makeStyles((c) => ({
   addThumb: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: c.hairline,
-    backgroundColor: 'transparent',
+    backgroundColor: c.card,
   },
   rule: {
     height: StyleSheet.hairlineWidth,
@@ -398,10 +393,8 @@ const useStyles = makeStyles((c) => ({
   },
   locked: {
     aspectRatio: 4 / 5,
-    borderRadius: radii.xl,
+    borderRadius: radii.md,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.sm,
@@ -411,7 +404,7 @@ const useStyles = makeStyles((c) => ({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: c.fill,
+    backgroundColor: c.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: space.xs,

@@ -274,7 +274,7 @@ export default function CircleScreen() {
                 first={i === 0}
                 match={r.other ? matches.get(r.other.id) : undefined}
               >
-                <Button label="nudge" size="sm" variant="secondary" onPress={() => setNudgeTarget(r.other ?? null)} />
+                <Button label="nudge" size="sm" variant="plain" onPress={() => setNudgeTarget(r.other ?? null)} />
               </Person>
             ))}
           </Section>
@@ -322,7 +322,7 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.section}>
       <Text style={styles.label}>{label}</Text>
-      <View style={styles.card}>{children}</View>
+      <View>{children}</View>
     </Animated.View>
   );
 }
@@ -363,7 +363,7 @@ function InviteCard({ username }: { username: string }) {
   }
 
   return (
-    <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.card}>
+    <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.invite}>
       <View style={styles.row}>
         <PressableScale
           accessibilityRole="button"
@@ -387,8 +387,8 @@ function InviteCard({ username }: { username: string }) {
         <Button
           label={copied ? 'copied' : 'copy link'}
           size="sm"
-          variant="secondary"
-          icon={copied ? <Icon ios="checkmark" md="check" size={12} color={colors.text} /> : undefined}
+          variant="plain"
+          icon={copied ? <Icon ios="checkmark" md="check" size={12} color={colors.accent} /> : undefined}
           onPress={copy}
         />
       </View>
@@ -477,7 +477,7 @@ function Person({
 const useStyles = makeStyles((c) => ({
   content: {
     paddingTop: space.sm,
-    gap: space.xl,
+    gap: space.xl + 4,
   },
   title: {
     ...type.display,
@@ -485,19 +485,17 @@ const useStyles = makeStyles((c) => ({
     paddingTop: space.xs,
   },
   section: {
-    gap: space.sm,
+    gap: space.xs,
   },
   label: {
-    ...type.label,
+    ...type.eyebrow,
     color: c.textMuted,
-    paddingLeft: 4,
+    paddingBottom: space.xs,
   },
-  card: {
-    borderRadius: radii.lg,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
+  invite: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: c.hairline,
-    paddingHorizontal: space.lg,
   },
   row: {
     minHeight: 66,

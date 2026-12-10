@@ -9,7 +9,7 @@ Food check-ins with your circle on Expo + Supabase. Post whenever you eat; your 
 - expo-camera, expo-image, expo-haptics, expo-notifications (Expo push sent from Postgres via pg_net)
 - Reanimated 4 for motion
 - iOS: native tab bar (Liquid Glass on iOS 26). Android/web: floating pill tab bar. Both use five tabs: Feed, Circle, Eats (opens the camera), Recs, You
-- Light + dark theme (System / Light / Dark in Settings)
+- Light + dark theme (System / Light / Dark in Settings): warm "candlelit" palettes (espresso + saffron dark, cream + terracotta light), Newsreader serif for titles, spot names and scores, DM Sans for everything else
 - Layouts fit phones from 320pt wide up to Pro Max; tablets get a centered phone-width column
 
 ## Run
@@ -269,8 +269,8 @@ Featured lists are set with the sparkle button in the header of a public list, b
 - Eats — the center tab opens Capture instead of switching tabs
 - Recs — the hub, top to bottom:
   - search spots; results nearest first, with your, circle and average scores
-  - an explore map card
-  - been, want-to-try and lists tiles
+  - an explore map row
+  - a been, want-to-try and lists row
   - recs sent to you, with the sender's note
   - your circle loves
   - trending near you
@@ -290,7 +290,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
 - Review — score, text, 2–6 photos (camera or library), up to 5 dishes, price and cuisine; editable and deletable
 - Lists — your been, want-to-try and custom lists, plus shared and featured lists. A list shows ranked spots with scores. Spots are added from a spot's "add to list" sheet. You can edit a list, share it with foodies (they can add spots too), make it public, or feature it (admins)
 - Foodie profile — top spots, all rated spots, their reviews (3 shown, "see all" for the newest 30; the count is their full total) and their lists, visible to everyone; taste match once you are foodies. **add foodie** sends a request; an incoming request shows **accept** and **decline** buttons
-- You — profile card with a tappable profile photo (take, choose, or remove), a spot count, been and lists tiles, month-grouped Memories and a photo Calendar with daily plate counts, where an empty day (today or earlier) is tappable to add a meal you missed; load older months without a 36-post cutoff
+- You — an open profile header with a tappable profile photo (take, choose, or remove) over meal, foodie and spot counts, a been and lists row, month-grouped Memories and a photo Calendar with daily plate counts, where an empty day (today or earlier) is tappable to add a meal you missed; load older months without a 36-post cutoff
 - Settings — a borderless list: username, display name (edit in place), appearance, push alerts (a sheet with a switch per kind), song previews (sound on or off), blocked foodies, legal links + delete account (confirm sheet), sign out, app version
 
 On startup, auth routing waits for both the saved session and that user's profile before choosing
@@ -430,6 +430,7 @@ modules/place-search/ local Expo module: Apple Maps place search, area spots and
 ## Design rules
 
 - **Theme:** build styles with `makeStyles((c) => …)` and the tokens in `constants/theme.ts` (`space`, `gutter` = 20, `radii`, `type`, `motion`). Never hard-code colors; every palette key exists in light and dark.
+- **Editorial look:** type, whitespace and photos carry the hierarchy, not boxes. Lists sit straight on the canvas with hairline dividers (`Card` is a plain wrapper; `TileRow` for segmented stats), with no bordered cards. Serif (`type.display` / `title` / `place` / `figure`) is for screen titles, spot names and numbers; sans for body, handles, meta and buttons; `type.eyebrow` for section labels. Photos use `radii.photo` (5). Scores use `ScoreBadge` (a saffron-tinted pill for 4+, outlined for 3+, quiet below). Repeated row actions are `variant="plain"` accent text buttons. Inputs and segmented controls are borderless warm fills (`TextField tone="raised"` inside sheets). The teal brand color is only for the app icon and launch splash.
 - **Screens:** wrap pages in `Screen` (`scroll`, `tabbed`, `flush`). It pads with `useSafeAreaInsets()` (the native `SafeAreaView` reports no top inset inside the full-screen capture modal), leaves room for the tab bar, and centers content in a column capped at `maxContentWidth` (560).
 - **Widths:** size anything from `useContentWidth()`, not the raw window width, so tablets keep phone proportions. Give a `flex: 1` TextInput `minWidth: 0` or it overflows narrow phones.
 - **Photos:** private bucket, so images load through signed URLs cached in `lib/photos.ts` (cleared on sign out). Use `imageFade()` for expo-image transitions (native only).
