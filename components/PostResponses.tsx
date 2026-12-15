@@ -1158,9 +1158,7 @@ const useStyles = makeStyles((c) => ({
     paddingRight: 10,
     paddingVertical: 4,
     borderRadius: radii.pill,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
+    backgroundColor: c.fill,
     maxWidth: 180,
   },
   mentionChipText: {

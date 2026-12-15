@@ -53,17 +53,17 @@ export function ActivityBell() {
 
 const useStyles = makeStyles((c) => ({
   bell: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: c.card,
+    backgroundColor: c.fill,
   },
   badge: {
     position: 'absolute',
-    top: 2,
-    right: 0,
+    top: 0,
+    right: -2,
     minWidth: 18,
     height: 18,
     borderRadius: 9,

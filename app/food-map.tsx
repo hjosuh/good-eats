@@ -100,7 +100,7 @@ export default function FoodMapScreen() {
 
       {loading ? (
         <Skeleton style={styles.skeleton}>
-          {canShowMap ? <Bone h={300} r={radii.lg} /> : null}
+          {canShowMap ? <Bone h={300} r={radii.md} /> : null}
           {[170, 130, 150].map((w, i) => (
             <Bone key={i} w={w} h={14} />
           ))}
@@ -158,11 +158,11 @@ export default function FoodMapScreen() {
                   accessibilityState={{ selected: active }}
                   pressedScale={0.98}
                   onPress={() => pick(spot)}
-                  style={[styles.row, active && styles.rowActive]}
+                  style={[styles.row, index > 0 && styles.divider]}
                 >
-                  <Text style={[styles.rank, index < 3 && styles.rankTop]}>{index + 1}</Text>
+                  <Text style={[styles.rank, (index < 3 || active) && styles.rankTop]}>{index + 1}</Text>
                   <View style={styles.rowText}>
-                    <Text style={styles.name} numberOfLines={1}>
+                    <Text style={[styles.name, active && styles.nameActive]} numberOfLines={1}>
                       {spot.name.toLowerCase()}
                     </Text>
                     <Text style={styles.meta} numberOfLines={1}>
@@ -204,11 +204,9 @@ const useStyles = makeStyles((c) => ({
   },
   mapCard: {
     height: 300,
-    borderRadius: radii.lg,
+    borderRadius: radii.md,
     overflow: 'hidden',
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
+    backgroundColor: c.fill,
   },
   stale: {
     opacity: 0.6,
@@ -225,7 +223,8 @@ const useStyles = makeStyles((c) => ({
     color: c.textMuted,
   },
   summaryNum: {
-    ...type.label,
+    ...type.figure,
+    fontSize: 17,
     color: c.text,
   },
   hint: {
@@ -236,39 +235,41 @@ const useStyles = makeStyles((c) => ({
   },
   list: {
     flex: 1,
-    marginHorizontal: -space.sm,
   },
   listContent: {
-    paddingHorizontal: space.sm,
-    gap: 2,
+    paddingBottom: space.lg,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    paddingVertical: space.sm + 2,
-    paddingHorizontal: space.sm,
-    borderRadius: radii.md,
+    minHeight: 68,
+    paddingVertical: space.md,
   },
-  rowActive: {
-    backgroundColor: c.card,
+  divider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.hairline,
   },
   rank: {
-    ...type.label,
-    width: 22,
-    textAlign: 'center',
+    ...type.figure,
+    fontSize: 19,
+    width: 26,
     color: c.textFaint,
+    fontVariant: ['tabular-nums'],
   },
   rankTop: {
     color: c.accent,
   },
   rowText: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
   name: {
-    ...type.name,
+    ...type.place,
     color: c.text,
+  },
+  nameActive: {
+    color: c.accent,
   },
   meta: {
     ...type.meta,

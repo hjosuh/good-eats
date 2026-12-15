@@ -4,6 +4,7 @@ import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import { AttachmentRow } from '@/components/AttachmentRow';
 import { PlacePicker } from '@/components/PlacePicker';
 import { SongPicker } from '@/components/SongPicker';
+import { TagFoodiesSheet, withNames } from '@/components/TagFoodiesSheet';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -16,19 +17,24 @@ import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { placeOfPost, type PinnedPlace, type Place } from '@/lib/places';
 import type { Song } from '@/lib/postMetadata';
+import { setPlateTags } from '@/lib/plates';
 import { deletePlate, updatePlate, type PlateEdit } from '@/lib/posts';
+import type { MiniProfile } from '@/lib/recs';
 import type { Post } from '@/lib/types';
 
 type Target = { post: Post };
 type Step = 'menu' | 'edit';
-type Picker = 'place' | 'song' | null;
+type Picker = 'place' | 'song' | 'tags' | null;
 type Draft = {
   caption: string;
   place: Place | null;
   song: Song | null;
+  tags: MiniProfile[];
   /** Set once the location or song is changed, so untouched ones are never rewritten. */
   newPlace?: PinnedPlace | null;
   newSong?: Song | null;
+  /** Set once who you ate with is changed. */
+  newTags?: MiniProfile[];
 };
 
 function draftOf(post: Post): Draft {
@@ -43,11 +49,17 @@ function draftOf(post: Post): Draft {
           artworkUrl: post.apple_music_artwork_url,
         }
       : null,
+    tags: (post.tags ?? []).map((tag) => ({
+      id: tag.user_id,
+      username: tag.profiles?.username ?? 'foodie',
+      display_name: tag.profiles?.display_name ?? null,
+      avatar_url: null,
+    })),
   };
 }
 
 /**
- * The "…" menu on your own plates: edit the caption, location or song, or delete the plate. Render
+ * The "…" menu on your own plates: edit the caption, location, song or who you ate with, or delete the plate. Render
  * `sheet` inside the same tree as the plate (so it stacks over the plate viewer) and call `open(post)`.
  */
 export function usePlateMenu({
@@ -150,8 +162,10 @@ function PlateMenu({
     setError(null);
     try {
       const saved = await updatePlate(post.id, edit);
+      // Tags live in their own table, so they save after the plate; the plate's own edits stand either way.
+      const tags = draft.newTags ? await setPlateTags(post.id, post.tags ?? [], draft.newTags) : post.tags;
       buzz.success();
-      onEdited(saved);
+      onEdited({ ...saved, tags });
       setBusy(null);
       setVisible(false);
     } catch (err) {
@@ -249,6 +263,18 @@ function PlateMenu({
               onPress={() => setPicker('song')}
               onClear={() => setDraft({ ...draft, song: null, newSong: null })}
             />
+            <AttachmentRow
+              tone="raised"
+              ios="person.2"
+              md="group"
+              placeholder="who did you eat with?"
+              title={draft.tags.length ? `with ${withNames(draft.tags.map((t) => t.display_name || t.username))}` : null}
+              detail={draft.tags.length ? 'they see it on their calendar' : null}
+              clearLabel="remove tags"
+              disabled={!!busy}
+              onPress={() => setPicker('tags')}
+              onClear={() => setDraft({ ...draft, tags: [], newTags: [] })}
+            />
           </View>
           <Button label="save changes" loading={busy === 'save'} onPress={save} style={styles.save} />
         </>
@@ -273,6 +299,15 @@ function PlateMenu({
         onClose={() => setPicker(null)}
         onSelect={(chosen) => {
           if (draft) setDraft({ ...draft, song: chosen, newSong: chosen });
+          setPicker(null);
+        }}
+      />
+      <TagFoodiesSheet
+        open={picker === 'tags'}
+        selected={draft?.tags ?? []}
+        onClose={() => setPicker(null)}
+        onDone={(picked) => {
+          if (draft) setDraft({ ...draft, tags: picked, newTags: picked });
           setPicker(null);
         }}
       />

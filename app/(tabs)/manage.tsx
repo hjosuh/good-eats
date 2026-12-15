@@ -253,17 +253,8 @@ export default function CircleScreen() {
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      {!searching && ownUsername && !ownUsername.startsWith('eater_') ? <InviteCard username={ownUsername} /> : null}
-      {!searching && Platform.OS !== 'web' ? (
-        <Button
-          label="find friends from your contacts"
-          variant="secondary"
-          icon={<Icon ios="person.crop.circle.badge.plus" md="contacts" size={15} color={colors.text} />}
-          onPress={() => {
-            buzz.tick();
-            router.push('/find-friends');
-          }}
-        />
+      {!searching ? (
+        <InviteCard username={ownUsername && !ownUsername.startsWith('eater_') ? ownUsername : null} />
       ) : null}
 
       {searching ? (
@@ -388,12 +379,14 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Shares a link that opens Good Eats on your invite; the link can also be copied on its own. */
-function InviteCard({ username }: { username: string }) {
+/** Invite by link (once you have a username) and, on phones, find friends from your contacts. */
+function InviteCard({ username }: { username: string | null }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const link = inviteLink(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', username);
+  const link = username ? inviteLink(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', username) : null;
+  const contacts = Platform.OS !== 'web';
 
   useEffect(
     () => () => {
@@ -403,6 +396,7 @@ function InviteCard({ username }: { username: string }) {
   );
 
   async function share() {
+    if (!username || !link) return;
     buzz.tick();
     try {
       await Share.share({ message: inviteMessage(username, link) });
@@ -412,6 +406,7 @@ function InviteCard({ username }: { username: string }) {
   }
 
   async function copy() {
+    if (!link) return;
     if (!(await copyText(link))) {
       share();
       return;
@@ -422,36 +417,65 @@ function InviteCard({ username }: { username: string }) {
     timer.current = setTimeout(() => setCopied(false), 1600);
   }
 
+  if (!username && !contacts) return null;
+
   return (
     <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.invite}>
-      <View style={styles.row}>
+      {username ? (
+        <View style={styles.row}>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="invite a foodie"
+            accessibilityHint="shares a link that opens good eats on your invite"
+            onPress={share}
+            style={styles.inviteMain}
+          >
+            <View style={styles.inviteIcon}>
+              <Icon ios="person.badge.plus" md="person_add" size={18} color={colors.accent} />
+            </View>
+            <View style={styles.rowText}>
+              <Text style={styles.name} numberOfLines={1}>
+                invite a foodie
+              </Text>
+              <Text style={styles.handle} numberOfLines={1}>
+                send them a link
+              </Text>
+            </View>
+          </PressableScale>
+          <Button
+            label={copied ? 'copied' : 'copy link'}
+            size="sm"
+            variant="plain"
+            icon={copied ? <Icon ios="checkmark" md="check" size={12} color={colors.accent} /> : undefined}
+            onPress={copy}
+          />
+        </View>
+      ) : null}
+      {contacts ? (
         <PressableScale
           accessibilityRole="button"
-          accessibilityLabel="invite a foodie"
-          accessibilityHint="shares a link that opens good eats on your invite"
-          onPress={share}
-          style={styles.inviteMain}
+          accessibilityLabel="find friends from your contacts"
+          pressedScale={0.985}
+          onPress={() => {
+            buzz.tick();
+            router.push('/find-friends');
+          }}
+          style={[styles.row, username ? styles.divider : null]}
         >
           <View style={styles.inviteIcon}>
-            <Icon ios="person.badge.plus" md="person_add" size={18} color={colors.accent} />
+            <Icon ios="person.crop.circle.badge.plus" md="contacts" size={18} color={colors.accent} />
           </View>
           <View style={styles.rowText}>
             <Text style={styles.name} numberOfLines={1}>
-              invite a foodie
+              find friends
             </Text>
             <Text style={styles.handle} numberOfLines={1}>
-              send them a link
+              see who from your contacts is here
             </Text>
           </View>
+          <Icon ios="chevron.right" md="chevron_right" size={15} color={colors.textFaint} />
         </PressableScale>
-        <Button
-          label={copied ? 'copied' : 'copy link'}
-          size="sm"
-          variant="plain"
-          icon={copied ? <Icon ios="checkmark" md="check" size={12} color={colors.accent} /> : undefined}
-          onPress={copy}
-        />
-      </View>
+      ) : null}
     </Animated.View>
   );
 }

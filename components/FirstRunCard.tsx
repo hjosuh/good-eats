@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
@@ -162,10 +162,8 @@ const useStyles = makeStyles((c) => ({
   card: {
     padding: space.lg,
     gap: space.sm,
-    borderRadius: radii.lg,
+    borderRadius: radii.md,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
   },
   head: {
     flexDirection: 'row',
@@ -181,7 +179,9 @@ const useStyles = makeStyles((c) => ({
     backgroundColor: c.accentSoft,
   },
   title: {
-    ...type.name,
+    ...type.place,
+    fontSize: 19,
+    lineHeight: 24,
     color: c.text,
     flex: 1,
   },
