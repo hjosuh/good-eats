@@ -37,9 +37,9 @@ import { monthStart } from '@/lib/memories';
 import type { PinnedPlace } from '@/lib/places';
 import { revealPlateMonth } from '@/lib/plateReveal';
 import type { Song } from '@/lib/postMetadata';
-import { ensurePlace } from '@/lib/recs';
-import { postPhotoPath, supabase } from '@/lib/supabase';
-import { uploadJpeg, type Shot } from '@/lib/upload';
+import type { MiniProfile } from '@/lib/recs';
+import { postPlate } from '@/lib/plateQueue';
+import { prepareJpeg, type Shot } from '@/lib/upload';
 import { activeStop, clampZoom, NO_ZOOM, zoomLabel, zoomStops, type ZoomRange } from '@/lib/zoom';
 
 type Step = 'food' | 'selfie' | 'review';
@@ -62,6 +62,7 @@ export default function CaptureScreen() {
   const [caption, setCaption] = useState('');
   const [place, setPlace] = useState<PinnedPlace | null>(null);
   const [song, setSong] = useState<Song | null>(null);
+  const [tagged, setTagged] = useState<MiniProfile[]>([]);
   const [picker, setPicker] = useState<Picker>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -158,46 +159,32 @@ export default function CaptureScreen() {
     setBusy(true);
     setError(null);
     try {
-      const postId = Crypto.randomUUID();
       // Decided at the moment of posting, so an untouched post still lands on whatever day and meal it is then.
       const filing = filePlate(pickedDay, pickedMeal);
       const { eatenOn } = filing;
-      const foodPath = await uploadJpeg(postPhotoPath(user.id, eatenOn, postId, 'food'), food);
-      const selfiePath = selfie
-        ? await uploadJpeg(postPhotoPath(user.id, eatenOn, postId, 'selfie'), selfie)
-        : null;
-      let placeId: string | null = null;
-      if (place?.ref) {
-        try {
-          placeId = await ensurePlace(place);
-        } catch (err) {
-          console.warn('Could not link the spot:', err);
-        }
-      }
-      const { error: insertError } = await supabase.from('posts').insert({
-        id: postId,
-        user_id: user.id,
-        eaten_on: eatenOn,
-        food_path: foodPath,
-        selfie_path: selfiePath,
-        caption: caption.trim() || null,
-        location_name: place?.name ?? null,
-        location_lat: place?.lat ?? null,
-        location_lng: place?.lng ?? null,
-        location_address: place?.address ?? null,
-        apple_music_url: song?.url ?? null,
-        apple_music_title: song?.title ?? null,
-        apple_music_artist: song?.artist ?? null,
-        apple_music_artwork_url: song?.artworkUrl ?? null,
-        place_id: placeId,
-        local_hour: filing.hour,
+      const [foodJpeg, selfieJpeg] = await Promise.all([
+        prepareJpeg(food),
+        selfie ? prepareJpeg(selfie) : Promise.resolve(null),
+      ]);
+      const outcome = await postPlate({
+        id: Crypto.randomUUID(),
+        userId: user.id,
+        eatenOn,
+        hour: filing.hour,
         backdated: filing.backdated,
+        food: foodJpeg,
+        selfie: selfieJpeg,
+        caption: caption.trim() || null,
+        place,
+        song,
+        tags: tagged.map((t) => t.id),
       });
-      if (insertError) throw insertError;
-      buzz.success();
+      if (outcome === 'queued') buzz.tick();
+      else buzz.success();
       if (params.then === 'back' && router.canGoBack()) {
         router.back();
-      } else if (eatenOn === localDate()) {
+      } else if (eatenOn === localDate() || outcome === 'queued') {
+        // A plate waiting for a connection shows at the top of the feed until it's up.
         router.dismissTo('/(tabs)');
       } else {
         // The plate belongs to a past day, so take them to where it now lives.

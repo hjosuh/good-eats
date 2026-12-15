@@ -3,6 +3,14 @@
     "name": "Good Eats",
     "slug": "good-eats",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/6692e725-9f1d-49b6-9295-fcb8c247b3e3",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "goodeats",
@@ -29,7 +37,8 @@
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECEIVE_BOOT_COMPLETED",
-        "android.permission.VIBRATE"
+        "android.permission.VIBRATE",
+        "android.permission.READ_CONTACTS"
       ],
       "predictiveBackGestureEnabled": false,
       "package": "com.hjosuh.goodeats"
@@ -85,6 +94,13 @@
           "motionUsagePermission": false
         }
       ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "good eats can check your contacts for friends who already use the app. numbers are scrambled on your phone before they're checked, and never stored."
+        }
+      ],
+      "expo-sharing",
       "expo-image",
       [
         "expo-audio",

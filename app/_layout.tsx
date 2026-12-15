@@ -4,10 +4,12 @@ import { isRunningInExpoGo } from 'expo';
 import {
   DarkTheme,
   DefaultTheme,
+  ErrorBoundary as RouterErrorBoundary,
   Stack,
   ThemeProvider as NavThemeProvider,
   useRouter,
   useSegments,
+  type ErrorBoundaryProps,
   type Href,
 } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -29,9 +31,16 @@ import { PushBridge } from '@/components/PushBridge';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { SongPreviewProvider } from '@/contexts/SongPreviewContext';
 import { homeRoute } from '@/lib/invite';
+import { reportError, setReportingUser, withCrashReporting } from '@/lib/monitoring';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
 
-export { ErrorBoundary } from 'expo-router';
+/** Expo Router's error screen, plus a crash report for whatever broke the screen. */
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  useEffect(() => {
+    reportError(props.error, { boundary: 'route' });
+  }, [props.error]);
+  return <RouterErrorBoundary {...props} />;
+}
 
 // The launch screen stays up until the first screen is ready, so nobody sees a spinner or a wrong screen first.
 SplashScreen.preventAutoHideAsync();
@@ -60,6 +69,8 @@ function redirectFor(signedIn: boolean, username: string | null | undefined, seg
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { session, profile, loading } = useAuth();
+  const userId = session?.user.id ?? null;
+  useEffect(() => setReportingUser(userId), [userId]);
   const { colors } = useTheme();
   const segments = useSegments();
   const router = useRouter();
@@ -176,7 +187,7 @@ function ThemedApp() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     DMSans_400Regular,
     DMSans_500Medium,
@@ -200,3 +211,5 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+export default withCrashReporting(RootLayout);
