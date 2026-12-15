@@ -14,10 +14,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { motion, radii, space, type } from '@/constants/theme';
 import { copyText } from '@/lib/clipboard';
+import { confirmDestructive } from '@/lib/confirm';
+import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { inviteLink, inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
 import { peopleYouMayKnow, removeFoodie, tasteMatches, type Suggestion } from '@/lib/recs';
-import { errorText } from '@/lib/copy';
 import { mutualLabel } from '@/lib/scores';
 import { searchFilter } from '@/lib/search';
 import { supabase } from '@/lib/supabase';
@@ -192,22 +193,6 @@ export default function CircleScreen() {
     load();
   }
 
-  async function cancel(row: Row) {
-    loadRequest.current += 1;
-    setError(null);
-    setRows((current) => current.filter((r) => r.id !== row.id));
-    buzz.tick();
-    try {
-      await removeFoodie(row.id);
-    } catch (err) {
-      setRows((current) => [...current, row]);
-      buzz.error();
-      setError(errorText(err, 'could not cancel that request.'));
-      return;
-    }
-    load();
-  }
-
   async function decline(row: Row) {
     loadRequest.current += 1;
     setError(null);
@@ -227,6 +212,31 @@ export default function CircleScreen() {
     load();
   }
 
+  function remove(row: Row) {
+    const name = (row.other?.display_name || row.other?.username || 'this foodie').toLowerCase();
+    buzz.tick();
+    confirmDestructive(
+      `remove ${name}?`,
+      "you'll stop seeing each other's plates. they won't be told.",
+      'remove',
+      async () => {
+        loadRequest.current += 1;
+        setError(null);
+        setRows((current) => current.filter((r) => r.id !== row.id));
+        try {
+          await removeFoodie(row.id);
+          buzz.success();
+        } catch (err) {
+          setRows((current) => [...current, row]);
+          buzz.error();
+          setError(errorText(err, 'could not remove them.'));
+          return;
+        }
+        load();
+      }
+    );
+  }
+
   return (
     <Screen scroll tabbed contentStyle={styles.content}>
       <Text style={styles.title}>circle</Text>
@@ -243,17 +253,8 @@ export default function CircleScreen() {
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      {!searching && ownUsername && !ownUsername.startsWith('eater_') ? <InviteCard username={ownUsername} /> : null}
-      {!searching && Platform.OS !== 'web' ? (
-        <Button
-          label="find friends from your contacts"
-          variant="secondary"
-          icon={<Icon ios="person.crop.circle.badge.plus" md="contacts" size={15} color={colors.text} />}
-          onPress={() => {
-            buzz.tick();
-            router.push('/find-friends');
-          }}
-        />
+      {!searching ? (
+        <InviteCard username={ownUsername && !ownUsername.startsWith('eater_') ? ownUsername : null} />
       ) : null}
 
       {searching ? (
@@ -266,14 +267,12 @@ export default function CircleScreen() {
             const rel = relation(p.id);
             return (
               <Person key={p.id} profile={p} first={i === 0}>
-                {!rel ? (
-                  <Button label="add" size="sm" variant="secondary" onPress={() => add(p)} />
-                ) : rel.status === 'accepted' ? (
-                  <Text style={styles.status}>foodie</Text>
-                ) : rel.addressee_id === user?.id ? (
+                {rel?.status === 'pending' && rel.addressee_id === user?.id ? (
                   <Button label="accept" size="sm" onPress={() => accept(rel)} />
+                ) : rel ? (
+                  <Text style={styles.status}>{rel.status === 'accepted' ? 'foodie' : 'requested'}</Text>
                 ) : (
-                  <Text style={styles.status}>requested</Text>
+                  <Button label="add" size="sm" variant="secondary" onPress={() => add(p)} />
                 )}
               </Person>
             );
@@ -307,7 +306,19 @@ export default function CircleScreen() {
                 first={i === 0}
                 match={r.other ? matches.get(r.other.id) : undefined}
               >
-                <Button label="nudge" size="sm" variant="secondary" onPress={() => setNudgeTarget(r.other ?? null)} />
+                <View style={styles.actions}>
+                  <Button label="nudge" size="sm" variant="plain" onPress={() => setNudgeTarget(r.other ?? null)} />
+                  <PressableScale
+                    accessibilityRole="button"
+                    accessibilityLabel={`remove ${(r.other?.display_name || r.other?.username || 'foodie').toLowerCase()}`}
+                    hitSlop={8}
+                    pressedScale={0.88}
+                    onPress={() => remove(r)}
+                    style={styles.remove}
+                  >
+                    <Icon ios="person.badge.minus" md="person_remove" size={17} color={colors.textMuted} />
+                  </PressableScale>
+                </View>
               </Person>
             ))}
           </Section>
@@ -322,7 +333,7 @@ export default function CircleScreen() {
                     variant="secondary"
                     accessibilityHint="takes back your foodie request"
                     disabled={r.id.startsWith('pending-')}
-                    onPress={() => cancel(r)}
+                    onPress={() => decline(r)}
                   />
                 </Person>
               ))}
@@ -362,18 +373,20 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.section}>
       <Text style={styles.label}>{label}</Text>
-      <View style={styles.card}>{children}</View>
+      <View>{children}</View>
     </Animated.View>
   );
 }
 
 /** Shares a link that opens Good Eats on your invite; the link can also be copied on its own. */
-function InviteCard({ username }: { username: string }) {
+/** Invite by link (once you have a username) and, on phones, find friends from your contacts. */
+function InviteCard({ username }: { username: string | null }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const link = inviteLink(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', username);
+  const link = username ? inviteLink(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', username) : null;
+  const contacts = Platform.OS !== 'web';
 
   useEffect(
     () => () => {
@@ -383,6 +396,7 @@ function InviteCard({ username }: { username: string }) {
   );
 
   async function share() {
+    if (!username || !link) return;
     buzz.tick();
     try {
       await Share.share({ message: inviteMessage(username, link) });
@@ -392,6 +406,7 @@ function InviteCard({ username }: { username: string }) {
   }
 
   async function copy() {
+    if (!link) return;
     if (!(await copyText(link))) {
       share();
       return;
@@ -402,36 +417,65 @@ function InviteCard({ username }: { username: string }) {
     timer.current = setTimeout(() => setCopied(false), 1600);
   }
 
+  if (!username && !contacts) return null;
+
   return (
-    <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.card}>
-      <View style={styles.row}>
+    <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.invite}>
+      {username ? (
+        <View style={styles.row}>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="invite a foodie"
+            accessibilityHint="shares a link that opens good eats on your invite"
+            onPress={share}
+            style={styles.inviteMain}
+          >
+            <View style={styles.inviteIcon}>
+              <Icon ios="person.badge.plus" md="person_add" size={18} color={colors.accent} />
+            </View>
+            <View style={styles.rowText}>
+              <Text style={styles.name} numberOfLines={1}>
+                invite a foodie
+              </Text>
+              <Text style={styles.handle} numberOfLines={1}>
+                send them a link
+              </Text>
+            </View>
+          </PressableScale>
+          <Button
+            label={copied ? 'copied' : 'copy link'}
+            size="sm"
+            variant="plain"
+            icon={copied ? <Icon ios="checkmark" md="check" size={12} color={colors.accent} /> : undefined}
+            onPress={copy}
+          />
+        </View>
+      ) : null}
+      {contacts ? (
         <PressableScale
           accessibilityRole="button"
-          accessibilityLabel="invite a foodie"
-          accessibilityHint="shares a link that opens good eats on your invite"
-          onPress={share}
-          style={styles.inviteMain}
+          accessibilityLabel="find friends from your contacts"
+          pressedScale={0.985}
+          onPress={() => {
+            buzz.tick();
+            router.push('/find-friends');
+          }}
+          style={[styles.row, username ? styles.divider : null]}
         >
           <View style={styles.inviteIcon}>
-            <Icon ios="person.badge.plus" md="person_add" size={18} color={colors.accent} />
+            <Icon ios="person.crop.circle.badge.plus" md="contacts" size={18} color={colors.accent} />
           </View>
           <View style={styles.rowText}>
             <Text style={styles.name} numberOfLines={1}>
-              invite a foodie
+              find friends
             </Text>
             <Text style={styles.handle} numberOfLines={1}>
-              send them a link
+              see who from your contacts is here
             </Text>
           </View>
+          <Icon ios="chevron.right" md="chevron_right" size={15} color={colors.textFaint} />
         </PressableScale>
-        <Button
-          label={copied ? 'copied' : 'copy link'}
-          size="sm"
-          variant="secondary"
-          icon={copied ? <Icon ios="checkmark" md="check" size={12} color={colors.text} /> : undefined}
-          onPress={copy}
-        />
-      </View>
+      ) : null}
     </Animated.View>
   );
 }
@@ -517,7 +561,7 @@ function Person({
 const useStyles = makeStyles((c) => ({
   content: {
     paddingTop: space.sm,
-    gap: space.xl,
+    gap: space.xl + 4,
   },
   title: {
     ...type.display,
@@ -525,19 +569,17 @@ const useStyles = makeStyles((c) => ({
     paddingTop: space.xs,
   },
   section: {
-    gap: space.sm,
+    gap: space.xs,
   },
   label: {
-    ...type.label,
+    ...type.eyebrow,
     color: c.textMuted,
-    paddingLeft: 4,
+    paddingBottom: space.xs,
   },
-  card: {
-    borderRadius: radii.lg,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
+  invite: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: c.hairline,
-    paddingHorizontal: space.lg,
   },
   row: {
     minHeight: 66,
@@ -567,6 +609,12 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
+  },
+  remove: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   inviteMain: {
     flex: 1,

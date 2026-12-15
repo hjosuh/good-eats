@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
-import { RefreshControl, Text, View } from 'react-native';
+import { RefreshControl, Text } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { ListFormSheet } from '@/components/recs/ListFormSheet';
-import { EmptyNote, ErrorLine, IconButton, ListShelf, Section, StackHeader, Tile } from '@/components/recs/kit';
+import { EmptyNote, ErrorLine, IconButton, ListShelf, Section, StackHeader, Tile, TileRow } from '@/components/recs/kit';
 import { Screen } from '@/components/ui/Screen';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
@@ -88,12 +88,13 @@ export default function ListsScreen() {
 
       {lists === null ? (
         <Skeleton style={styles.tiles}>
-          <Bone w="48%" h={84} r={radii.lg} />
-          <Bone w="48%" h={84} r={radii.lg} />
+          <Bone w="46%" h={40} r={radii.sm} />
+          <Bone w="46%" h={40} r={radii.sm} />
         </Skeleton>
       ) : (
-        <View style={styles.tiles}>
+        <TileRow>
           <Tile
+            first
             ios="checkmark.seal.fill"
             md="verified"
             title="been"
@@ -112,7 +113,7 @@ export default function ListsScreen() {
               })
             }
           />
-        </View>
+        </TileRow>
       )}
       <ErrorLine text={error} />
 
@@ -169,6 +170,6 @@ const useStyles = makeStyles((c) => ({
   tiles: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: space.md,
+    paddingVertical: space.md,
   },
 }));

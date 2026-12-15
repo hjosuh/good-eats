@@ -14,6 +14,7 @@ import {
   PlaceRowsSkeleton,
   Section,
   Tile,
+  TileRow,
 } from '@/components/recs/kit';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
@@ -210,14 +211,15 @@ export default function RecsScreen() {
           <ExploreCard />
 
           {hub.been === null && hub.want === null ? (
-            <Skeleton style={styles.tiles}>
-              <Bone w="31%" h={84} r={radii.lg} />
-              <Bone w="31%" h={84} r={radii.lg} />
-              <Bone w="31%" h={84} r={radii.lg} />
+            <Skeleton style={styles.tilesSkeleton}>
+              <Bone w="28%" h={40} r={radii.sm} />
+              <Bone w="28%" h={40} r={radii.sm} />
+              <Bone w="28%" h={40} r={radii.sm} />
             </Skeleton>
           ) : (
-            <View style={styles.tiles}>
+            <TileRow>
               <Tile
+                first
                 ios="checkmark.seal.fill"
                 md="verified"
                 title="been"
@@ -232,7 +234,7 @@ export default function RecsScreen() {
                 onPress={() => router.push({ pathname: '/list/[id]', params: { id: hub.want?.id ?? 'want' } })}
               />
               <Tile ios="list.star" md="list" title="lists" meta="all lists" onPress={() => router.push('/lists')} />
-            </View>
+            </TileRow>
           )}
           <ErrorLine text={error} />
 
@@ -365,13 +367,13 @@ function ExploreCard() {
       style={styles.explore}
     >
       <View style={styles.exploreIcon}>
-        <Icon ios="map.fill" md="map" size={20} color={colors.onAccent} />
+        <Icon ios="map.fill" md="map" size={18} color={colors.accent} />
       </View>
       <View style={styles.flex}>
         <Text style={styles.exploreTitle}>explore the map</Text>
         <Text style={styles.exploreBody}>every rated spot around you, scored by your circle</Text>
       </View>
-      <Icon ios="chevron.right" md="chevron_right" size={14} color={colors.accent} />
+      <Icon ios="chevron.right" md="chevron_right" size={14} color={colors.textFaint} />
     </PressableScale>
   );
 }
@@ -522,18 +524,16 @@ function ReviewsSkeleton() {
       {[0, 1].map((i) => (
         <View key={i} style={[styles.reviewBone, i > 0 && styles.divider]}>
           <View style={styles.reviewBoneHead}>
-            <Bone w={32} h={32} r={16} />
-            <View style={styles.flexGap}>
-              <Bone w={120} h={11} />
-              <Bone w={80} h={9} />
-            </View>
+            <Bone w={[150, 118][i]} h={16} />
+            <Bone w={42} h={28} r={14} />
+          </View>
+          <Bone aspect={4 / 3} r={radii.photo} />
+          <View style={styles.reviewBoneAuthor}>
+            <Bone w={24} h={24} r={12} />
+            <Bone w={110} h={10} />
           </View>
           <Bone w="92%" h={10} />
           <Bone w="70%" h={10} />
-          <View style={styles.reviewBonePhotos}>
-            <Bone w={96} h={96} r={radii.md} />
-            <Bone w={96} h={96} r={radii.md} />
-          </View>
         </View>
       ))}
     </Skeleton>
@@ -543,7 +543,7 @@ function ReviewsSkeleton() {
 const useStyles = makeStyles((c) => ({
   content: {
     paddingTop: space.sm,
-    gap: space.xl,
+    gap: space.xl + 4,
   },
   topBar: {
     flexDirection: 'row',
@@ -559,20 +559,20 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    padding: space.lg,
-    borderRadius: radii.lg,
-    backgroundColor: c.accentSoft,
+    paddingVertical: space.xs,
   },
   exploreIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: c.accent,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: c.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   exploreTitle: {
-    ...type.name,
+    ...type.place,
+    fontSize: 19,
+    lineHeight: 24,
     color: c.text,
   },
   exploreBody: {
@@ -582,27 +582,23 @@ const useStyles = makeStyles((c) => ({
   flex: {
     flex: 1,
   },
-  flexGap: {
-    flex: 1,
-    gap: 6,
-  },
-  tiles: {
+  tilesSkeleton: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: space.md,
+    justifyContent: 'space-around',
+    paddingVertical: space.md,
   },
   inbox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    paddingVertical: space.md,
+    paddingVertical: space.md + 2,
   },
   divider: {
     borderTopWidth: 0.5,
     borderTopColor: c.hairline,
   },
   inboxName: {
-    ...type.name,
+    ...type.place,
     color: c.text,
   },
   inboxMeta: {
@@ -624,7 +620,8 @@ const useStyles = makeStyles((c) => ({
     justifyContent: 'center',
   },
   match: {
-    ...type.name,
+    ...type.figure,
+    fontSize: 20,
     color: c.accent,
   },
   opening: {
@@ -637,18 +634,17 @@ const useStyles = makeStyles((c) => ({
     paddingVertical: space.lg,
   },
   reviewBone: {
-    paddingVertical: space.lg,
-    gap: space.sm,
+    paddingVertical: space.xl,
+    gap: space.md,
   },
   reviewBoneHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    marginBottom: 4,
+    justifyContent: 'space-between',
   },
-  reviewBonePhotos: {
+  reviewBoneAuthor: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: space.sm,
-    marginTop: 4,
   },
 }));

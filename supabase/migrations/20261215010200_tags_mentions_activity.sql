@@ -323,6 +323,9 @@ create table private.contact_lookups (
   created_at timestamptz not null default now()
 );
 create index contact_lookups_user_idx on private.contact_lookups (user_id, created_at desc);
+-- Unreachable from the API (private schema), but RLS stays on as a second lock, as the SQL editor applies it.
+-- find_foodies_by_phone runs as the table's owner, so it isn't affected.
+alter table private.contact_lookups enable row level security;
 
 create or replace function public.find_foodies_by_phone(p_hashes text[])
 returns table (id uuid, username text, display_name text, avatar_url text)

@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen, useTabBarSpace } from '@/components/ui/Screen';
-import { Segmented } from '@/components/ui/Segmented';
 import { ActivityBell } from '@/components/ActivityBell';
 import { WaitingPlates } from '@/components/WaitingPlates';
 import { FirstRunCard } from '@/components/FirstRunCard';
@@ -22,7 +21,7 @@ import { gutter, imageFade, motion, radii, space, type } from '@/constants/theme
 import { useSafetySheet } from '@/components/SafetySheet';
 import { buzz } from '@/lib/haptics';
 import { errorText } from '@/lib/copy';
-import { addDays, localDate } from '@/lib/meals';
+import { localDate } from '@/lib/meals';
 import { onPlatePosted } from '@/lib/plateQueue';
 import { signPaths } from '@/lib/photos';
 import { mostVisible } from '@/lib/songPreview';
@@ -44,15 +43,12 @@ export default function FeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ id: string; own: boolean; action?: ResponseAction } | null>(null);
-  const [day, setDay] = useState<'today' | 'yesterday'>('today');
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   // Plates that arrived live since the feed last loaded; tapping the pill shows them.
   const [fresh, setFresh] = useState(0);
   const lastLoad = useRef(0);
   const dirty = useRef(true);
-  const dayRef = useRef(day);
-  dayRef.current = day;
   const [visibleId, setVisibleId] = useState<string | null>(null);
   const songOwner = useId();
   const focused = useIsFocused();
@@ -65,8 +61,7 @@ export default function FeedScreen() {
   const load = useCallback(
     async (opts: { more?: boolean } = {}) => {
       if (!user) return;
-      const today = localDate();
-      const date = dayRef.current === 'today' ? today : addDays(today, -1);
+      const date = localDate();
       const offset = opts.more ? postsRef.current.length : 0;
       try {
         const [mineRes, friendsRes] = await Promise.all([
@@ -151,17 +146,6 @@ export default function FeedScreen() {
     }, [load])
   );
 
-  const shownDay = useRef(day);
-  useEffect(() => {
-    if (shownDay.current === day) return;
-    shownDay.current = day;
-    setLoaded(false);
-    setPosts([]);
-    setMine([]);
-    setFresh(0);
-    load();
-  }, [day, load]);
-
   // Back from the background, or a plate of yours just went up (perhaps from the offline queue).
   useEffect(() => {
     const appState = AppState.addEventListener('change', (state) => {
@@ -180,7 +164,7 @@ export default function FeedScreen() {
   // Live: new plates from your circle today. Realtime only delivers rows you're allowed to read, so this
   // stays quiet until you've posted.
   useEffect(() => {
-    if (!user || day !== 'today') return;
+    if (!user) return;
     const today = localDate();
     const channel = supabase
       .channel(`feed:${user.id}`)
@@ -205,10 +189,9 @@ export default function FeedScreen() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user, day]);
+  }, [user]);
 
   const unlocked = mine.length > 0;
-  const yesterday = day === 'yesterday';
 
   // The post filling the screen gets its song played.
   const pickVisible = useCallback(() => {
@@ -228,8 +211,6 @@ export default function FeedScreen() {
   const visibleSong = posts.find((post) => post.id === visibleId)?.apple_music_url;
   useSongFocus(songOwner, visibleSong, focused && unlocked);
   const openCamera = () => router.push('/capture');
-  const openYesterday = () =>
-    router.push({ pathname: '/capture', params: { date: addDays(localDate(), -1) } });
   const myName = profile?.display_name || profile?.username || 'you';
 
   function openViewer(id: string, own: boolean, action?: ResponseAction) {
@@ -283,19 +264,8 @@ export default function FeedScreen() {
         <ActivityBell />
       </View>
 
-      <View style={styles.dayRow}>
-        <Segmented
-          options={[
-            { value: 'today', label: 'today' },
-            { value: 'yesterday', label: 'yesterday' },
-          ]}
-          value={day}
-          onChange={setDay}
-        />
-      </View>
-
-      {day === 'today' ? <WaitingPlates /> : null}
-      {day === 'today' && loaded ? <FirstRunCard posted={unlocked} foodies={friendCount} /> : null}
+      <WaitingPlates />
+      {loaded ? <FirstRunCard posted={unlocked} foodies={friendCount} /> : null}
 
       {!loaded ? (
         <FeedSkeleton />
@@ -323,9 +293,9 @@ export default function FeedScreen() {
                 ))}
                 <PressableScale
                   accessibilityRole="button"
-                  accessibilityLabel={yesterday ? 'add another plate for yesterday' : 'post another meal'}
+                  accessibilityLabel="post another meal"
                   pressedScale={0.94}
-                  onPress={yesterday ? openYesterday : openCamera}
+                  onPress={openCamera}
                   style={[styles.thumbWrap, styles.addThumb]}
                 >
                   <Icon ios="plus" md="add" color={colors.textMuted} size={20} />
@@ -337,29 +307,21 @@ export default function FeedScreen() {
             <Animated.View exiting={FadeOut.duration(motion.exit)} style={styles.lockedWrap}>
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel={yesterday ? 'add a plate for yesterday to see it' : 'post to unlock today’s feed'}
+                accessibilityLabel="post to unlock today’s feed"
                 pressedScale={0.985}
-                onPress={yesterday ? openYesterday : openCamera}
+                onPress={openCamera}
                 style={styles.locked}
               >
                 <View style={styles.lockBadge}>
-                  <Icon ios="lock.fill" md="lock" color={colors.textMuted} size={20} />
+                  <Icon ios="lock.fill" md="lock" color={colors.accent} size={20} />
                 </View>
-                <Text style={styles.lockedTitle}>
-                  {yesterday ? 'you didn’t post yesterday' : 'post to see today’s feed'}
-                </Text>
+                <Text style={styles.lockedTitle}>post to see today’s feed</Text>
                 <Text style={styles.lockedMeta}>
                   {circlePosted > 0
-                    ? `${circlePosted} ${circlePosted === 1 ? 'foodie' : 'foodies'} posted${yesterday ? ' yesterday' : ''}`
-                    : yesterday
-                      ? 'add what you ate to see your circle’s plates'
-                      : 'your circle sees it when you do'}
+                    ? `${circlePosted} ${circlePosted === 1 ? 'foodie has' : 'foodies have'} posted`
+                    : 'your circle sees it when you do'}
                 </Text>
-                <Button
-                  label={yesterday ? 'add a plate for yesterday' : 'open camera'}
-                  onPress={yesterday ? openYesterday : openCamera}
-                  style={styles.lockedButton}
-                />
+                <Button label="open camera" onPress={openCamera} style={styles.lockedButton} />
               </PressableScale>
             </Animated.View>
           )}
@@ -369,11 +331,7 @@ export default function FeedScreen() {
           {unlocked && posts.length === 0 ? (
             <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.empty}>
               <Text style={styles.emptyText}>
-                {friendCount === 0
-                  ? 'no one in your circle yet'
-                  : yesterday
-                    ? 'no one else posted yesterday'
-                    : 'no one else has posted yet'}
+                {friendCount === 0 ? 'no one in your circle yet' : 'no one else has posted yet'}
               </Text>
               <Button
                 variant="plain"
@@ -478,7 +436,7 @@ function FeedSkeleton() {
             <Bone w={nameWidth} h={11} />
             <Bone w={40} h={9} style={styles.skeletonMeta} />
           </View>
-          <Bone aspect={4 / 5} r={radii.xl} />
+          <Bone aspect={4 / 5} r={radii.md} />
           <Bone w={index ? '46%' : '64%'} h={11} />
         </View>
       ))}
@@ -513,16 +471,14 @@ const useStyles = makeStyles((c) => ({
   },
   strip: {
     paddingHorizontal: gutter,
-    gap: space.sm + 2,
+    gap: 3,
   },
   thumbWrap: {
     width: 60,
     height: 75,
-    borderRadius: radii.md,
+    borderRadius: radii.photo,
     overflow: 'hidden',
     backgroundColor: c.fill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
   },
   thumbImage: {
     width: '100%',
@@ -531,14 +487,7 @@ const useStyles = makeStyles((c) => ({
   addThumb: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: c.hairline,
-    backgroundColor: 'transparent',
-  },
-  dayRow: {
-    paddingHorizontal: gutter,
-    marginBottom: space.lg,
+    backgroundColor: c.card,
   },
   freshWrap: {
     alignItems: 'center',
@@ -576,10 +525,8 @@ const useStyles = makeStyles((c) => ({
   },
   locked: {
     aspectRatio: 4 / 5,
-    borderRadius: radii.xl,
+    borderRadius: radii.md,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.sm,
@@ -589,7 +536,7 @@ const useStyles = makeStyles((c) => ({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: c.fill,
+    backgroundColor: c.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: space.xs,

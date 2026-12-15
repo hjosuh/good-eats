@@ -317,34 +317,6 @@ export function PostResponses({
     }
   }
 
-  /** Takes your reaction back, selfie and all. */
-  async function removeReaction() {
-    if (!user || isOwner || savingReaction || !ownReaction) return;
-    const previous = ownReaction;
-    setError(null);
-    setSavingReaction(true);
-    setShot(null);
-    setSelfieOpen(false);
-    setEditingReaction(false);
-    putOwnReaction(null);
-    buzz.tick();
-    try {
-      const { error: deleteError } = await supabase
-        .from('post_reactions')
-        .delete()
-        .eq('post_id', postId)
-        .eq('user_id', user.id);
-      if (deleteError) throw deleteError;
-      if (previous.photo_path) await removePhoto(previous.photo_path);
-    } catch (err) {
-      putOwnReaction(previous);
-      buzz.error();
-      setError(errorText(err, 'could not remove your reaction.'));
-    } finally {
-      setSavingReaction(false);
-    }
-  }
-
   async function moreComments() {
     setPaging(true);
     setError(null);
@@ -476,6 +448,33 @@ export function PostResponses({
     } finally {
       setSavingReaction(false);
       setPhotoPending(false);
+    }
+  }
+
+  async function removeReaction() {
+    const previous = ownReaction;
+    if (!user || isOwner || savingReaction || !previous) return;
+    setError(null);
+    setSavingReaction(true);
+    putOwnReaction(null);
+    setShot(null);
+    setSelfieOpen(false);
+    setEditingReaction(false);
+    buzz.tick();
+    try {
+      const { error: deleteError } = await supabase
+        .from('post_reactions')
+        .delete()
+        .eq('post_id', postId)
+        .eq('user_id', user.id);
+      if (deleteError) throw deleteError;
+      if (previous.photo_path) await removePhoto(previous.photo_path);
+    } catch (err) {
+      putOwnReaction(previous);
+      buzz.error();
+      setError(errorText(err, 'could not remove your reaction.'));
+    } finally {
+      setSavingReaction(false);
     }
   }
 
@@ -698,14 +697,14 @@ export function PostResponses({
               </View>
 
               {selfieOpen ? null : (
-                <View style={styles.composerFooter}>
+                <View style={[styles.composerFooter, ownReaction && styles.composerFooterSplit]}>
                   {ownReaction ? (
                     <Button
                       label="remove"
+                      variant="danger"
                       size="sm"
-                      variant="secondary"
-                      accessibilityHint="takes your reaction back"
                       disabled={savingReaction}
+                      accessibilityLabel="remove your reaction"
                       onPress={removeReaction}
                     />
                   ) : null}
@@ -1042,8 +1041,6 @@ const useStyles = makeStyles((c) => ({
     padding: space.md,
     borderRadius: radii.lg,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
     gap: space.md,
   },
   composerTop: {
@@ -1103,6 +1100,9 @@ const useStyles = makeStyles((c) => ({
     justifyContent: 'flex-end',
     gap: space.sm,
   },
+  composerFooterSplit: {
+    justifyContent: 'space-between',
+  },
   earlierLink: {
     fontFamily: fonts.medium,
     fontSize: 12.5,
@@ -1158,9 +1158,7 @@ const useStyles = makeStyles((c) => ({
     paddingRight: 10,
     paddingVertical: 4,
     borderRadius: radii.pill,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
+    backgroundColor: c.fill,
     maxWidth: 180,
   },
   mentionChipText: {
@@ -1183,15 +1181,12 @@ const useStyles = makeStyles((c) => ({
     paddingVertical: 4,
     borderRadius: radii.pill,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
   commentInputFocused: {
-    borderColor: c.textFaint,
-    backgroundColor: c.surface,
+    backgroundColor: c.fill,
   },
   commentInput: {
     flex: 1,

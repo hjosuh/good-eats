@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/contexts/AuthContext';
@@ -54,7 +54,7 @@ export function WaitingPlates() {
                   <Button
                     label="try now"
                     size="sm"
-                    variant="secondary"
+                    variant="plain"
                     onPress={async () => {
                       buzz.tick();
                       setBusy(plate.id);
@@ -65,7 +65,7 @@ export function WaitingPlates() {
                   <Button
                     label="discard"
                     size="sm"
-                    variant="plain"
+                    variant="danger"
                     onPress={() =>
                       confirmDestructive('discard this plate?', 'its photos are deleted from your phone.', 'discard', () => {
                         buzz.tick();
@@ -93,15 +93,13 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     gap: space.md,
     padding: space.md,
-    borderRadius: radii.lg,
+    borderRadius: radii.md,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
   },
   thumb: {
     width: 56,
     height: 70,
-    borderRadius: radii.md,
+    borderRadius: radii.photo,
     backgroundColor: c.fill,
   },
   text: {

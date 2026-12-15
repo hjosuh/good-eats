@@ -40,6 +40,7 @@ import { revealPlateMonth } from '@/lib/plateReveal';
 import type { Song } from '@/lib/postMetadata';
 import type { MiniProfile } from '@/lib/recs';
 import { postPlate } from '@/lib/plateQueue';
+import { UUID } from '@/lib/scores';
 import { prepareJpeg, type Shot } from '@/lib/upload';
 import { activeStop, clampZoom, NO_ZOOM, zoomLabel, zoomStops, type ZoomRange } from '@/lib/zoom';
 
@@ -52,8 +53,9 @@ export default function CaptureScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { user, profile } = useAuth();
-  // `then=back` returns to the screen that opened the camera (a locked plate) instead of the feed.
   const params = useLocalSearchParams<{ date?: string; then?: string }>();
+  // Set when posting to unlock a foodie's plate, so posting goes back to that plate instead of home.
+  const thenPost = typeof params.then === 'string' && UUID.test(params.then) ? params.then.toLowerCase() : null;
   const cameraRef = useRef<CameraView>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<'back' | 'front'>('back');
@@ -183,8 +185,9 @@ export default function CaptureScreen() {
       });
       if (outcome === 'queued') buzz.tick();
       else buzz.success();
-      if (params.then === 'back' && router.canGoBack()) {
-        router.back();
+      if (thenPost && outcome === 'posted') {
+        if (router.canGoBack()) router.back();
+        else router.replace({ pathname: '/post/[id]', params: { id: thenPost } });
       } else if (eatenOn === localDate() || outcome === 'queued') {
         // A plate waiting for a connection shows at the top of the feed until it's up.
         router.dismissTo('/(tabs)');
@@ -791,8 +794,6 @@ const useStyles = makeStyles((c) => ({
     height: 38,
     borderRadius: 19,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -827,8 +828,6 @@ const useStyles = makeStyles((c) => ({
     paddingVertical: 7,
     borderRadius: radii.pill,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
   },
   reviewMeta: {
     ...type.meta,
@@ -847,8 +846,6 @@ const useStyles = makeStyles((c) => ({
   captionWrap: {
     borderRadius: radii.md,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
     paddingHorizontal: space.lg,
   },
   attachments: { gap: space.sm },

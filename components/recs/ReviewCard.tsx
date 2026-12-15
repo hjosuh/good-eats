@@ -8,8 +8,9 @@ import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { ScoreBadge } from '@/components/recs/kit';
 import { useSafetySheet } from '@/components/SafetySheet';
+import { useContentWidth } from '@/components/ui/Screen';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, imageFade, radii, space, type } from '@/constants/theme';
+import { fonts, gutter, imageFade, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { timeAgo } from '@/lib/meals';
 import { personName, reviewPhotoUrl } from '@/lib/recs';
@@ -31,8 +32,7 @@ export type ReviewCardData = {
   foodie?: boolean;
 };
 
-const PHOTO_W = 132;
-const PHOTO_H = 168;
+const PHOTO_GAP = 3;
 
 export function ReviewCard({
   review,
@@ -51,112 +51,169 @@ export function ReviewCard({
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const column = useContentWidth() - gutter * 2;
   const [viewing, setViewing] = useState<number | null>(null);
   const name = personName({ display_name: review.displayName, username: review.username });
   const linked = !review.mine && linkAuthor;
   const safety = useSafetySheet(() => onHidden?.());
+  const place = review.place;
+  const count = review.photos.length;
+  // Three or more photos: a big lead photo beside two stacked ones, all inside the column.
+  const lead = Math.round(((column - PHOTO_GAP) * 2) / 3);
+  const side = { width: column - lead - PHOTO_GAP, height: (lead - PHOTO_GAP) / 2 };
+
+  const photo = (path: string, i: number, size: { width: number; height: number }, more = 0) => (
+    <PressableScale
+      key={path}
+      accessibilityRole="imagebutton"
+      accessibilityLabel={more ? `photo ${i + 1} of ${count}, ${more} more` : `photo ${i + 1} of ${count}`}
+      pressedScale={0.98}
+      onPress={() => {
+        buzz.tick();
+        setViewing(i);
+      }}
+    >
+      <Image
+        source={{ uri: reviewPhotoUrl(path) }}
+        style={[styles.photo, size]}
+        contentFit="cover"
+        transition={imageFade(160)}
+        recyclingKey={path}
+      />
+      {more ? (
+        <View style={[styles.more, size]}>
+          <Text style={styles.moreText}>+{more}</Text>
+        </View>
+      ) : null}
+    </PressableScale>
+  );
+
+  // Away from its spot (recs, profiles), tapping the review opens it on the spot's page.
+  const openReview = place
+    ? () => {
+        buzz.tick();
+        router.push({ pathname: '/place/[id]', params: { id: place.id, review: review.id } });
+      }
+    : null;
+
+  const author = (
+    <PressableScale
+      accessibilityRole={linked ? 'link' : undefined}
+      accessibilityLabel={linked ? `open ${name}'s profile` : name}
+      pressedScale={linked ? 0.97 : 1}
+      disabled={!linked}
+      onPress={() => {
+        if (!linked) return;
+        buzz.tick();
+        router.push({ pathname: '/foodie/[id]', params: { id: review.userId } });
+      }}
+      style={styles.who}
+    >
+      <Avatar name={name} path={review.avatarUrl} size={place ? 24 : 30} />
+      <Text style={styles.name} numberOfLines={1}>
+        {review.mine ? 'you' : name}
+        {review.foodie && !review.mine ? <Text style={styles.foodie}> · foodie</Text> : null}
+        <Text style={styles.when}>{`  ·  ${timeAgo(review.createdAt)}`}</Text>
+      </Text>
+    </PressableScale>
+  );
+
+  const actions = (
+    <>
+      {review.mine && onEdit ? (
+        <PressableScale accessibilityRole="button" accessibilityLabel="edit your review" hitSlop={8} onPress={onEdit}>
+          <Text style={styles.edit}>edit</Text>
+        </PressableScale>
+      ) : null}
+      {!place ? <ScoreBadge score={review.score} size="sm" /> : null}
+      {!review.mine && onHidden ? (
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel={`report or block ${name}`}
+          hitSlop={10}
+          pressedScale={0.9}
+          onPress={() => safety.open({ type: 'review', id: review.id, userId: review.userId, name })}
+        >
+          <Icon ios="ellipsis" md="more_horiz" size={16} color={colors.textMuted} />
+        </PressableScale>
+      ) : null}
+    </>
+  );
 
   return (
     <View style={[styles.card, !first && styles.divider]}>
-      {review.place ? (
-        <PressableScale
-          accessibilityRole="link"
-          accessibilityLabel={`open ${review.place.name}`}
-          hitSlop={6}
-          onPress={() => {
-            buzz.tick();
-            router.push({ pathname: '/place/[id]', params: { id: review.place!.id } });
-          }}
-          style={styles.placeLink}
-        >
-          <Icon ios="mappin" md="location_on" size={12} color={colors.accent} />
-          <Text style={styles.placeName} numberOfLines={1}>
-            {review.place.name.toLowerCase()}
-          </Text>
-        </PressableScale>
-      ) : null}
-
-      <View style={styles.head}>
-        <PressableScale
-          accessibilityRole={linked ? 'link' : undefined}
-          accessibilityLabel={linked ? `open ${name}'s profile` : name}
-          pressedScale={linked ? 0.97 : 1}
-          disabled={!linked}
-          onPress={() => {
-            if (!linked) return;
-            buzz.tick();
-            router.push({ pathname: '/foodie/[id]', params: { id: review.userId } });
-          }}
-          style={styles.who}
-        >
-          <Avatar name={name} path={review.avatarUrl} size={32} />
-          <View style={styles.whoText}>
-            <Text style={styles.name} numberOfLines={1}>
-              {review.mine ? 'you' : name}
-              {review.foodie && !review.mine ? <Text style={styles.foodie}> · foodie</Text> : null}
-            </Text>
-            <Text style={styles.when}>{timeAgo(review.createdAt)}</Text>
-          </View>
-        </PressableScale>
-        {review.mine && onEdit ? (
-          <PressableScale accessibilityRole="button" accessibilityLabel="edit your review" hitSlop={8} onPress={onEdit}>
-            <Text style={styles.edit}>edit</Text>
-          </PressableScale>
-        ) : null}
-        <ScoreBadge score={review.score} size="sm" />
-        {!review.mine && onHidden ? (
+      {place ? (
+        <View style={styles.placeHead}>
           <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel={`report or block ${name}`}
-            hitSlop={10}
-            pressedScale={0.9}
-            onPress={() => safety.open({ type: 'review', id: review.id, userId: review.userId, name })}
+            accessibilityRole="link"
+            accessibilityLabel={`open ${place.name}`}
+            hitSlop={6}
+            pressedScale={0.98}
+            onPress={() => {
+              buzz.tick();
+              router.push({ pathname: '/place/[id]', params: { id: place.id } });
+            }}
+            style={styles.placeLink}
           >
-            <Icon ios="ellipsis" md="more_horiz" size={16} color={colors.textMuted} />
+            <Text style={styles.placeName} numberOfLines={2}>
+              {place.name.toLowerCase()}
+            </Text>
           </PressableScale>
-        ) : null}
-      </View>
+          <ScoreBadge score={review.score} size="sm" />
+        </View>
+      ) : (
+        <View style={styles.head}>
+          {author}
+          {actions}
+        </View>
+      )}
 
-      {review.body ? <Text style={styles.body}>{review.body}</Text> : null}
-
-      {review.photos.length ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.photos}
-          style={styles.photoScroll}
-        >
-          {review.photos.map((path, i) => (
-            <PressableScale
-              key={path}
-              accessibilityRole="imagebutton"
-              accessibilityLabel={`photo ${i + 1} of ${review.photos.length}`}
-              pressedScale={0.97}
-              onPress={() => {
-                buzz.tick();
-                setViewing(i);
-              }}
-            >
-              <Image
-                source={{ uri: reviewPhotoUrl(path) }}
-                style={styles.photo}
-                contentFit="cover"
-                transition={imageFade(160)}
-                recyclingKey={path}
-              />
-            </PressableScale>
-          ))}
-        </ScrollView>
+      {count === 1 ? (
+        photo(review.photos[0], 0, { width: column, height: Math.round((column * 3) / 4) })
+      ) : count === 2 ? (
+        <View style={styles.pair}>
+          {review.photos.map((path, i) => {
+            const width = (column - PHOTO_GAP) / 2;
+            return photo(path, i, { width, height: Math.round(width * 1.25) });
+          })}
+        </View>
+      ) : count > 2 ? (
+        <View style={styles.pair}>
+          {photo(review.photos[0], 0, { width: lead, height: lead })}
+          <View style={styles.stack}>
+            {photo(review.photos[1], 1, side)}
+            {photo(review.photos[2], 2, side, count - 3)}
+          </View>
+        </View>
       ) : null}
 
-      {review.dishes.length ? (
-        <View style={styles.dishes}>
-          {review.dishes.map((dish) => (
-            <View key={dish} style={styles.dish}>
-              <Text style={styles.dishText}>{dish}</Text>
-            </View>
-          ))}
+      {place ? (
+        <View style={styles.head}>
+          {author}
+          {actions}
         </View>
+      ) : null}
+
+      {review.body || review.dishes.length ? (
+        <PressableScale
+          accessibilityRole={openReview ? 'link' : undefined}
+          accessibilityLabel={openReview && place ? `open this review at ${place.name}` : undefined}
+          disabled={!openReview}
+          pressedScale={openReview ? 0.99 : 1}
+          onPress={() => openReview?.()}
+          style={styles.text}
+        >
+          {review.body ? <Text style={styles.body}>{review.body}</Text> : null}
+          {review.dishes.length ? (
+            <View style={styles.dishes}>
+              {review.dishes.map((dish) => (
+                <View key={dish} style={styles.dish}>
+                  <Text style={styles.dishText}>{dish}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </PressableScale>
       ) : null}
 
       <PhotoPager photos={review.photos} index={viewing} onClose={() => setViewing(null)} />
@@ -221,22 +278,24 @@ export function PhotoPager({
 
 const useStyles = makeStyles((c) => ({
   card: {
-    paddingVertical: space.lg,
-    gap: space.sm,
+    paddingVertical: space.xl,
+    gap: space.md,
   },
   divider: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.hairline,
   },
-  placeLink: {
+  placeHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    alignSelf: 'flex-start',
+    gap: space.md,
+  },
+  placeLink: {
+    flex: 1,
   },
   placeName: {
-    ...type.label,
-    color: c.accent,
+    ...type.place,
+    color: c.text,
   },
   head: {
     flexDirection: 'row',
@@ -247,22 +306,20 @@ const useStyles = makeStyles((c) => ({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.sm + 2,
-  },
-  whoText: {
-    flex: 1,
+    gap: space.sm,
   },
   name: {
     ...type.name,
     fontSize: 14,
     color: c.text,
+    flexShrink: 1,
   },
   foodie: {
     fontFamily: fonts.medium,
     color: c.accent,
   },
   when: {
-    ...type.meta,
+    fontFamily: fonts.medium,
     fontSize: 12,
     color: c.textFaint,
   },
@@ -274,18 +331,33 @@ const useStyles = makeStyles((c) => ({
     ...type.body,
     color: c.text,
   },
-  photoScroll: {
-    marginHorizontal: -space.lg,
+  pair: {
+    flexDirection: 'row',
+    gap: PHOTO_GAP,
   },
-  photos: {
-    gap: space.sm,
-    paddingHorizontal: space.lg,
+  stack: {
+    gap: PHOTO_GAP,
   },
   photo: {
-    width: PHOTO_W,
-    height: PHOTO_H,
-    borderRadius: radii.md,
+    borderRadius: radii.photo,
     backgroundColor: c.fill,
+  },
+  more: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    borderRadius: radii.photo,
+    backgroundColor: 'rgba(0,0,0,0.42)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moreText: {
+    fontFamily: fonts.serifMedium,
+    fontSize: 24,
+    color: '#FFFFFF',
+  },
+  text: {
+    gap: space.md,
   },
   dishes: {
     flexDirection: 'row',

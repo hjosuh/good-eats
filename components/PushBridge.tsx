@@ -6,7 +6,8 @@ import { registerForPush } from '@/lib/push';
 import { pushRoute } from '@/lib/scores';
 
 function openFrom(response: Notifications.NotificationResponse | null | undefined) {
-  const href = pushRoute(response?.notification.request.content.data?.url);
+  const data = response?.notification.request.content.data;
+  const href = pushRoute(data?.url, data?.postId);
   if (href) router.push(href as Href);
 }
 
