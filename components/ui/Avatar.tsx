@@ -46,7 +46,7 @@ export function Avatar({
           onError={() => setFailed(true)}
         />
       ) : (
-        <Text style={{ fontFamily: fonts.bold, fontSize: size * 0.4, color: colors.text }}>
+        <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: fonts.bold, fontSize: size * 0.4, color: colors.text }}>
           {(name.trim()[0] ?? '?').toLowerCase()}
         </Text>
       )}

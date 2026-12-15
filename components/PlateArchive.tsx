@@ -243,7 +243,7 @@ export function PlateArchive({
                               colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.68)']}
                               style={styles.tileGradient}
                             >
-                              <Text style={styles.tileDay}>{Number(post.eaten_on.slice(-2))}</Text>
+                              <Text maxFontSizeMultiplier={1.25} style={styles.tileDay}>{Number(post.eaten_on.slice(-2))}</Text>
                               {hasAttachments ? (
                                 <View style={styles.tilePins}>
                                   {post.location_name ? (
@@ -307,7 +307,7 @@ export function PlateArchive({
                         if (isFuture) {
                           return (
                             <View key={date} style={styles.daySlot}>
-                              <Text style={[styles.emptyDayText, styles.futureDayText]}>{dayNum}</Text>
+                              <Text maxFontSizeMultiplier={1.25} style={[styles.emptyDayText, styles.futureDayText]}>{dayNum}</Text>
                             </View>
                           );
                         }
@@ -321,7 +321,7 @@ export function PlateArchive({
                             style={styles.daySlot}
                           >
                             <View style={styles.emptyDay}>
-                              <Text style={[styles.emptyDayText, isToday && styles.todayEmptyText]}>{dayNum}</Text>
+                              <Text maxFontSizeMultiplier={1.25} style={[styles.emptyDayText, isToday && styles.todayEmptyText]}>{dayNum}</Text>
                               {isToday ? <View style={styles.todayDot} /> : null}
                             </View>
                           </PressableScale>
@@ -351,12 +351,12 @@ export function PlateArchive({
                               colors={['rgba(0,0,0,0.06)', 'rgba(0,0,0,0.42)']}
                               style={styles.dayScrim}
                             >
-                              <Text style={styles.photoDay}>{dayNum}</Text>
+                              <Text maxFontSizeMultiplier={1.25} style={styles.photoDay}>{dayNum}</Text>
                             </LinearGradient>
                           </View>
                           {dayPosts.length > 1 ? (
                             <View style={styles.countBadge}>
-                              <Text style={styles.countBadgeText}>{countText}</Text>
+                              <Text maxFontSizeMultiplier={1.25} style={styles.countBadgeText}>{countText}</Text>
                             </View>
                           ) : null}
                         </PressableScale>

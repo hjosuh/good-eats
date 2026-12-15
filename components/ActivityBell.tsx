@@ -44,7 +44,7 @@ export function ActivityBell() {
       <Icon ios={unread ? 'bell.badge' : 'bell'} md="notifications" size={20} color={colors.text} />
       {unread ? (
         <View style={styles.badge} importantForAccessibility="no-hide-descendants">
-          <Text style={styles.badgeText}>{unread > 99 ? '99+' : unread}</Text>
+          <Text maxFontSizeMultiplier={1.2} style={styles.badgeText}>{unread > 99 ? '99+' : unread}</Text>
         </View>
       ) : null}
     </PressableScale>
