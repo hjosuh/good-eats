@@ -46,6 +46,18 @@
 
 ## Still to do
 
+### Audit fixes and features branch (`claude/project-thread-zc4upg`)
+
+- [x] Apply `20261215010000_circle_requests_addressee_only.sql` to production (only the addressee can accept a foodie request).
+- [ ] Apply `20261215010100_circle_and_plate_controls.sql`, then `20261215010200_tags_mentions_activity.sql`, in the Supabase SQL editor before shipping a build from this branch.
+- [ ] Deploy the `delete-plate` Edge Function with `verify_jwt` off.
+- [ ] Optional: create a Sentry project, set `EXPO_PUBLIC_SENTRY_DSN` (and `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` for source maps) as EAS environment variables, and turn on "Prevent storing of IP addresses" in the project.
+- [ ] Build new iOS and Android binaries (new native modules: Sentry, expo-updates, expo-contacts, expo-network, expo-sharing, react-native-view-shot); after that, JavaScript-only fixes can ship with `npx eas update --channel production`.
+- [ ] Merge the policy update on `hourzn/good-eats-policy` when this build ships (it adds tags, mentions, contact matching, Sentry and app updates).
+- [ ] In Play Console's Data safety form, add contacts (hashed phone numbers, optional, not stored) and crash logs (Sentry, linked to the account id).
+- [ ] On a phone, check: delete and edit a plate; remove a foodie and cancel a request; a push for a locked plate says "post to see"; post offline and watch it send when back online; yesterday's feed and the "n new plates" pill; tag a foodie and see the plate on their calendar; @mention someone; the activity inbox; find friends from contacts; the food map heat map; share a recap image.
+- [ ] Decide whether a late plate should unlock that day's foodie plates (today it does for any past day; a 7-day cap is one option).
+
 - [ ] Get testers onto iOS build 19 / Android v12 (16 / v8 and older still have the posting bug; Android v10 also predates the preview audio fix).
 - [ ] On a phone, check the fix: leave the app in the background for over an hour, reopen it, and post a meal right away.
 - [ ] On a phone, test profile links: tap a commenter, a reaction (with and without a selfie), a plate's author, and a feed comment name; each should close the plate and open their profile.
@@ -55,7 +67,7 @@
 - [ ] On a phone, test song mute: the speaker button on a post and the "song previews" switch in Settings.
 - [ ] On an Android phone, check the explore map, location picker and place map in `good-eats-v10.apk`.
 - [ ] On physical iOS and Android devices, verify posting with a location returns to a responsive feed and Android song search/playback works.
-- [ ] Publish the updated privacy and terms HTML from `docs/` to `hourzn/good-eats-policy` (new notification settings, late plates, people you may know, and the corrected support links).
+- [x] Publish the updated privacy and terms to `hourzn/good-eats-policy` (merged as PR 2).
 - [ ] After Apple finishes processing build 19, test it in TestFlight and finish the App Store review submission.
 - [ ] In Play Console, complete the user-generated-content and Data safety sections.
 - [ ] Accept the Developer Program Policies, Play App Signing Terms, and US export-law declarations in Play Console.

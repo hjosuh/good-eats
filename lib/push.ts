@@ -79,7 +79,7 @@ export async function canPromptForPush(): Promise<boolean> {
 export async function loadNotificationPrefs(userId: string): Promise<NotificationPrefs> {
   const { data, error } = await supabase
     .from('notification_prefs')
-    .select('posts, nudges, responses, recs')
+    .select('posts, nudges, responses, recs, circle')
     .eq('user_id', userId)
     .maybeSingle();
   if (error) throw error;

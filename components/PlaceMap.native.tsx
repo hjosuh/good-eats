@@ -64,6 +64,7 @@ export function PlaceMap({ focus, pin, onTap, onPinDragEnd, onMove, showsUserLoc
         <Marker
           coordinate={{ latitude: pin.lat, longitude: pin.lng }}
           pinColor={colors.accent}
+          accessibilityLabel="pinned spot"
           draggable={Boolean(onPinDragEnd)}
           onDragEnd={(event) => {
             const { latitude, longitude } = event.nativeEvent.coordinate;

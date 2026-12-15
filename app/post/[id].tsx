@@ -1,20 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { PostViewer } from '@/components/PostViewer';
 import { EmptyNote, StackHeader } from '@/components/recs/kit';
 import { Screen } from '@/components/ui/Screen';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { space } from '@/constants/theme';
 import { errorText } from '@/lib/copy';
+import { dayLabel, localDate } from '@/lib/meals';
 import { photosForPosts } from '@/lib/posts';
 import { UUID } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
-import type { Post, PostWithPhotos } from '@/lib/types';
+import { POST_TAGS, type Post, type PostWithPhotos } from '@/lib/types';
 
 type State =
   | { status: 'loading' }
   | { status: 'missing' }
+  | { status: 'locked'; name: string; eatenOn: string }
   | { status: 'error'; message: string }
   | { status: 'ready'; post: PostWithPhotos };
 
@@ -43,13 +45,24 @@ export default function PostScreen() {
       try {
         const { data, error } = await supabase
           .from('posts')
-          .select('*, profiles:profiles!posts_user_id_fkey(*)')
+          .select(`*, profiles:profiles!posts_user_id_fkey(*), ${POST_TAGS}`)
           .eq('id', postId)
           .maybeSingle();
         if (error) throw error;
         const row = data as Post | null;
         if (!row) {
-          if (alive) setState({ status: 'missing' });
+          // A foodie's plate from a day you haven't posted yet is hidden, not gone: say how to see it.
+          const { data: preview } = await supabase.rpc('plate_preview', { p_post: postId });
+          const found = (Array.isArray(preview) ? preview[0] : preview) as
+            | { state: string; author_name: string | null; eaten_on: string | null }
+            | null;
+          if (alive) {
+            setState(
+              found?.state === 'locked' && found.eaten_on
+                ? { status: 'locked', name: (found.author_name || 'your foodie').toLowerCase(), eatenOn: found.eaten_on }
+                : { status: 'missing' }
+            );
+          }
           return;
         }
         const [post] = await photosForPosts([row]);
@@ -62,6 +75,15 @@ export default function PostScreen() {
       alive = false;
     };
   }, [postId, attempt]);
+
+  // Coming back from posting unlocks the plate, so a locked one checks again.
+  const lockedRef = useRef(false);
+  lockedRef.current = state.status === 'locked';
+  useFocusEffect(
+    useCallback(() => {
+      if (lockedRef.current) setAttempt((n) => n + 1);
+    }, [])
+  );
 
   if (state.status === 'ready') {
     return (
@@ -85,6 +107,24 @@ export default function PostScreen() {
           title={state.message}
           action="try again"
           onAction={() => setAttempt((n) => n + 1)}
+        />
+      ) : state.status === 'locked' ? (
+        <EmptyNote
+          ios="lock.fill"
+          md="lock"
+          title={`post to see ${state.name}'s plate`}
+          body={
+            state.eatenOn === localDate()
+              ? 'your circle sees plates once you’ve posted that day too.'
+              : `it’s from ${dayLabel(state.eatenOn, localDate()).toLowerCase()}. add a plate for that day to see it.`
+          }
+          action={state.eatenOn === localDate() ? 'open camera' : 'add a plate for that day'}
+          onAction={() =>
+            router.push({
+              pathname: '/capture',
+              params: { then: 'back', ...(state.eatenOn === localDate() ? {} : { date: state.eatenOn }) },
+            })
+          }
         />
       ) : (
         <EmptyNote

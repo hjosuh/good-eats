@@ -25,10 +25,14 @@ export type WebMarker = {
   label?: string;
 };
 
+/** A weighted point for the heat layer; `w` runs from 0 to 1. Tapping its dot, close in, reports `id` as a marker. */
+export type HeatPoint = { id: string; lat: number; lng: number; w: number };
+
 export type MapWebViewHandle = {
   flyTo: (region: WebRegion, duration?: number) => void;
   setMarkers: (markers: WebMarker[]) => void;
   setPin: (pin: Point | null, draggable: boolean) => void;
+  setHeat: (points: HeatPoint[]) => void;
 };
 
 type Props = {
@@ -147,7 +151,32 @@ if(C.user&&navigator.geolocation){
   var me=null,dot=document.createElement('div');dot.className='ge-me';
   navigator.geolocation.watchPosition(function(pos){var at=[pos.coords.longitude,pos.coords.latitude];if(!me)me=new maplibregl.Marker({element:dot}).setLngLat(at).addTo(map);else me.setLngLat(at);},function(){},{enableHighAccuracy:false,maximumAge:30000});
 }
+function setHeat(points){
+  var data={type:'FeatureCollection',features:points.map(function(p){return{type:'Feature',properties:{id:p.id,w:p.w},geometry:{type:'Point',coordinates:[p.lng,p.lat]}};})};
+  var src=map.getSource('ge-heat');
+  if(src){src.setData(data);return;}
+  map.addSource('ge-heat',{type:'geojson',data:data});
+  // Warm glow where you eat most; it fades into dots you can tap once you're close enough to see streets.
+  map.addLayer({id:'ge-heat',type:'heatmap',source:'ge-heat',maxzoom:17,paint:{
+    'heatmap-weight':['interpolate',['linear'],['get','w'],0,0.2,1,1],
+    'heatmap-intensity':['interpolate',['linear'],['zoom'],0,0.8,10,1.4,15,2.4],
+    'heatmap-radius':['interpolate',['linear'],['zoom'],0,6,6,14,10,22,13,34,16,56],
+    'heatmap-color':['interpolate',['linear'],['heatmap-density'],0,'rgba(255,196,87,0)',0.15,'rgba(255,205,104,0.5)',0.35,'rgba(250,166,72,0.7)',0.6,'rgba(232,116,59,0.82)',0.85,'rgba(214,72,52,0.9)',1,'rgba(176,32,48,0.95)'],
+    'heatmap-opacity':['interpolate',['linear'],['zoom'],12,0.95,16,0.45]
+  }});
+  map.addLayer({id:'ge-spot',type:'circle',source:'ge-heat',minzoom:11.5,paint:{
+    'circle-color':C.dot,
+    'circle-radius':['interpolate',['linear'],['get','w'],0,5,1,11],
+    'circle-stroke-color':C.halo,'circle-stroke-width':2,
+    'circle-opacity':['interpolate',['linear'],['zoom'],11.5,0,13,1],
+    'circle-stroke-opacity':['interpolate',['linear'],['zoom'],11.5,0,13,1]
+  }});
+  map.on('click','ge-spot',function(e){var f=e.features&&e.features[0];if(!f)return;markerAt=Date.now();send({type:'marker',id:String(f.properties.id)});});
+  map.on('mouseenter','ge-spot',function(){map.getCanvas().style.cursor='pointer';});
+  map.on('mouseleave','ge-spot',function(){map.getCanvas().style.cursor='';});
+}
 window.__ge=function(m){
+  if(m.type==='heat'){setHeat(m.points);return;}
   if(m.type==='fly'){map.fitBounds(m.bounds,{duration:m.duration,padding:0});}
   else if(m.type==='markers'){setMarkers(m.markers);}
   else if(m.type==='pin'){setPin(m.pin,m.draggable);}
@@ -182,6 +211,7 @@ export const MapWebView = forwardRef<MapWebViewHandle, Props>(function MapWebVie
       flyTo: (region, duration = 450) => post({ type: 'fly', bounds: boundsOf(region), duration }),
       setMarkers: (markers) => post({ type: 'markers', markers }),
       setPin: (pin, draggable) => post({ type: 'pin', pin, draggable }),
+      setHeat: (points) => post({ type: 'heat', points }),
     }),
     [post]
   );

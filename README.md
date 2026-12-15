@@ -65,6 +65,25 @@ npx expo export --platform ios --platform android --output-dir /tmp/ge-native
 Database regression checks: run `psql -v ON_ERROR_STOP=1 -f tests/db-policies.sql` against an
 empty, disposable local PostgreSQL database only. The test builds an auth/storage fixture, applies
 the migrations, checks response/photo/avatar permissions and metadata constraints, then rolls back.
+`tests/db-migrations.sh '<conninfo>'` applies every migration on a Supabase-like fixture
+(`tests/db/prelude.sql`) and runs `tests/db/test_*.sql` (foodie requests, plate and circle controls,
+tags, mentions and the activity inbox, contact matching) in one transaction that it rolls back. Use it
+on an empty, disposable database only.
+
+GitHub Actions (`.github/workflows/checks.yml`) runs `npm test`, `tsc`, and both database checks
+against a throwaway Postgres 16 on every push and pull request.
+
+### Crash reports and over-the-air updates
+
+- **Sentry** (`@sentry/react-native`, `lib/monitoring.ts`) is off until `EXPO_PUBLIC_SENTRY_DSN` is set, and
+  never runs in development. Reports carry the account id only (no IP, name, email or phone) and strip query
+  strings from request breadcrumbs. Set `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` as EAS secrets
+  to upload source maps at build time (`app.config.js` adds the plugin only when all three exist). In the
+  Sentry project, also turn on **Prevent storing of IP addresses**.
+- **EAS Update** (`expo-updates`): `runtimeVersion` uses the fingerprint policy, so an update only reaches
+  builds with matching native code. Builds use the `development`, `preview` and `production` channels from
+  `eas.json`. Ship a JavaScript-only fix with `npx eas update --channel production --message "<what changed>"`.
+  Anything that adds a native module or config plugin needs a new store build.
 
 ## Legal pages
 
@@ -122,8 +141,9 @@ standalone APKs and development builds, not in Expo Go on Android. It needs two 
 After installing the rebuilt APK, sign in, allow notifications, and have another foodie send a nudge
 while the app is in the background to verify delivery.
 
-**Push alerts settings** — Settings → push alerts opens a small sheet with four switches: new plates,
-nudges, comments & reactions, and recs & lists (all on by default). They are stored in
+**Push alerts settings** — Settings → push alerts opens a small sheet with five switches: new plates,
+nudges, comments, reactions & tags, foodie requests, and recs & lists (all on by default). The app asks for
+push permission after your first plate (a card on the feed), not at sign-in. They are stored in
 `public.notification_prefs` (one row per foodie, own-row RLS, no row means everything on) and enforced on the
 server by `private.send_push_to`, which drops recipients who switched that kind off, so a switched-off alert
 never leaves the database and the choice holds on every device. Comments and reactions on your plate push
@@ -199,10 +219,10 @@ via MCP `apply_migration` or the Dashboard SQL editor.
 `post_reactions`, and the private `post-reactions` photo bucket
 (`20261205072155_fix_reaction_emoji_constraint.sql` corrects its emoji check in production).
 Responses inherit the parent post's visibility, including the existing foodies/post-to-unlock rule.
-Users can remove their own comments. A reaction can be changed to another emoji or selfie but never
-removed: `20261205080311`–`20261205080326` add 👎, revoke `DELETE` on `post_reactions`, and refuse to
-clear a selfie once it is set. (The old `reactions_delete_own` policy is now inert; drop it in the
-Dashboard SQL editor with `drop policy reactions_delete_own on public.post_reactions;`.)
+Users can remove their own comments. `20261205080311`–`20261205080326` add 👎 and refuse to clear a
+selfie once it is set; a reaction can be changed to another emoji or selfie, and since
+`20261215010100` it can also be removed outright (that migration grants `DELETE` back and recreates
+`reactions_delete_own`, so the privacy policy's promise that reaction photos can be deleted holds).
 `20261205115449_no_reactions_on_own_plates.sql` stops anyone reacting to their own plate; older
 self-reactions are hidden and locked rather than deleted.
 `20261205080454_post_place_and_song_details.sql` adds the place coordinates/address and the song
@@ -223,6 +243,25 @@ function because friendships are only readable by the two people in them; anon c
 `20261209211418_pymk_rank_on_public_signals.sql` replaces that function so the fill-in order uses only public
 ratings and reviews, never posts. Ranking by recent posts would let anyone work out whether a non-foodie had
 posted.
+
+`20261215010000_circle_requests_addressee_only.sql` (live) closes a hole where either side of a foodie request
+could update it: only the addressee can accept, and a trigger keeps the two ids fixed.
+`20261215010100_circle_and_plate_controls.sql` rate-limits foodie requests (30 an hour, 100 a day) and comments
+(10 a minute, 300 a day), refuses a request when the other person already asked you, adds the `circle` push kind
+for request and accept alerts, adds `plate_preview()` so a push for a still-locked plate says "post to see",
+and makes reactions removable.
+`20261215010200_tags_mentions_activity.sql` adds `post_tags` ("ate with", up to 10 foodies a plate, pushed to
+each), `comment_mentions` (filled by a trigger from `@handles`, pushed only to people who can see the plate),
+`activity_reads` with the `my_activity()` and `activity_unread()` RPCs behind the activity inbox, Realtime on
+posts, comments and reactions for the live feed, and `find_foodies_by_phone()` for contact matching (SHA-256
+hashes only, 1,000 a call and 3,000 a day, honouring `profiles.findable_by_phone`).
+**Apply `20261215010100` and `20261215010200` before shipping a build from this branch**; the app selects their
+columns and calls their functions.
+
+`supabase/functions/delete-plate` deletes one of your plates and its photo, selfie and reaction selfies with
+the service role, after checking you own it. Deploy it with `verify_jwt` off (it checks the bearer token
+itself), like `delete-account`. Until it's deployed the app falls back to deleting the row and your own
+photos directly.
 
 `20261205072137_profile_avatars.sql` adds the public `avatars`
 bucket (JPEG, 2 MB, owner-only writes under `<user id>/`) and constrains `profiles.avatar_url` to a
@@ -263,7 +302,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
 
 - Auth / onboarding (Apple, Google or phone code, then username claim)
 - Feed — your plates from today, then foodies’ 4:5 meal photos with a selfie inset; tap either photo to swap them (here, in post details and full screen). Locked until you post today. Plates eaten from 10pm to 4am get the “late night grubby” tag; a plate logged late shows “added late” instead of a time
-- Post details — open a plate with "react · comment" (or long-press its photo; plates without a selfie open on tap), comment, or react with an emoji (😍 😋 🤤 🔥 😂 👏 👎) and an optional selfie (front camera only, no library photos); a reaction can be changed but not removed (and you can't react to your own plate), tapping a reaction selfie springs it open in a circle with its emoji, the reaction and comment boxes scroll into view above the keyboard, and the location and song open from the plate; scroll down for the next loaded plate. Tapping someone else's name or photo (the plate's author, a commenter, a reaction, or the name under a reaction selfie, and in the feed the author and comment-preview names) closes the plate and opens their foodie profile
+- Post details — open a plate with "react · comment" (or long-press its photo; plates without a selfie open on tap), comment, or react with an emoji (😍 😋 🤤 🔥 😂 👏 👎) and an optional selfie (front camera only, no library photos); a reaction can be changed or removed (and you can't react to your own plate), tapping a reaction selfie springs it open in a circle with its emoji, the reaction and comment boxes scroll into view above the keyboard, and the location and song open from the plate; scroll down for the next loaded plate. Tapping someone else's name or photo (the plate's author, a commenter, a reaction, or the name under a reaction selfie, and in the feed the author and comment-preview names) closes the plate and opens their foodie profile
 - Capture — food → optional selfie → caption, optional location (search or drop a pin on a map) and song (search Apple Music on iOS and Android); post as many times a day as you like. Posting returns to the feed, including when a spot is attached. Open the spot from the plate to rate it. Missed a meal? The review's "log a different day or meal" row (or tapping an empty calendar day) files the plate under another day and meal; see below.
 - Circle — invite a foodie (share sheet or copy link), find foodies, requests (accept or decline), nudge foodies (5 preset nudges, spam away: up to 10 per minute per foodie); each foodie shows your taste match, and tapping one opens their recs profile. At the bottom, **people you may know** suggests up to 12 people to add: foodies of your foodies first ("foodies with maya and 2 more"), then other users so a new account always has someone to add
 - Eats — the center tab opens Capture instead of switching tabs
@@ -291,6 +330,20 @@ Featured lists are set with the sparkle button in the header of a public list, b
 - Lists — your been, want-to-try and custom lists, plus shared and featured lists. A list shows ranked spots with scores. Spots are added from a spot's "add to list" sheet. You can edit a list, share it with foodies (they can add spots too), make it public, or feature it (admins)
 - Foodie profile — top spots, all rated spots, their reviews (3 shown, "see all" for the newest 30; the count is their full total) and their lists, visible to everyone; taste match once you are foodies. **add foodie** sends a request; an incoming request shows **accept** and **decline** buttons
 - You — profile card with a tappable profile photo (take, choose, or remove), a spot count, been and lists tiles, month-grouped Memories and a photo Calendar with daily plate counts, where an empty day (today or earlier) is tappable to add a meal you missed; load older months without a 36-post cutoff
+- Your own plate's **…** menu — edit the caption, change or remove the location or song, change who you ate
+  with, or delete the plate.
+- "Ate with" — tag up to 10 foodies when posting (or later from the **…** menu); the plate shows "with maya &
+  ben" and lands on their calendars too. A tagged foodie taps "you" on the plate to take themselves off it.
+- @mentions — type `@` in a comment for suggestions from your foodies and the thread; handles in comments
+  are tappable.
+- Activity — the bell on the feed: reactions, comments, mentions, tags, foodie requests, recs, shared lists
+  and nudges, grouped by day, with an unread badge. Works with pushes off.
+- Find friends — match your contacts' phone numbers (hashed on the phone) against Good Eats accounts, with a
+  switch to stop people finding you by your number.
+- Food map — from the You tab: a heat map of where you eat most (MapLibre in a web view on both phones,
+  since Apple Maps has no heat layer) and your spots ranked by plates, for this month, this year or all time.
+- Recap — from the You tab: your month or year in food (plates, days posted, spots, new spots, late nights,
+  your spot, meal, big day, who you ate with most, most-loved plate) as a teal card you can share as an image.
 - Settings — a borderless list: username, display name (edit in place), appearance, push alerts (a sheet with a switch per kind), song previews (sound on or off), blocked foodies, legal links + delete account (confirm sheet), sign out, app version
 
 On startup, auth routing waits for both the saved session and that user's profile before choosing
@@ -401,7 +454,8 @@ app/
   settings.tsx       pushed from the You tab
   explore.tsx        explore map: rated by circle / explore, labelled pins, spot card actions, search this area, list mode (list fallback without maps)
   place/[id]         spot page; review/[placeId] write or edit a review
-  post/[id]          one plate, opened by a comment or reaction push (goodeats link /post/<id>)
+  post/[id]          one plate, opened by a comment or reaction push (goodeats link /post/<id>); says "post to see" when still locked
+  activity.tsx       activity inbox; find-friends.tsx contact matching; food-map.tsx heat map; recap.tsx month/year recap
   list/[id]          a list ('been' and 'want' are virtual ids); lists.tsx all lists
   foodie/[id]        a foodie's recs profile and taste match
 components/
@@ -421,9 +475,11 @@ lib/                 supabase client (+ sessionFetch: refreshes a lost session i
                      postMetadata + music (song search), songPreview (preview lookup, visible post),
                      invite (invite links), clipboard, reveal (keyboard scroll maths),
                      recs (places, ratings, reviews, lists, recs, explore RPCs), scores (score maths, taste labels,
-                     map boxes, push routes), confirm (cross-platform confirm dialog)
+                     map boxes, push routes), confirm (cross-platform confirm dialog),
+                     plates (edit/delete), plateQueue + retry + draftFiles (offline posting queue), activity,
+                     mentions, contacts + phoneNumbers, foodMap, recap, search, monitoring (Sentry)
 supabase/migrations/ schema, RLS, push triggers, nudges
-supabase/functions/  invite (public redirect for invite links)
+supabase/functions/  invite (public redirect for invite links), delete-plate, delete-account, send-sms
 modules/place-search/ local Expo module: Apple Maps place search, area spots and Apple's place card on iPhone (Swift, MapKit)
 ```
 
