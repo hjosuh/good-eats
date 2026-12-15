@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -13,8 +14,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { MealPhoto } from '@/components/MealPhoto';
+import { OwnPlateSheet } from '@/components/OwnPlateSheet';
+import { AteWith } from '@/components/AteWith';
 import { PostMetadata } from '@/components/PostMetadata';
-import { usePlateMenu } from '@/components/PlateMenu';
 import { PostResponses } from '@/components/PostResponses';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -25,8 +27,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { songPreviewsSupported, useSongFocus } from '@/contexts/SongPreviewContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { gutter, maxContentWidth, space, type } from '@/constants/theme';
+import { confirmDestructive } from '@/lib/confirm';
+import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { clockTime, plateMeal } from '@/lib/meals';
+import { leavePlateTag } from '@/lib/plates';
 import { revealDelta } from '@/lib/reveal';
 import type { Post, PostWithPhotos, ResponseAction } from '@/lib/types';
 
@@ -52,7 +57,7 @@ export function PostViewer({
   onClose: () => void;
   /** After reporting or blocking someone here, so the caller can refetch what's still visible. */
   onHidden?: () => void;
-  /** After you edit or delete one of your own plates here, so the caller can refetch. */
+  /** After you edit or delete one of your own plates here, so the caller can refetch in the background. */
   onChanged?: () => void;
   onLoadMore?: () => void;
   loadingMore?: boolean;
@@ -69,23 +74,11 @@ export function PostViewer({
   const songOwner = useId();
   const { user } = useAuth();
   const safety = useSafetySheet(() => onHidden?.());
-  // Saved edits show right away, before the caller's refetch lands.
-  const [edits, setEdits] = useState<Record<string, Post>>({});
-  const plateMenu = usePlateMenu({
-    onEdited: (saved) => {
-      setEdits((current) => ({ ...current, [saved.id]: saved }));
-      onChanged?.();
-    },
-    onDeleted: () => {
-      onChanged?.();
-      onClose();
-    },
-  });
-  const plates = useMemo(
-    () => posts.map((post) => (edits[post.id] ? { ...post, ...edits[post.id], profiles: post.profiles } : post)),
-    [posts, edits]
-  );
   const [visibleId, setVisibleId] = useState<string | null>(startId);
+  const [editing, setEditing] = useState<Post | null>(null);
+  // Edits and deletes show at once, before the caller's refetch lands.
+  const [patches, setPatches] = useState<Record<string, Partial<Post>>>({});
+  const [deleted, setDeleted] = useState<Set<string>>(() => new Set());
   const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const first = viewableItems.find((token) => token.isViewable);
     if (first) setVisibleId((first.item as PostWithPhotos).id);
@@ -95,10 +88,40 @@ export function PostViewer({
   useEffect(() => {
     offsetRef.current = 0;
     setVisibleId(startId);
+    if (!startId) {
+      setPatches({});
+      setDeleted(new Set());
+    }
   }, [startId]);
 
-  const open = !!startId && plates.some((post) => post.id === startId);
-  useSongFocus(songOwner, plates.find((post) => post.id === visibleId)?.apple_music_url, open);
+  /** Takes you off a plate a foodie tagged you on; it shows at once and leaves your calendar on the next load. */
+  function leaveTag(post: Post) {
+    const me = user?.id;
+    if (!me) return;
+    buzz.tick();
+    confirmDestructive(
+      'take yourself off this plate?',
+      'your name comes off it and it leaves your calendar. the plate itself stays.',
+      'remove me',
+      async () => {
+        try {
+          await leavePlateTag(post.id, me);
+          buzz.success();
+          setPatches((current) => ({
+            ...current,
+            [post.id]: { ...current[post.id], tags: (post.tags ?? []).filter((tag) => tag.user_id !== me) },
+          }));
+          onChanged?.();
+        } catch (err) {
+          buzz.error();
+          Alert.alert('could not remove you', errorText(err, 'please try again.'));
+        }
+      }
+    );
+  }
+
+  const open = !!startId && posts.some((post) => post.id === startId);
+  useSongFocus(songOwner, posts.find((post) => post.id === visibleId)?.apple_music_url, open);
 
   const scrollIntoView = useCallback((target: HostInstance) => {
     const viewport = listRef.current?.getNativeScrollRef();
@@ -155,9 +178,12 @@ export function PostViewer({
   }, [revealAfter]);
 
   if (!startId) return null;
-  const start = plates.findIndex((post) => post.id === startId);
+  const shown = posts
+    .filter((post) => !deleted.has(post.id))
+    .map((post) => (patches[post.id] ? { ...post, ...patches[post.id] } : post));
+  const start = shown.findIndex((post) => post.id === startId);
   if (start < 0) return null;
-  const sliced = plates.slice(start);
+  const sliced = shown.slice(start);
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
@@ -198,8 +224,10 @@ export function PostViewer({
           scrollEventThrottle={16}
           contentContainerStyle={[styles.list, { paddingBottom: Math.max(insets.bottom, 24) + 12 }]}
           renderItem={({ item: post, index }) => {
-            const name = authorName || post.profiles?.display_name || post.profiles?.username || 'foodie';
-            const avatar = authorName ? authorAvatar : post.profiles?.avatar_url;
+            // The caller's name and photo are for its own plates; a plate you were tagged in keeps its author.
+            const useAuthor = !!authorName && (!post.profiles || post.user_id === user?.id);
+            const name = (useAuthor && authorName) || post.profiles?.display_name || post.profiles?.username || 'foodie';
+            const avatar = useAuthor ? authorAvatar : post.profiles?.avatar_url;
             const date = new Date(`${post.eaten_on}T12:00:00`).toLocaleDateString([], {
               month: 'short',
               day: 'numeric',
@@ -207,7 +235,6 @@ export function PostViewer({
             });
             const hasNoteOrMeta = !!(post.caption || post.location_name || post.apple_music_url);
             const theirs = !!user && post.user_id !== user.id;
-            const mine = !!user && post.user_id === user.id;
 
             return (
               <View style={[styles.post, index > 0 && styles.postDivider]}>
@@ -245,13 +272,16 @@ export function PostViewer({
                     >
                       <Icon ios="ellipsis" md="more_horiz" size={18} color={colors.textMuted} />
                     </PressableScale>
-                  ) : mine ? (
+                  ) : user && post.user_id === user.id ? (
                     <PressableScale
                       accessibilityRole="button"
-                      accessibilityLabel="plate options"
+                      accessibilityLabel="edit or delete your plate"
                       hitSlop={10}
                       pressedScale={0.9}
-                      onPress={() => plateMenu.open(post)}
+                      onPress={() => {
+                        buzz.tick();
+                        setEditing(post);
+                      }}
                     >
                       <Icon ios="ellipsis" md="more_horiz" size={18} color={colors.textMuted} />
                     </PressableScale>
@@ -261,9 +291,14 @@ export function PostViewer({
                 <MealPhoto food={post.foodUrl} selfie={post.selfieUrl} />
                 {!post.foodUrl ? <Text style={styles.meta}>photo unavailable.</Text> : null}
 
-                {hasNoteOrMeta ? (
+                {hasNoteOrMeta || post.tags?.length ? (
                   <View style={styles.detailsGroup}>
                     {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
+                    <AteWith
+                      tags={post.tags}
+                      onLeave={onClose}
+                      onRemoveSelf={post.user_id !== user?.id ? () => leaveTag(post) : undefined}
+                    />
                     <PostMetadata post={post} onLeave={onClose} />
                   </View>
                 ) : null}
@@ -301,7 +336,21 @@ export function PostViewer({
         />
       </KeyboardAvoidingView>
       {safety.sheet}
-      {plateMenu.sheet}
+      <OwnPlateSheet
+        post={editing}
+        onClose={() => setEditing(null)}
+        onEdited={(id, patch) => {
+          setPatches((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
+          onChanged?.();
+        }}
+        onDeleted={(id) => {
+          const next = new Set(deleted).add(id);
+          setDeleted(next);
+          onChanged?.();
+          // The list starts at the plate you opened, so deleting that one (or the last one) closes the viewer.
+          if (id === startId || !posts.some((post) => !next.has(post.id))) onClose();
+        }}
+      />
     </Modal>
   );
 }

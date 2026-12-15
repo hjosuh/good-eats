@@ -88,7 +88,7 @@ function PillTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
               ) : (
                 <>
                   <Icon ios={tab.ios} md={tab.md} color={tint} size={21} />
-                  <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
+                  <Text maxFontSizeMultiplier={1.3} style={[styles.label, { color: tint }]} numberOfLines={1}>
                     {tab.label}
                   </Text>
                 </>

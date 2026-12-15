@@ -127,6 +127,7 @@ export default function ProfileScreen() {
           onPress={() => router.push({ pathname: '/list/[id]', params: { id: 'been' } })}
         />
         <Tile ios="list.star" md="list" title="lists" meta="saved spots" onPress={() => router.push('/lists')} />
+        <Tile ios="map.fill" md="map" title="food map" meta="where you eat" onPress={() => router.push('/food-map')} />
       </TileRow>
 
       <View style={styles.section}>

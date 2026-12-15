@@ -41,7 +41,7 @@ export function RatingSlider({ value, onChange }: { value: number; onChange: (ne
       <View style={styles.readout}>
         <Step ios="minus" md="remove" label="lower score" disabled={value <= SCORE_MIN} onPress={() => set(stepScore(value, -1))} />
         <View style={styles.readoutText}>
-          <Text style={styles.score} accessibilityElementsHidden importantForAccessibility="no">
+          <Text maxFontSizeMultiplier={1.3} style={styles.score} accessibilityElementsHidden importantForAccessibility="no">
             {formatScore(value)}
           </Text>
           <Text style={styles.tier}>{scoreTier(value)}</Text>
@@ -78,7 +78,7 @@ export function RatingSlider({ value, onChange }: { value: number; onChange: (ne
 
       <View pointerEvents="none" style={styles.marks}>
         {MARKS.map((mark) => (
-          <Text key={mark} style={[styles.mark, Math.floor(value) === mark && { color: colors.text }]}>
+          <Text key={mark} maxFontSizeMultiplier={1.3} style={[styles.mark, Math.floor(value) === mark && { color: colors.text }]}>
             {mark}
           </Text>
         ))}

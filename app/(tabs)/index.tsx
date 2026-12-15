@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
@@ -10,6 +10,9 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen, useTabBarSpace } from '@/components/ui/Screen';
+import { ActivityBell } from '@/components/ActivityBell';
+import { WaitingPlates } from '@/components/WaitingPlates';
+import { FirstRunCard } from '@/components/FirstRunCard';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { songPreviewsSupported, useSongFocus } from '@/contexts/SongPreviewContext';
@@ -19,10 +22,14 @@ import { useSafetySheet } from '@/components/SafetySheet';
 import { buzz } from '@/lib/haptics';
 import { errorText } from '@/lib/copy';
 import { localDate } from '@/lib/meals';
+import { onPlatePosted } from '@/lib/plateQueue';
 import { signPaths } from '@/lib/photos';
 import { mostVisible } from '@/lib/songPreview';
 import { supabase } from '@/lib/supabase';
 import type { Post, PostWithPhotos, ResponseAction, ResponsePreview } from '@/lib/types';
+
+const FEED_PAGE = 20;
+const STALE_MS = 60_000;
 
 export default function FeedScreen() {
   const styles = useStyles();
@@ -36,6 +43,12 @@ export default function FeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ id: string; own: boolean; action?: ResponseAction } | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // Plates that arrived live since the feed last loaded; tapping the pill shows them.
+  const [fresh, setFresh] = useState(0);
+  const lastLoad = useRef(0);
+  const dirty = useRef(true);
   const [visibleId, setVisibleId] = useState<string | null>(null);
   const songOwner = useId();
   const focused = useIsFocused();
@@ -45,79 +58,138 @@ export default function FeedScreen() {
   const boxes = useRef(new Map<string, { top: number; height: number }>());
   const viewport = useRef({ top: 0, height: 0 });
 
-  const load = useCallback(async () => {
-    if (!user) return;
-    const today = localDate();
-    try {
-      const [mineRes, friendsRes] = await Promise.all([
-        supabase
-          .from('posts')
-          .select('*')
-          .eq('user_id', user.id)
-          .eq('eaten_on', today)
-          .order('created_at', { ascending: false }).returns<Post[]>(),
-        supabase
-          .from('friendships')
-          .select('id', { count: 'exact', head: true })
-          .eq('status', 'accepted')
-          .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`),
-      ]);
-      if (mineRes.error) throw mineRes.error;
-      const myPosts = mineRes.data ?? [];
-      setFriendCount(friendsRes.count ?? 0);
+  const load = useCallback(
+    async (opts: { more?: boolean } = {}) => {
+      if (!user) return;
+      const date = localDate();
+      const offset = opts.more ? postsRef.current.length : 0;
+      try {
+        const [mineRes, friendsRes] = await Promise.all([
+          supabase
+            .from('posts')
+            .select('*')
+            .eq('user_id', user.id)
+            .eq('eaten_on', date)
+            .order('created_at', { ascending: false })
+            .returns<Post[]>(),
+          supabase
+            .from('friendships')
+            .select('id', { count: 'exact', head: true })
+            .eq('status', 'accepted')
+            .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`),
+        ]);
+        if (mineRes.error) throw mineRes.error;
+        const myPosts = mineRes.data ?? [];
+        setFriendCount(friendsRes.count ?? 0);
 
-      let feed: (Post & ResponsePreview)[] = [];
-      if (myPosts.length) {
-        const { data, error: feedError } = await supabase
-          .from('posts')
-          .select(`*, profiles:profiles!posts_user_id_fkey(*), ${FEED_RESPONSES}`)
-          .eq('eaten_on', today)
-          .neq('user_id', user.id)
-          .order('created_at', { ascending: false })
-          .order('created_at', { referencedTable: 'latest_comments', ascending: false })
-          .order('id', { referencedTable: 'latest_comments', ascending: false })
-          .limit(FEED_COMMENT_PREVIEW, { referencedTable: 'latest_comments' })
-          .returns<(Post & ResponsePreview)[]>();
-        if (feedError) throw feedError;
-        feed = data;
-      } else {
-        const { data } = await supabase.rpc('circle_posted_today', { d: today });
-        setCirclePosted(typeof data === 'number' ? data : 0);
+        let feed: (Post & ResponsePreview)[] = [];
+        if (myPosts.length) {
+          const { data, error: feedError } = await supabase
+            .from('posts')
+            .select(`*, profiles:profiles!posts_user_id_fkey(*), ${FEED_RESPONSES}`)
+            .eq('eaten_on', date)
+            .neq('user_id', user.id)
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
+            .order('created_at', { referencedTable: 'latest_comments', ascending: false })
+            .order('id', { referencedTable: 'latest_comments', ascending: false })
+            .limit(FEED_COMMENT_PREVIEW, { referencedTable: 'latest_comments' })
+            .range(offset, offset + FEED_PAGE - 1)
+            .returns<(Post & ResponsePreview)[]>();
+          if (feedError) throw feedError;
+          feed = data;
+          setHasMore(data.length === FEED_PAGE);
+        } else {
+          setHasMore(false);
+          const { data } = await supabase.rpc('circle_posted_today', { d: date });
+          setCirclePosted(typeof data === 'number' ? data : 0);
+        }
+
+        const urls = await signPaths([
+          ...myPosts.flatMap((p) => [p.food_path, p.selfie_path]),
+          ...feed.flatMap((p) => [p.food_path, p.selfie_path]),
+        ]);
+        setMine(
+          myPosts.map((p) => ({
+            ...p,
+            foodUrl: urls.get(p.food_path) ?? null,
+            selfieUrl: p.selfie_path ? urls.get(p.selfie_path) ?? null : null,
+          }))
+        );
+        const withPhotos = feed.map((p) => ({
+          ...p,
+          foodUrl: urls.get(p.food_path) ?? null,
+          selfieUrl: p.selfie_path ? urls.get(p.selfie_path) ?? null : null,
+        }));
+        setPosts((current) =>
+          opts.more ? [...current, ...withPhotos.filter((p) => !current.some((c) => c.id === p.id))] : withPhotos
+        );
+        if (!opts.more) setFresh(0);
+        lastLoad.current = Date.now();
+        dirty.current = false;
+        setError(null);
+      } catch (err) {
+        setError(errorText(err, 'could not load the feed.'));
+      } finally {
+        setLoaded(true);
       }
-
-      const urls = await signPaths([
-        ...myPosts.flatMap((p) => [p.food_path, p.selfie_path]),
-        ...feed.flatMap((p) => [p.food_path, p.selfie_path]),
-      ]);
-      setMine(
-        myPosts.map((p) => ({
-          ...p,
-          foodUrl: urls.get(p.food_path) ?? null,
-          selfieUrl: p.selfie_path ? urls.get(p.selfie_path) ?? null : null,
-        }))
-      );
-      setPosts(
-        feed.map((p) => ({
-          ...p,
-          foodUrl: urls.get(p.food_path) ?? null,
-          selfieUrl: p.selfie_path ? urls.get(p.selfie_path) ?? null : null,
-        }))
-      );
-      setError(null);
-    } catch (err) {
-      setError(errorText(err, 'could not load the feed.'));
-    } finally {
-      setLoaded(true);
-    }
-  }, [user]);
+    },
+    [user]
+  );
 
   const safety = useSafetySheet(() => load());
 
+  // Switching tabs doesn't refetch everything: only when something changed, or the feed is a minute old.
   useFocusEffect(
     useCallback(() => {
-      load();
+      if (dirty.current || Date.now() - lastLoad.current > STALE_MS) load();
     }, [load])
   );
+
+  // Back from the background, or a plate of yours just went up (perhaps from the offline queue).
+  useEffect(() => {
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') dirty.current = true;
+    });
+    const posted = onPlatePosted(() => {
+      dirty.current = true;
+      load();
+    });
+    return () => {
+      appState.remove();
+      posted();
+    };
+  }, [load]);
+
+  // Live: new plates from your circle today. Realtime only delivers rows you're allowed to read, so this
+  // stays quiet until you've posted.
+  useEffect(() => {
+    if (!user) return;
+    const today = localDate();
+    const channel = supabase
+      .channel(`feed:${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'posts', filter: `eaten_on=eq.${today}` },
+        (payload) => {
+          const row = payload.new as Partial<Post>;
+          if (!row.user_id || row.user_id === user.id) return;
+          if (postsRef.current.some((p) => p.id === row.id)) return;
+          dirty.current = true;
+          setFresh((n) => n + 1);
+        }
+      )
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'post_comments' }, () => {
+        dirty.current = true;
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'post_reactions' }, () => {
+        dirty.current = true;
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user]);
 
   const unlocked = mine.length > 0;
 
@@ -180,6 +252,7 @@ export default function FeedScreen() {
           tintColor={colors.textMuted}
           onRefresh={async () => {
             setRefreshing(true);
+            dirty.current = true;
             await load();
             setRefreshing(false);
           }}
@@ -188,7 +261,11 @@ export default function FeedScreen() {
     >
       <View style={styles.header}>
         <BrandMark size={26} />
+        <ActivityBell />
       </View>
+
+      <WaitingPlates />
+      {loaded ? <FirstRunCard posted={unlocked} foodies={friendCount} /> : null}
 
       {!loaded ? (
         <FeedSkeleton />
@@ -238,13 +315,19 @@ export default function FeedScreen() {
                 <View style={styles.lockBadge}>
                   <Icon ios="lock.fill" md="lock" color={colors.accent} size={20} />
                 </View>
-                <Text style={styles.lockedTitle}>post to see today’s feed</Text>
+                <Text style={styles.lockedTitle}>
+                  post to see today’s feed
+                </Text>
                 <Text style={styles.lockedMeta}>
                   {circlePosted > 0
-                    ? `${circlePosted} ${circlePosted === 1 ? 'foodie has' : 'foodies have'} posted`
+                    ? `${circlePosted} ${circlePosted === 1 ? 'foodie' : 'foodies'} posted`
                     : 'your circle sees it when you do'}
                 </Text>
-                <Button label="open camera" onPress={openCamera} style={styles.lockedButton} />
+                <Button
+                  label="open camera"
+                  onPress={openCamera}
+                  style={styles.lockedButton}
+                />
               </PressableScale>
             </Animated.View>
           )}
@@ -262,6 +345,26 @@ export default function FeedScreen() {
                 label={friendCount === 0 ? 'find foodies' : 'nudge someone'}
                 onPress={() => router.push('/(tabs)/manage')}
               />
+            </Animated.View>
+          ) : null}
+
+          {unlocked && fresh > 0 ? (
+            <Animated.View entering={FadeInDown.duration(motion.enter)} style={styles.freshWrap}>
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel={`show ${fresh} new ${fresh === 1 ? 'plate' : 'plates'}`}
+                pressedScale={0.95}
+                onPress={() => {
+                  buzz.tick();
+                  load();
+                }}
+                style={styles.freshPill}
+              >
+                <Icon ios="arrow.up" md="arrow_upward" size={13} color={colors.onAccent} />
+                <Text style={styles.freshText}>
+                  {fresh} new {fresh === 1 ? 'plate' : 'plates'}
+                </Text>
+              </PressableScale>
             </Animated.View>
           ) : null}
 
@@ -297,6 +400,20 @@ export default function FeedScreen() {
                   />
                 </Animated.View>
               ))}
+              {hasMore ? (
+                <Button
+                  label="load more plates"
+                  variant="secondary"
+                  size="sm"
+                  loading={loadingMore}
+                  style={styles.more}
+                  onPress={async () => {
+                    setLoadingMore(true);
+                    await load({ more: true });
+                    setLoadingMore(false);
+                  }}
+                />
+              ) : null}
             </View>
           ) : null}
         </>
@@ -304,7 +421,7 @@ export default function FeedScreen() {
 
       <PostViewer posts={viewer?.own ? mine : posts} startId={viewer?.id ?? null} startAction={viewer?.action}
         authorName={viewer?.own ? myName : undefined} authorAvatar={profile?.avatar_url}
-        onClose={closeViewer} onHidden={() => {
+        onClose={closeViewer} onChanged={() => load()} onHidden={() => {
           closeViewer();
           load();
         }} />
@@ -377,6 +494,27 @@ const useStyles = makeStyles((c) => ({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: c.card,
+  },
+  freshWrap: {
+    alignItems: 'center',
+    marginTop: -space.md,
+    marginBottom: space.lg,
+  },
+  freshPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: space.md,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    backgroundColor: c.accent,
+  },
+  freshText: {
+    ...type.label,
+    color: c.onAccent,
+  },
+  more: {
+    alignSelf: 'center',
   },
   rule: {
     height: StyleSheet.hairlineWidth,

@@ -216,12 +216,13 @@ export function PlateArchive({
                         if (!post) {
                           return <View key={`spacer-${colIndex}`} style={styles.tileSpacer} />;
                         }
-                        const hasAttachments = !!(post.location_name || post.apple_music_url);
+                        const withFoodie = post.user_id !== userId;
+                        const hasAttachments = !!(post.location_name || post.apple_music_url || withFoodie);
                         return (
                           <PressableScale
                             key={post.id}
                             accessibilityRole="button"
-                            accessibilityLabel={`open plate from ${post.eaten_on}${post.caption ? `: ${post.caption}` : ''}`}
+                            accessibilityLabel={`open ${withFoodie ? `${(post.profiles?.display_name || post.profiles?.username || 'a foodie').toLowerCase()}'s ` : ''}plate from ${post.eaten_on}${post.caption ? `: ${post.caption}` : ''}`}
                             pressedScale={0.96}
                             onPress={() => openPost(post.id)}
                             style={styles.tile}
@@ -244,7 +245,7 @@ export function PlateArchive({
                               colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.68)']}
                               style={styles.tileGradient}
                             >
-                              <Text style={styles.tileDay}>{Number(post.eaten_on.slice(-2))}</Text>
+                              <Text maxFontSizeMultiplier={1.25} style={styles.tileDay}>{Number(post.eaten_on.slice(-2))}</Text>
                               {hasAttachments ? (
                                 <View style={styles.tilePins}>
                                   {post.location_name ? (
@@ -252,6 +253,9 @@ export function PlateArchive({
                                   ) : null}
                                   {post.apple_music_url ? (
                                     <Icon ios="music.note" md="music_note" size={11} color="rgba(255,255,255,0.9)" />
+                                  ) : null}
+                                  {withFoodie ? (
+                                    <Icon ios="person.2.fill" md="group" size={11} color="rgba(255,255,255,0.9)" />
                                   ) : null}
                                 </View>
                               ) : null}
@@ -305,7 +309,7 @@ export function PlateArchive({
                         if (isFuture) {
                           return (
                             <View key={date} style={styles.daySlot}>
-                              <Text style={[styles.emptyDayText, styles.futureDayText]}>{dayNum}</Text>
+                              <Text maxFontSizeMultiplier={1.25} style={[styles.emptyDayText, styles.futureDayText]}>{dayNum}</Text>
                             </View>
                           );
                         }
@@ -319,7 +323,7 @@ export function PlateArchive({
                             style={styles.daySlot}
                           >
                             <View style={styles.emptyDay}>
-                              <Text style={[styles.emptyDayText, isToday && styles.todayEmptyText]}>{dayNum}</Text>
+                              <Text maxFontSizeMultiplier={1.25} style={[styles.emptyDayText, isToday && styles.todayEmptyText]}>{dayNum}</Text>
                               {isToday ? <View style={styles.todayDot} /> : null}
                             </View>
                           </PressableScale>
@@ -349,12 +353,12 @@ export function PlateArchive({
                               colors={['rgba(0,0,0,0.06)', 'rgba(0,0,0,0.42)']}
                               style={styles.dayScrim}
                             >
-                              <Text style={styles.photoDay}>{dayNum}</Text>
+                              <Text maxFontSizeMultiplier={1.25} style={styles.photoDay}>{dayNum}</Text>
                             </LinearGradient>
                           </View>
                           {dayPosts.length > 1 ? (
                             <View style={styles.countBadge}>
-                              <Text style={styles.countBadgeText}>{countText}</Text>
+                              <Text maxFontSizeMultiplier={1.25} style={styles.countBadgeText}>{countText}</Text>
                             </View>
                           ) : null}
                         </PressableScale>

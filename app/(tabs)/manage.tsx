@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Share, StyleSheet, Text, View } from 'react-native';
+import { Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { NudgeSheet } from '@/components/NudgeSheet';
@@ -18,8 +18,9 @@ import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { inviteLink, inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
-import { peopleYouMayKnow, removeFoodie, tasteMatches, type Suggestion } from '@/lib/recs';
+import { declineFoodie, peopleYouMayKnow, removeFoodie, tasteMatches, type Suggestion } from '@/lib/recs';
 import { mutualLabel } from '@/lib/scores';
+import { searchFilter } from '@/lib/search';
 import { supabase } from '@/lib/supabase';
 import type { Friendship, Profile } from '@/lib/types';
 
@@ -114,7 +115,7 @@ export default function CircleScreen() {
       const { data } = await supabase
         .from('profiles')
         .select('*')
-        .ilike('username', `%${term}%`)
+        .or(searchFilter(term))
         .neq('id', user.id)
         .not('username', 'like', 'eater\\_%')
         .limit(12);
@@ -192,6 +193,22 @@ export default function CircleScreen() {
     load();
   }
 
+  async function cancel(row: Row) {
+    loadRequest.current += 1;
+    setError(null);
+    setRows((current) => current.filter((r) => r.id !== row.id));
+    buzz.tick();
+    try {
+      await declineFoodie(row.id);
+    } catch (err) {
+      setRows((current) => [...current, row]);
+      buzz.error();
+      setError(errorText(err, 'could not cancel that request.'));
+      return;
+    }
+    load();
+  }
+
   async function decline(row: Row) {
     loadRequest.current += 1;
     setError(null);
@@ -253,6 +270,17 @@ export default function CircleScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       {!searching && ownUsername && !ownUsername.startsWith('eater_') ? <InviteCard username={ownUsername} /> : null}
+      {!searching && Platform.OS !== 'web' ? (
+        <Button
+          label="find friends from your contacts"
+          variant="secondary"
+          icon={<Icon ios="person.crop.circle.badge.plus" md="contacts" size={15} color={colors.text} />}
+          onPress={() => {
+            buzz.tick();
+            router.push('/find-friends');
+          }}
+        />
+      ) : null}
 
       {searching ? (
         <Section label="results">
@@ -264,12 +292,14 @@ export default function CircleScreen() {
             const rel = relation(p.id);
             return (
               <Person key={p.id} profile={p} first={i === 0}>
-                {rel?.status === 'pending' && rel.addressee_id === user?.id ? (
-                  <Button label="accept" size="sm" onPress={() => accept(rel)} />
-                ) : rel ? (
-                  <Text style={styles.status}>{rel.status === 'accepted' ? 'foodie' : 'requested'}</Text>
-                ) : (
+                {!rel ? (
                   <Button label="add" size="sm" variant="secondary" onPress={() => add(p)} />
+                ) : rel.status === 'accepted' ? (
+                  <Text style={styles.status}>foodie</Text>
+                ) : rel.addressee_id === user?.id ? (
+                  <Button label="accept" size="sm" onPress={() => accept(rel)} />
+                ) : (
+                  <Text style={styles.status}>requested</Text>
                 )}
               </Person>
             );
@@ -324,7 +354,14 @@ export default function CircleScreen() {
             <Section label="sent">
               {outgoing.map((r, i) => (
                 <Person key={r.id} profile={r.other} first={i === 0}>
-                  <Button label="cancel" size="sm" variant="secondary" onPress={() => decline(r)} />
+                  <Button
+                    label="cancel"
+                    size="sm"
+                    variant="secondary"
+                    accessibilityHint="takes back your foodie request"
+                    disabled={r.id.startsWith('pending-')}
+                    onPress={() => cancel(r)}
+                  />
                 </Person>
               ))}
             </Section>

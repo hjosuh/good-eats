@@ -37,7 +37,7 @@ export function NotificationSettings() {
   const [error, setError] = useState<string | null>(null);
   // What the server last confirmed, so a failed save can put a switch back where it really is.
   const confirmed = useRef<NotificationPrefs>(DEFAULT_PREFS);
-  const newest = useRef<Record<NotificationKind, number>>({ posts: 0, nudges: 0, responses: 0, recs: 0 });
+  const newest = useRef<Record<NotificationKind, number>>({ posts: 0, nudges: 0, responses: 0, recs: 0, circle: 0 });
   // Saves run one at a time, so quick taps on a switch can't land out of order.
   const queue = useRef<Promise<void>>(Promise.resolve());
 

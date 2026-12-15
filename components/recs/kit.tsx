@@ -188,7 +188,7 @@ export function ScoreBadge({ score, size = 'md', caption }: { score: unknown; si
           },
         ]}
       >
-        <Text style={[styles.badgeText, { fontSize: font, lineHeight: Math.round(font * 1.2), color: fg }]}>
+        <Text maxFontSizeMultiplier={1.3} style={[styles.badgeText, { fontSize: font, lineHeight: Math.round(font * 1.2), color: fg }]}>
           {formatScore(n)}
         </Text>
       </View>
