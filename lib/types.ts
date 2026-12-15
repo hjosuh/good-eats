@@ -31,7 +31,17 @@ export type Post = {
   backdated?: boolean;
   created_at: string;
   profiles?: Profile | null;
+  /** Foodies tagged as eating with the owner, when the query embeds them (`POST_TAGS`). */
+  tags?: PostTag[];
 };
+
+export type PostTag = {
+  user_id: string;
+  profiles: Pick<Profile, 'username' | 'display_name'> | null;
+};
+
+/** Embeds a plate's "ate with" tags in a posts query. */
+export const POST_TAGS = 'tags:post_tags(user_id, profiles:profiles!post_tags_user_id_fkey(username, display_name))';
 
 export type PostWithPhotos = Post & { foodUrl: string | null; selfieUrl: string | null };
 

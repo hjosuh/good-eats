@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { MealPhoto } from '@/components/MealPhoto';
 import { OwnPlateSheet } from '@/components/OwnPlateSheet';
+import { AteWith } from '@/components/AteWith';
 import { PostMetadata } from '@/components/PostMetadata';
 import { PostResponses } from '@/components/PostResponses';
 import { Avatar } from '@/components/ui/Avatar';
@@ -260,9 +261,10 @@ export function PostViewer({
                 <MealPhoto food={post.foodUrl} selfie={post.selfieUrl} />
                 {!post.foodUrl ? <Text style={styles.meta}>photo unavailable.</Text> : null}
 
-                {hasNoteOrMeta ? (
+                {hasNoteOrMeta || post.tags?.length ? (
                   <View style={styles.detailsGroup}>
                     {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
+                    <AteWith tags={post.tags} onLeave={onClose} />
                     <PostMetadata post={post} onLeave={onClose} />
                   </View>
                 ) : null}

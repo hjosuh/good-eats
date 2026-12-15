@@ -11,13 +11,15 @@ import { fonts, gutter, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { plateMeal, timeAgo } from '@/lib/meals';
 import { reactionSummary } from '@/lib/responses';
-import type { PostWithPhotos, ResponseAction, ResponsePreview } from '@/lib/types';
+import { POST_TAGS, type PostWithPhotos, type ResponseAction, type ResponsePreview } from '@/lib/types';
+import { AteWith } from '@/components/AteWith';
 
 export type FeedPost = PostWithPhotos & ResponsePreview;
 
 export const FEED_COMMENT_PREVIEW = 2;
 /** Embeds a `ResponsePreview` in a posts query; order and limit `latest_comments` alongside it. */
 export const FEED_RESPONSES =
+  `${POST_TAGS}, ` +
   'comment_count:post_comments(count), ' +
   'latest_comments:post_comments(id, post_id, user_id, body, created_at, ' +
   'profiles:profiles!post_comments_user_id_fkey(username, display_name, avatar_url)), ' +
@@ -86,9 +88,10 @@ export function PostItem({
         onPress={post.foodUrl && onOpen ? () => onOpen(post) : undefined}
       />
 
-      {hasNoteOrMeta ? (
+      {hasNoteOrMeta || post.tags?.length ? (
         <View style={styles.details}>
           {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
+          <AteWith tags={post.tags} />
           <PostMetadata post={post} />
         </View>
       ) : null}

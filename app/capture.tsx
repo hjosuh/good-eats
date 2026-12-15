@@ -13,6 +13,7 @@ import { PhotoViewer } from '@/components/PhotoViewer';
 import { PlacePicker } from '@/components/PlacePicker';
 import { SongPicker } from '@/components/SongPicker';
 import { WhenSheet } from '@/components/WhenSheet';
+import { TagFoodiesSheet, withNames } from '@/components/TagFoodiesSheet';
 import { AttachmentRow } from '@/components/AttachmentRow';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -63,6 +64,7 @@ export default function CaptureScreen() {
   const [place, setPlace] = useState<PinnedPlace | null>(null);
   const [song, setSong] = useState<Song | null>(null);
   const [tagged, setTagged] = useState<MiniProfile[]>([]);
+  const [tagOpen, setTagOpen] = useState(false);
   const [picker, setPicker] = useState<Picker>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -345,6 +347,17 @@ export default function CaptureScreen() {
                 onClear={() => setSong(null)}
               />
               <AttachmentRow
+                ios="person.2"
+                md="group"
+                placeholder="who did you eat with?"
+                title={tagged.length ? `with ${withNames(tagged.map((t) => t.display_name || t.username))}` : null}
+                detail={tagged.length ? 'they’ll see it on their calendar' : null}
+                clearLabel="remove tags"
+                disabled={busy}
+                onPress={() => setTagOpen(true)}
+                onClear={() => setTagged([])}
+              />
+              <AttachmentRow
                 ios="calendar"
                 md="calendar_today"
                 placeholder="log a different day or meal"
@@ -398,6 +411,15 @@ export default function CaptureScreen() {
           }}
         />
         {whenSheet}
+        <TagFoodiesSheet
+          open={tagOpen}
+          selected={tagged}
+          onClose={() => setTagOpen(false)}
+          onDone={(picked) => {
+            setTagged(picked);
+            setTagOpen(false);
+          }}
+        />
       </View>
     );
   }

@@ -32,6 +32,7 @@ import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { SongPreviewProvider } from '@/contexts/SongPreviewContext';
 import { homeRoute } from '@/lib/invite';
 import { reportError, setReportingUser, withCrashReporting } from '@/lib/monitoring';
+import { startPlateQueue } from '@/lib/plateQueue';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
 
 /** Expo Router's error screen, plus a crash report for whatever broke the screen. */
@@ -71,6 +72,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const { session, profile, loading } = useAuth();
   const userId = session?.user.id ?? null;
   useEffect(() => setReportingUser(userId), [userId]);
+  // Plates that couldn't post for want of a connection go up once there is one.
+  useEffect(() => {
+    if (userId) startPlateQueue();
+  }, [userId]);
   const { colors } = useTheme();
   const segments = useSegments();
   const router = useRouter();
@@ -173,6 +178,10 @@ function ThemedApp() {
           <Stack.Screen name="lists" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="list/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="foodie/[id]" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="activity" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="find-friends" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="food-map" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="recap" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen
             name="review/[placeId]"
             options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}

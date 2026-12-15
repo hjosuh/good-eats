@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Share, StyleSheet, Text, View } from 'react-native';
+import { Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { NudgeSheet } from '@/components/NudgeSheet';
@@ -244,6 +244,17 @@ export default function CircleScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       {!searching && ownUsername && !ownUsername.startsWith('eater_') ? <InviteCard username={ownUsername} /> : null}
+      {!searching && Platform.OS !== 'web' ? (
+        <Button
+          label="find friends from your contacts"
+          variant="secondary"
+          icon={<Icon ios="person.crop.circle.badge.plus" md="contacts" size={15} color={colors.text} />}
+          onPress={() => {
+            buzz.tick();
+            router.push('/find-friends');
+          }}
+        />
+      ) : null}
 
       {searching ? (
         <Section label="results">

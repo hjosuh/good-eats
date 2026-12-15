@@ -10,11 +10,14 @@ function openFrom(response: Notifications.NotificationResponse | null | undefine
   if (href) router.push(href as Href);
 }
 
-/** Registers the device for push once signed in and routes notification taps. */
+/**
+ * Registers the device for push once signed in (without asking: the feed asks after your first plate, with
+ * a word on why) and routes notification taps.
+ */
 export function PushBridge() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    registerForPush();
+    registerForPush(false);
 
     openFrom(Notifications.getLastNotificationResponse());
     const sub = Notifications.addNotificationResponseReceivedListener(openFrom);
