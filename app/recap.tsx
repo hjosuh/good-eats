@@ -335,8 +335,8 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 const ON = brand.onTeal;
-const ON_SOFT = 'rgba(255, 255, 255, 0.72)';
-const ON_FAINT = 'rgba(255, 255, 255, 0.14)';
+const ON_SOFT = brand.onTealSoft;
+const ON_FAINT = brand.onTealPanel;
 
 const useStyles = makeStyles((c) => ({
   content: {
@@ -386,7 +386,7 @@ const useStyles = makeStyles((c) => ({
     color: ON,
   },
   cardDot: {
-    color: '#7FD6C4',
+    color: brand.tealDot,
   },
   cardPeriod: {
     ...type.label,
@@ -437,7 +437,7 @@ const useStyles = makeStyles((c) => ({
     gap: space.md,
     paddingBottom: space.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255, 255, 255, 0.2)',
+    borderBottomColor: brand.onTealRule,
   },
   lineLabel: {
     ...type.meta,

@@ -70,13 +70,13 @@ const useStyles = makeStyles((c) => ({
     paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: c.danger,
+    backgroundColor: c.accent,
     borderWidth: 2,
     borderColor: c.bg,
   },
   badgeText: {
     fontFamily: fonts.bold,
     fontSize: 10,
-    color: '#fff',
+    color: c.onAccent,
   },
 }));
