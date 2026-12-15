@@ -274,6 +274,34 @@ export function PostResponses({
     }
   }
 
+  /** Takes your reaction back, selfie and all. */
+  async function removeReaction() {
+    if (!user || isOwner || savingReaction || !ownReaction) return;
+    const previous = ownReaction;
+    setError(null);
+    setSavingReaction(true);
+    setShot(null);
+    setSelfieOpen(false);
+    setEditingReaction(false);
+    putOwnReaction(null);
+    buzz.tick();
+    try {
+      const { error: deleteError } = await supabase
+        .from('post_reactions')
+        .delete()
+        .eq('post_id', postId)
+        .eq('user_id', user.id);
+      if (deleteError) throw deleteError;
+      if (previous.photo_path) await removePhoto(previous.photo_path);
+    } catch (err) {
+      putOwnReaction(previous);
+      buzz.error();
+      setError(errorText(err, 'could not remove your reaction.'));
+    } finally {
+      setSavingReaction(false);
+    }
+  }
+
   async function moreComments() {
     setPaging(true);
     setError(null);
@@ -628,6 +656,16 @@ export function PostResponses({
 
               {selfieOpen ? null : (
                 <View style={styles.composerFooter}>
+                  {ownReaction ? (
+                    <Button
+                      label="remove"
+                      size="sm"
+                      variant="secondary"
+                      accessibilityHint="takes your reaction back"
+                      disabled={savingReaction}
+                      onPress={removeReaction}
+                    />
+                  ) : null}
                   <Button
                     label={ownReaction ? 'update reaction' : 'send reaction'}
                     size="sm"
@@ -980,6 +1018,7 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
+    gap: space.sm,
   },
   earlierLink: {
     fontFamily: fonts.medium,

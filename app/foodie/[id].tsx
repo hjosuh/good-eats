@@ -23,6 +23,7 @@ import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { motion, radii, space, type } from '@/constants/theme';
+import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import {
@@ -33,6 +34,7 @@ import {
   loadProfile,
   personName,
   ratedPlaces,
+  removeFoodie,
   requestFoodie,
   reviewsBy,
   tasteMatches,
@@ -160,6 +162,37 @@ function Foodie({ id }: { id: string }) {
     }
   }
 
+  /** Removes a foodie, or takes back a request you sent. */
+  function unlink() {
+    if (!state || busy) return;
+    const { link } = state;
+    if (link.state !== 'foodies' && link.state !== 'sent') return;
+    const run = async () => {
+      setBusy(true);
+      setError(null);
+      try {
+        await removeFoodie(link.id);
+        setState((s) => (s ? { ...s, link: { state: 'none' }, match: null } : s));
+        buzz.tick();
+      } catch (err) {
+        buzz.error();
+        setError(errorText(err, 'could not change that.'));
+      } finally {
+        setBusy(false);
+      }
+    };
+    if (link.state === 'sent') {
+      run();
+      return;
+    }
+    confirmDestructive(
+      `remove ${name} as a foodie?`,
+      "you'll stop seeing each other's plates and taste match. they won't be told, and you can add them again later.",
+      'remove',
+      run
+    );
+  }
+
   async function decline() {
     if (!state || state.link.state !== 'incoming' || busy) return;
     const { link } = state;
@@ -258,15 +291,26 @@ function Foodie({ id }: { id: string }) {
             <Button label="decline" variant="secondary" disabled={busy} onPress={decline} style={styles.action} />
             <Button label="accept foodie" loading={busy} onPress={connect} style={styles.action} />
           </View>
-        ) : (
+        ) : state.link.state === 'sent' ? (
           <Button
-            label={state.link.state === 'sent' ? 'requested' : 'add foodie'}
-            variant={state.link.state === 'sent' ? 'secondary' : 'primary'}
-            disabled={state.link.state === 'sent'}
+            label="requested · cancel"
+            variant="secondary"
+            accessibilityHint="takes back your foodie request"
             loading={busy}
-            onPress={connect}
+            onPress={unlink}
           />
+        ) : (
+          <Button label="add foodie" loading={busy} onPress={connect} />
         )
+      ) : state && close ? (
+        <Button
+          label="foodies"
+          variant="secondary"
+          accessibilityHint="asks before removing them as a foodie"
+          icon={<Icon ios="person.crop.circle.badge.checkmark" md="how_to_reg" size={14} color={colors.text} />}
+          loading={busy}
+          onPress={unlink}
+        />
       ) : null}
       <ErrorLine text={error} />
 

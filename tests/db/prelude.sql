@@ -49,3 +49,7 @@ $$;
 set client_min_messages = error;
 create publication supabase_realtime;
 set client_min_messages = warning;
+-- Supabase grants new public tables and functions to its API roles by default; migrations revoke where needed.
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;

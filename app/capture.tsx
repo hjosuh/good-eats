@@ -51,7 +51,8 @@ export default function CaptureScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { user, profile } = useAuth();
-  const params = useLocalSearchParams<{ date?: string }>();
+  // `then=back` returns to the screen that opened the camera (a locked plate) instead of the feed.
+  const params = useLocalSearchParams<{ date?: string; then?: string }>();
   const cameraRef = useRef<CameraView>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<'back' | 'front'>('back');
@@ -194,7 +195,9 @@ export default function CaptureScreen() {
       });
       if (insertError) throw insertError;
       buzz.success();
-      if (eatenOn === localDate()) {
+      if (params.then === 'back' && router.canGoBack()) {
+        router.back();
+      } else if (eatenOn === localDate()) {
         router.dismissTo('/(tabs)');
       } else {
         // The plate belongs to a past day, so take them to where it now lives.

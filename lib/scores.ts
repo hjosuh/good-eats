@@ -157,6 +157,7 @@ const STATIC_ROUTES: Record<string, string> = {
   '/friends': '/(tabs)',
   '/capture': '/capture',
   '/manage': '/(tabs)/manage',
+  '/activity': '/activity',
   '/recs': '/(tabs)/recs',
 };
 
@@ -164,6 +165,6 @@ const STATIC_ROUTES: Record<string, string> = {
 export function pushRoute(url: unknown): string | null {
   if (typeof url !== 'string') return null;
   if (STATIC_ROUTES[url]) return STATIC_ROUTES[url];
-  const match = /^\/(place|list|post)\/([^/?#]+)$/.exec(url);
+  const match = /^\/(place|list|post|foodie)\/([^/?#]+)$/.exec(url);
   return match && UUID.test(match[2]) ? `/${match[1]}/${match[2].toLowerCase()}` : null;
 }

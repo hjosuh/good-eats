@@ -304,7 +304,7 @@ export default function FeedScreen() {
 
       <PostViewer posts={viewer?.own ? mine : posts} startId={viewer?.id ?? null} startAction={viewer?.action}
         authorName={viewer?.own ? myName : undefined} authorAvatar={profile?.avatar_url}
-        onClose={closeViewer} onHidden={() => {
+        onClose={closeViewer} onChanged={load} onHidden={() => {
           closeViewer();
           load();
         }} />
