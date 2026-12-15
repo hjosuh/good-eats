@@ -137,6 +137,10 @@ export default function ProfileScreen() {
         />
         <Tile ios="list.star" md="list" title="lists" meta="saved spots" onPress={() => router.push('/lists')} />
       </View>
+      <View style={[styles.tiles, styles.tilesTight]}>
+        <Tile ios="map.fill" md="map" title="food map" meta="where you eat most" onPress={() => router.push('/food-map')} />
+        <Tile ios="sparkles" md="auto_awesome" title="recap" meta="your month in food" onPress={() => router.push('/recap')} />
+      </View>
 
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
@@ -236,6 +240,9 @@ const useStyles = makeStyles((c) => ({
   tiles: {
     flexDirection: 'row',
     gap: space.md,
+  },
+  tilesTight: {
+    marginTop: -space.xl + space.md,
   },
   sectionHeader: {
     flexDirection: 'row',
