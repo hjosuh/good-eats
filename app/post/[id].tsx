@@ -11,7 +11,7 @@ import { dayLabel, localDate } from '@/lib/meals';
 import { photosForPosts } from '@/lib/posts';
 import { UUID } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
-import type { Post, PostWithPhotos } from '@/lib/types';
+import { POST_TAGS, type Post, type PostWithPhotos } from '@/lib/types';
 
 type State =
   | { status: 'loading' }
@@ -45,7 +45,7 @@ export default function PostScreen() {
       try {
         const { data, error } = await supabase
           .from('posts')
-          .select('*, profiles:profiles!posts_user_id_fkey(*)')
+          .select(`*, profiles:profiles!posts_user_id_fkey(*), ${POST_TAGS}`)
           .eq('id', postId)
           .maybeSingle();
         if (error) throw error;

@@ -216,12 +216,13 @@ export function PlateArchive({
                         if (!post) {
                           return <View key={`spacer-${colIndex}`} style={styles.tileSpacer} />;
                         }
-                        const hasAttachments = !!(post.location_name || post.apple_music_url);
+                        const withFoodie = post.user_id !== userId;
+                        const hasAttachments = !!(post.location_name || post.apple_music_url || withFoodie);
                         return (
                           <PressableScale
                             key={post.id}
                             accessibilityRole="button"
-                            accessibilityLabel={`open plate from ${post.eaten_on}${post.caption ? `: ${post.caption}` : ''}`}
+                            accessibilityLabel={`open ${withFoodie ? `${(post.profiles?.display_name || post.profiles?.username || 'a foodie').toLowerCase()}'s ` : ''}plate from ${post.eaten_on}${post.caption ? `: ${post.caption}` : ''}`}
                             pressedScale={0.96}
                             onPress={() => openPost(post.id)}
                             style={styles.tile}
@@ -250,6 +251,9 @@ export function PlateArchive({
                                   ) : null}
                                   {post.apple_music_url ? (
                                     <Icon ios="music.note" md="music_note" size={11} color="rgba(255,255,255,0.9)" />
+                                  ) : null}
+                                  {withFoodie ? (
+                                    <Icon ios="person.2.fill" md="group" size={11} color="rgba(255,255,255,0.9)" />
                                   ) : null}
                                 </View>
                               ) : null}

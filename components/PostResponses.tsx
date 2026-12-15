@@ -17,7 +17,9 @@ import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, imageFade, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { timeAgo } from '@/lib/meals';
+import { completeMention, mentionMatches, mentionParts, mentionQuery } from '@/lib/mentions';
 import { signPaths } from '@/lib/photos';
+import { myFoodies, type MiniProfile } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
 import type { PostComment, PostReaction, ResponseAction } from '@/lib/types';
 import { uploadJpeg, type Shot } from '@/lib/upload';
@@ -70,6 +72,7 @@ export function PostResponses({
   const [shot, setShot] = useState<Shot | null>(null);
   const [selfieOpen, setSelfieOpen] = useState(false);
   const [peek, setPeek] = useState<ReactionPeekData | null>(null);
+  const [circle, setCircle] = useState<MiniProfile[] | null>(null);
   const request = useRef(0);
   const ringRefs = useRef(new Map<string, HostInstance>());
   const composerRef = useRef<HostInstance>(null);
@@ -100,6 +103,46 @@ export function PostResponses({
     setPeek(null);
     if (leaveTimer.current) clearTimeout(leaveTimer.current);
     leaveTimer.current = setTimeout(go, PEEK_CLOSE_MS);
+  }
+
+  /** Opens the profile behind an @handle in a comment. */
+  async function openHandle(handle: string) {
+    const known =
+      circle?.find((person) => person.username.toLowerCase() === handle)?.id ??
+      comments.find((comment) => comment.profiles?.username.toLowerCase() === handle)?.user_id;
+    if (known) {
+      openProfile(known);
+      return;
+    }
+    const { data } = await supabase.from('profiles').select('id').eq('username', handle).maybeSingle();
+    if (data?.id) openProfile(data.id);
+  }
+
+  // Suggestions while typing @: your foodies and anyone already in the thread.
+  const typing = commentFocused ? mentionQuery(body) : null;
+  const mentionPeople = [
+    ...(circle ?? []),
+    ...comments.flatMap((comment) => (comment.profiles && comment.user_id !== user?.id ? [comment.profiles] : [])),
+  ];
+  const suggestions = typing ? mentionMatches(mentionPeople, typing.query) : [];
+
+  const wantsCircle = Boolean(typing) && !circle;
+  const viewerId = user?.id;
+  useEffect(() => {
+    if (!wantsCircle || !viewerId) return;
+    let alive = true;
+    myFoodies(viewerId)
+      .then((people) => alive && setCircle(people))
+      .catch(() => alive && setCircle([]));
+    return () => {
+      alive = false;
+    };
+  }, [wantsCircle, viewerId]);
+
+  function pickMention(username: string) {
+    if (!typing) return;
+    buzz.tick();
+    setBody((current) => completeMention(current, typing.start, username));
   }
 
   const isOwner = Boolean(user) && user?.id === ownerId;
@@ -723,7 +766,22 @@ export function PostResponses({
                       </Text>
                       <Text style={styles.commentTime}>{timeAgo(comment.created_at)}</Text>
                     </View>
-                    <Text style={styles.commentBody}>{comment.body}</Text>
+                    <Text style={styles.commentBody}>
+                      {mentionParts(comment.body).map((part, index) =>
+                        part.handle ? (
+                          <Text
+                            key={index}
+                            style={styles.mention}
+                            accessibilityRole="link"
+                            onPress={() => openHandle(part.handle!)}
+                          >
+                            {part.text}
+                          </Text>
+                        ) : (
+                          part.text
+                        )
+                      )}
+                    </Text>
                   </View>
                   {!isOwn && !pending && user ? (
                     <PressableScale
@@ -755,6 +813,31 @@ export function PostResponses({
               );
             })}
           </View>
+        ) : null}
+
+        {suggestions.length ? (
+          <ScrollView
+            horizontal
+            keyboardShouldPersistTaps="always"
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.mentionRow}
+          >
+            {suggestions.map((person) => (
+              <PressableScale
+                key={person.username}
+                accessibilityRole="button"
+                accessibilityLabel={`mention ${person.display_name || person.username}`}
+                pressedScale={0.95}
+                onPress={() => pickMention(person.username)}
+                style={styles.mentionChip}
+              >
+                <Avatar name={person.display_name || person.username} path={person.avatar_url} size={20} />
+                <Text style={styles.mentionChipText} numberOfLines={1}>
+                  @{person.username}
+                </Text>
+              </PressableScale>
+            ))}
+          </ScrollView>
         ) : null}
 
         <View
@@ -1058,6 +1141,33 @@ const useStyles = makeStyles((c) => ({
     fontSize: 14.5,
     lineHeight: 20,
     color: c.text,
+  },
+  mention: {
+    fontFamily: fonts.semibold,
+    color: c.accent,
+  },
+  mentionRow: {
+    gap: space.xs,
+    paddingVertical: 2,
+  },
+  mentionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 4,
+    paddingRight: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
+    maxWidth: 180,
+  },
+  mentionChipText: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: c.text,
+    flexShrink: 1,
   },
   deleteCommentBtn: {
     width: 24,
