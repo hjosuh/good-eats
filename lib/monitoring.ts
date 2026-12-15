@@ -16,8 +16,8 @@ if (crashReportingEnabled) {
     tracesSampleRate: 0,
     release: `good-eats@${Constants.expoConfig?.version ?? 'unknown'}`,
     beforeSend(event) {
-      // The server fills these in from the connection unless they're explicitly empty.
-      if (event.user) event.user = { id: event.user.id };
+      // Only the account id goes with a report. An explicit null IP stops Sentry filling it in from the connection.
+      event.user = { id: event.user?.id, ip_address: null };
       delete event.request?.cookies;
       return event;
     },
