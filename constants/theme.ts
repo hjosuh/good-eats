@@ -64,6 +64,18 @@ export const palettes: Record<ColorScheme, Palette> = {
   },
 };
 
+/** The floating tab bar's fill: nearly opaque so scrolling content doesn't muddy the labels. */
+export function barFill(c: Palette) {
+  return c.scheme === 'dark' ? 'rgba(18, 22, 23, 0.94)' : 'rgba(255, 255, 255, 0.94)';
+}
+
+/** Tint behind a score numeral: the accent at a whisper, with a slightly stronger edge. */
+export function scoreTint(c: Palette) {
+  return c.scheme === 'dark'
+    ? { fill: 'rgba(58, 168, 148, 0.15)', edge: 'rgba(58, 168, 148, 0.3)' }
+    : { fill: 'rgba(11, 95, 84, 0.07)', edge: 'rgba(11, 95, 84, 0.22)' };
+}
+
 /** The app icon's colors. The launch screen uses them in light and dark mode alike (see app.json). */
 export const brand = {
   teal: '#0B5F54',
@@ -92,10 +104,12 @@ export const gutter = 20;
 export const maxContentWidth = 560;
 
 export const radii = {
-  sm: 10,
-  md: 14,
-  lg: 18,
-  xl: 22,
+  /** Food photos in grids: just enough to soften the mosaic. */
+  photo: 5,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 18,
   pill: 999,
 };
 
@@ -105,15 +119,27 @@ export const fonts = {
   semibold: 'DMSans_600SemiBold',
   bold: 'DMSans_700Bold',
   heavy: 'DMSans_800ExtraBold',
+  /** Newsreader, the editorial serif for titles, spot names and scores. */
+  serif: 'Newsreader_400Regular',
+  serifItalic: 'Newsreader_400Regular_Italic',
+  serifMedium: 'Newsreader_500Medium',
+  serifSemibold: 'Newsreader_600SemiBold',
 };
 
+/** Serif for what you'd read in a magazine (titles, spots, scores); DM Sans for everything you operate. */
 export const type = {
-  display: { fontFamily: fonts.heavy, fontSize: 32, letterSpacing: -1.1, lineHeight: 36 },
-  title: { fontFamily: fonts.bold, fontSize: 22, letterSpacing: -0.6, lineHeight: 27 },
+  display: { fontFamily: fonts.serifMedium, fontSize: 36, letterSpacing: -0.8, lineHeight: 42 },
+  title: { fontFamily: fonts.serifMedium, fontSize: 25, letterSpacing: -0.4, lineHeight: 30 },
+  /** A spot's name in a list. */
+  place: { fontFamily: fonts.serifMedium, fontSize: 21, letterSpacing: -0.25, lineHeight: 26 },
+  /** Big numbers: scores and profile stats. */
+  figure: { fontFamily: fonts.serifMedium, letterSpacing: -0.3 },
   name: { fontFamily: fonts.semibold, fontSize: 15, letterSpacing: -0.2 },
   body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22 },
   meta: { fontFamily: fonts.medium, fontSize: 13 },
   label: { fontFamily: fonts.semibold, fontSize: 13, letterSpacing: 0 },
+  /** Tiny tracked capitals over a section or under a figure. Source strings stay lowercase. */
+  eyebrow: { fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 1.3, textTransform: 'uppercase' },
 } as const;
 
 export const motion = {

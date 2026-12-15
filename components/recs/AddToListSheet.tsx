@@ -225,7 +225,7 @@ export function AddToListSheet({
               accessibilityLabel="list name"
             />
           </View>
-          <Segmented options={VISIBILITY} value={visibility} onChange={setVisibility} />
+          <Segmented options={VISIBILITY} value={visibility} onChange={setVisibility} tone="raised" />
           <Button label="make list and save" loading={saving} disabled={!title.trim()} onPress={create} />
         </View>
       ) : (

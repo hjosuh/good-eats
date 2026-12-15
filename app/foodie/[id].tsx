@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import {
@@ -11,6 +11,9 @@ import {
   PlaceRowsSkeleton,
   Section,
   StackHeader,
+  Stat,
+  StatRow,
+  StatRowSkeleton,
 } from '@/components/recs/kit';
 import { ReviewCard } from '@/components/recs/ReviewCard';
 import { useSafetySheet } from '@/components/SafetySheet';
@@ -22,7 +25,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { motion, radii, space, type } from '@/constants/theme';
+import { motion, space, type } from '@/constants/theme';
 import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
@@ -162,39 +165,9 @@ function Foodie({ id }: { id: string }) {
     }
   }
 
-  /** Removes a foodie, or takes back a request you sent. */
-  function unlink() {
-    if (!state || busy) return;
-    const { link } = state;
-    if (link.state !== 'foodies' && link.state !== 'sent') return;
-    const run = async () => {
-      setBusy(true);
-      setError(null);
-      try {
-        await removeFoodie(link.id);
-        setState((s) => (s ? { ...s, link: { state: 'none' }, match: null } : s));
-        buzz.tick();
-      } catch (err) {
-        buzz.error();
-        setError(errorText(err, 'could not change that.'));
-      } finally {
-        setBusy(false);
-      }
-    };
-    if (link.state === 'sent') {
-      run();
-      return;
-    }
-    confirmDestructive(
-      `remove ${name} as a foodie?`,
-      "you'll stop seeing each other's plates and taste match. they won't be told, and you can add them again later.",
-      'remove',
-      run
-    );
-  }
-
+  /** Turns down their request, or takes back yours. */
   async function decline() {
-    if (!state || state.link.state !== 'incoming' || busy) return;
+    if (!state || (state.link.state !== 'incoming' && state.link.state !== 'sent') || busy) return;
     const { link } = state;
     setBusy(true);
     setError(null);
@@ -204,10 +177,35 @@ function Foodie({ id }: { id: string }) {
       buzz.tick();
     } catch (err) {
       buzz.error();
-      setError(errorText(err, 'could not decline that.'));
+      setError(errorText(err, link.state === 'sent' ? 'could not cancel that.' : 'could not decline that.'));
     } finally {
       setBusy(false);
     }
+  }
+
+  function remove() {
+    if (!state || state.link.state !== 'foodies' || busy) return;
+    const { link } = state;
+    buzz.tick();
+    confirmDestructive(
+      `remove ${name}?`,
+      "you'll stop seeing each other's plates. they won't be told.",
+      'remove',
+      async () => {
+        setBusy(true);
+        setError(null);
+        try {
+          await removeFoodie(link.id);
+          buzz.success();
+          await load();
+        } catch (err) {
+          buzz.error();
+          setError(errorText(err, 'could not remove them.'));
+        } finally {
+          setBusy(false);
+        }
+      }
+    );
   }
 
   if (missing) {
@@ -251,7 +249,7 @@ function Foodie({ id }: { id: string }) {
         <HeroSkeleton />
       ) : (
         <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.hero}>
-          <Avatar name={name} path={profile?.avatar_url} size={76} />
+          <Avatar name={name} path={profile?.avatar_url} size={84} />
           <View style={styles.heroText}>
             <Text style={styles.name} numberOfLines={1}>
               {name}
@@ -259,22 +257,14 @@ function Foodie({ id }: { id: string }) {
             <Text style={styles.handle} numberOfLines={1}>
               @{profile?.username}
             </Text>
-            <Text style={styles.stats}>
-              <Text style={styles.statNum}>{rated?.length ?? 0}</Text> {rated?.length === 1 ? 'spot' : 'spots'}
-              {reviewCount ? (
-                <>
-                  {'  ·  '}
-                  <Text style={styles.statNum}>{reviewCount}</Text> {reviewCount === 1 ? 'review' : 'reviews'}
-                </>
-              ) : null}
-              {state.lists?.length ? (
-                <>
-                  {'  ·  '}
-                  <Text style={styles.statNum}>{state.lists.length}</Text> {state.lists.length === 1 ? 'list' : 'lists'}
-                </>
-              ) : null}
-            </Text>
           </View>
+          <StatRow>
+            <Stat value={rated?.length ?? 0} label={rated?.length === 1 ? 'spot' : 'spots'} />
+            {reviewCount ? <Stat value={reviewCount} label={reviewCount === 1 ? 'review' : 'reviews'} /> : null}
+            {state.lists?.length ? (
+              <Stat value={state.lists.length} label={state.lists.length === 1 ? 'list' : 'lists'} />
+            ) : null}
+          </StatRow>
         </Animated.View>
       )}
 
@@ -292,13 +282,7 @@ function Foodie({ id }: { id: string }) {
             <Button label="accept foodie" loading={busy} onPress={connect} style={styles.action} />
           </View>
         ) : state.link.state === 'sent' ? (
-          <Button
-            label="requested · cancel"
-            variant="secondary"
-            accessibilityHint="takes back your foodie request"
-            loading={busy}
-            onPress={unlink}
-          />
+          <Button label="cancel request" variant="secondary" loading={busy} onPress={decline} />
         ) : (
           <Button label="add foodie" loading={busy} onPress={connect} />
         )
@@ -306,10 +290,11 @@ function Foodie({ id }: { id: string }) {
         <Button
           label="foodies"
           variant="secondary"
-          accessibilityHint="asks before removing them as a foodie"
-          icon={<Icon ios="person.crop.circle.badge.checkmark" md="how_to_reg" size={14} color={colors.text} />}
+          icon={<Icon ios="checkmark" md="check" size={15} color={colors.text} />}
+          accessibilityLabel={`foodies with ${name}`}
+          accessibilityHint="removes this foodie"
           loading={busy}
-          onPress={unlink}
+          onPress={remove}
         />
       ) : null}
       <ErrorLine text={error} />
@@ -416,14 +401,16 @@ function MatchCard({ match, name }: { match: TasteMatch | null; name: string }) 
 function HeroSkeleton() {
   const styles = useStyles();
   return (
-    <Skeleton style={styles.hero}>
-      <Bone w={76} h={76} r={38} />
-      <View style={styles.heroText}>
-        <Bone w={140} h={18} />
-        <Bone w={90} h={11} />
-        <Bone w={110} h={11} />
-      </View>
-    </Skeleton>
+    <View style={styles.hero}>
+      <Skeleton style={styles.hero}>
+        <Bone w={84} h={84} r={42} />
+        <View style={styles.heroText}>
+          <Bone w={140} h={22} />
+          <Bone w={90} h={11} />
+        </View>
+      </Skeleton>
+      <StatRowSkeleton />
+    </View>
   );
 }
 
@@ -433,35 +420,28 @@ const useStyles = makeStyles((c) => ({
     gap: space.xl,
   },
   hero: {
-    flexDirection: 'row',
     alignItems: 'center',
     gap: space.lg,
   },
   heroText: {
-    flex: 1,
-    gap: 4,
+    alignItems: 'center',
+    gap: 2,
   },
   name: {
     ...type.title,
+    fontSize: 28,
+    lineHeight: 33,
     color: c.text,
   },
   handle: {
     ...type.meta,
     color: c.textMuted,
   },
-  stats: {
-    ...type.meta,
-    color: c.textMuted,
-    marginTop: 2,
-  },
-  statNum: {
-    ...type.label,
-    color: c.text,
-  },
   match: {
-    padding: space.lg,
-    borderRadius: radii.lg,
-    backgroundColor: c.accentSoft,
+    paddingVertical: space.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
     gap: 2,
   },
   matchRow: {
@@ -472,6 +452,7 @@ const useStyles = makeStyles((c) => ({
   matchPct: {
     ...type.display,
     color: c.accent,
+    fontVariant: ['tabular-nums'],
   },
   matchTitle: {
     ...type.name,

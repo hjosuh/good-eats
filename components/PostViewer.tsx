@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -14,9 +14,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { MealPhoto } from '@/components/MealPhoto';
-import { OwnPlateSheet } from '@/components/OwnPlateSheet';
 import { AteWith } from '@/components/AteWith';
 import { PostMetadata } from '@/components/PostMetadata';
+import { usePlateMenu } from '@/components/PlateMenu';
 import { PostResponses } from '@/components/PostResponses';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -57,7 +57,7 @@ export function PostViewer({
   onClose: () => void;
   /** After reporting or blocking someone here, so the caller can refetch what's still visible. */
   onHidden?: () => void;
-  /** After you edit or delete one of your own plates here, so the caller can refetch in the background. */
+  /** After you edit or delete one of your own plates here, so the caller can refetch. */
   onChanged?: () => void;
   onLoadMore?: () => void;
   loadingMore?: boolean;
@@ -74,11 +74,23 @@ export function PostViewer({
   const songOwner = useId();
   const { user } = useAuth();
   const safety = useSafetySheet(() => onHidden?.());
+  // Saved edits show right away, before the caller's refetch lands.
+  const [edits, setEdits] = useState<Record<string, Partial<Post>>>({});
+  const plateMenu = usePlateMenu({
+    onEdited: (saved) => {
+      setEdits((current) => ({ ...current, [saved.id]: { ...current[saved.id], ...saved } }));
+      onChanged?.();
+    },
+    onDeleted: () => {
+      onChanged?.();
+      onClose();
+    },
+  });
+  const plates = useMemo(
+    () => posts.map((post) => (edits[post.id] ? { ...post, ...edits[post.id], profiles: post.profiles } : post)),
+    [posts, edits]
+  );
   const [visibleId, setVisibleId] = useState<string | null>(startId);
-  const [editing, setEditing] = useState<Post | null>(null);
-  // Edits and deletes show at once, before the caller's refetch lands.
-  const [patches, setPatches] = useState<Record<string, Partial<Post>>>({});
-  const [deleted, setDeleted] = useState<Set<string>>(() => new Set());
   const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const first = viewableItems.find((token) => token.isViewable);
     if (first) setVisibleId((first.item as PostWithPhotos).id);
@@ -88,10 +100,6 @@ export function PostViewer({
   useEffect(() => {
     offsetRef.current = 0;
     setVisibleId(startId);
-    if (!startId) {
-      setPatches({});
-      setDeleted(new Set());
-    }
   }, [startId]);
 
   /** Takes you off a plate a foodie tagged you on; it shows at once and leaves your calendar on the next load. */
@@ -107,7 +115,7 @@ export function PostViewer({
         try {
           await leavePlateTag(post.id, me);
           buzz.success();
-          setPatches((current) => ({
+          setEdits((current) => ({
             ...current,
             [post.id]: { ...current[post.id], tags: (post.tags ?? []).filter((tag) => tag.user_id !== me) },
           }));
@@ -120,8 +128,8 @@ export function PostViewer({
     );
   }
 
-  const open = !!startId && posts.some((post) => post.id === startId);
-  useSongFocus(songOwner, posts.find((post) => post.id === visibleId)?.apple_music_url, open);
+  const open = !!startId && plates.some((post) => post.id === startId);
+  useSongFocus(songOwner, plates.find((post) => post.id === visibleId)?.apple_music_url, open);
 
   const scrollIntoView = useCallback((target: HostInstance) => {
     const viewport = listRef.current?.getNativeScrollRef();
@@ -178,12 +186,9 @@ export function PostViewer({
   }, [revealAfter]);
 
   if (!startId) return null;
-  const shown = posts
-    .filter((post) => !deleted.has(post.id))
-    .map((post) => (patches[post.id] ? { ...post, ...patches[post.id] } : post));
-  const start = shown.findIndex((post) => post.id === startId);
+  const start = plates.findIndex((post) => post.id === startId);
   if (start < 0) return null;
-  const sliced = shown.slice(start);
+  const sliced = plates.slice(start);
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
@@ -235,6 +240,7 @@ export function PostViewer({
             });
             const hasNoteOrMeta = !!(post.caption || post.location_name || post.apple_music_url);
             const theirs = !!user && post.user_id !== user.id;
+            const mine = !!user && post.user_id === user.id;
 
             return (
               <View style={[styles.post, index > 0 && styles.postDivider]}>
@@ -272,16 +278,13 @@ export function PostViewer({
                     >
                       <Icon ios="ellipsis" md="more_horiz" size={18} color={colors.textMuted} />
                     </PressableScale>
-                  ) : user && post.user_id === user.id ? (
+                  ) : mine ? (
                     <PressableScale
                       accessibilityRole="button"
-                      accessibilityLabel="edit or delete your plate"
+                      accessibilityLabel="plate options"
                       hitSlop={10}
                       pressedScale={0.9}
-                      onPress={() => {
-                        buzz.tick();
-                        setEditing(post);
-                      }}
+                      onPress={() => plateMenu.open(post)}
                     >
                       <Icon ios="ellipsis" md="more_horiz" size={18} color={colors.textMuted} />
                     </PressableScale>
@@ -336,21 +339,7 @@ export function PostViewer({
         />
       </KeyboardAvoidingView>
       {safety.sheet}
-      <OwnPlateSheet
-        post={editing}
-        onClose={() => setEditing(null)}
-        onEdited={(id, patch) => {
-          setPatches((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
-          onChanged?.();
-        }}
-        onDeleted={(id) => {
-          const next = new Set(deleted).add(id);
-          setDeleted(next);
-          onChanged?.();
-          // The list starts at the plate you opened, so deleting that one (or the last one) closes the viewer.
-          if (id === startId || !posts.some((post) => !next.has(post.id))) onClose();
-        }}
-      />
+      {plateMenu.sheet}
     </Modal>
   );
 }
@@ -383,8 +372,6 @@ const useStyles = makeStyles((c) => ({
     height: 36,
     borderRadius: 18,
     backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },

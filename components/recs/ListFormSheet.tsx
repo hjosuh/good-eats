@@ -118,7 +118,7 @@ export function ListFormSheet({
           </>
         )}
         <Text style={styles.label}>who can see it</Text>
-        <Segmented options={VISIBILITY} value={visibility} onChange={setVisibility} />
+        <Segmented options={VISIBILITY} value={visibility} onChange={setVisibility} tone="raised" />
         {list?.featured && visibility !== 'public' ? (
           <Text style={styles.hint}>featured lists have to stay public, so this one leaves featured.</Text>
         ) : null}
