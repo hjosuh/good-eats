@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import { PlacePicker } from '@/components/PlacePicker';
 import { SongPicker } from '@/components/SongPicker';
+import { TagFoodiesSheet, withNames } from '@/components/TagFoodiesSheet';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -13,14 +14,16 @@ import { space, type } from '@/constants/theme';
 import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
-import { deletePlate, updatePlate, type PlateEdit } from '@/lib/plates';
+import { deletePlate, setPlateTags, updatePlate, type PlateEdit } from '@/lib/plates';
+import type { MiniProfile } from '@/lib/recs';
 import type { Post } from '@/lib/types';
 
 type Step = 'menu' | 'caption';
-type Picker = 'place' | 'song' | null;
+type Picker = 'place' | 'song' | 'tags' | null;
 
 /**
- * The `…` menu on your own plate: edit the caption, change or remove the location and song, or delete it.
+ * The `…` menu on your own plate: edit the caption, change or remove the location and song, change who you ate
+ * with, or delete it.
  * `onEdited` gets the changed columns so the caller can show them at once; `onDeleted` fires once it's gone.
  */
 export function OwnPlateSheet({
@@ -45,6 +48,13 @@ export function OwnPlateSheet({
   const [nextPicker, setNextPicker] = useState<Picker>(null);
   const [picker, setPicker] = useState<Picker>(null);
 
+  const taggedPeople: MiniProfile[] = (shown?.tags ?? []).map((tag) => ({
+    id: tag.user_id,
+    username: tag.profiles?.username ?? 'foodie',
+    display_name: tag.profiles?.display_name ?? null,
+    avatar_url: null,
+  }));
+
   if (post && post !== shown) {
     setShown(post);
     setStep('menu');
@@ -68,6 +78,21 @@ export function OwnPlateSheet({
       // A location or song picked after the sheet closed has nowhere else to show its error.
       if (post) setError(message);
       else Alert.alert('could not save that', message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveTags(picked: MiniProfile[], target = shown) {
+    if (!target) return;
+    setBusy('tags');
+    try {
+      const tags = await setPlateTags(target.id, target.tags ?? [], picked);
+      buzz.success();
+      onEdited(target.id, { tags });
+    } catch (err) {
+      buzz.error();
+      Alert.alert('could not save that', errorText(err, 'could not change who you ate with.'));
     } finally {
       setBusy(null);
     }
@@ -199,6 +224,11 @@ export function OwnPlateSheet({
                     icon: ['speaker.slash', 'music_off'],
                   })
                 : null}
+              {row(shown?.tags?.length ? 'change who you ate with' : 'tag who you ate with', () => openPicker('tags'), {
+                key: 'tags-open',
+                icon: ['person.2', 'group'],
+                detail: shown?.tags?.length ? withNames(taggedPeople.map((p) => p.display_name || p.username)) : null,
+              })}
               {row('delete plate', remove, { key: 'delete', danger: true, icon: ['trash', 'delete'] })}
             </View>
           </>
@@ -216,6 +246,15 @@ export function OwnPlateSheet({
         onSelect={(place) => {
           setPicker(null);
           save('place', { place }, shown);
+        }}
+      />
+      <TagFoodiesSheet
+        open={picker === 'tags'}
+        selected={taggedPeople}
+        onClose={() => setPicker(null)}
+        onDone={(picked) => {
+          setPicker(null);
+          saveTags(picked, shown);
         }}
       />
       <SongPicker

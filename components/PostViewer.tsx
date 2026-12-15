@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -26,8 +27,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { songPreviewsSupported, useSongFocus } from '@/contexts/SongPreviewContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { gutter, maxContentWidth, space, type } from '@/constants/theme';
+import { confirmDestructive } from '@/lib/confirm';
+import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { clockTime, plateMeal } from '@/lib/meals';
+import { leavePlateTag } from '@/lib/plates';
 import { revealDelta } from '@/lib/reveal';
 import type { Post, PostWithPhotos, ResponseAction } from '@/lib/types';
 
@@ -89,6 +93,32 @@ export function PostViewer({
       setDeleted(new Set());
     }
   }, [startId]);
+
+  /** Takes you off a plate a foodie tagged you on; it shows at once and leaves your calendar on the next load. */
+  function leaveTag(post: Post) {
+    const me = user?.id;
+    if (!me) return;
+    buzz.tick();
+    confirmDestructive(
+      'take yourself off this plate?',
+      'your name comes off it and it leaves your calendar. the plate itself stays.',
+      'remove me',
+      async () => {
+        try {
+          await leavePlateTag(post.id, me);
+          buzz.success();
+          setPatches((current) => ({
+            ...current,
+            [post.id]: { ...current[post.id], tags: (post.tags ?? []).filter((tag) => tag.user_id !== me) },
+          }));
+          onChanged?.();
+        } catch (err) {
+          buzz.error();
+          Alert.alert('could not remove you', errorText(err, 'please try again.'));
+        }
+      }
+    );
+  }
 
   const open = !!startId && posts.some((post) => post.id === startId);
   useSongFocus(songOwner, posts.find((post) => post.id === visibleId)?.apple_music_url, open);
@@ -264,7 +294,11 @@ export function PostViewer({
                 {hasNoteOrMeta || post.tags?.length ? (
                   <View style={styles.detailsGroup}>
                     {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
-                    <AteWith tags={post.tags} onLeave={onClose} />
+                    <AteWith
+                      tags={post.tags}
+                      onLeave={onClose}
+                      onRemoveSelf={post.user_id !== user?.id ? () => leaveTag(post) : undefined}
+                    />
                     <PostMetadata post={post} onLeave={onClose} />
                   </View>
                 ) : null}

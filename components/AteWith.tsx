@@ -7,8 +7,19 @@ import { type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import type { PostTag } from '@/lib/types';
 
-/** "with maya & ben" under a plate; each name opens that foodie. */
-export function AteWith({ tags, onLeave }: { tags?: PostTag[]; onLeave?: () => void }) {
+/**
+ * "with maya & ben" under a plate; each name opens that foodie. When you're tagged and `onRemoveSelf` is given,
+ * tapping "you" offers to take you off the plate.
+ */
+export function AteWith({
+  tags,
+  onLeave,
+  onRemoveSelf,
+}: {
+  tags?: PostTag[];
+  onLeave?: () => void;
+  onRemoveSelf?: () => void;
+}) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { user } = useAuth();
@@ -28,9 +39,11 @@ export function AteWith({ tags, onLeave }: { tags?: PostTag[]; onLeave?: () => v
             <Text
               style={styles.name}
               suppressHighlighting
+              accessibilityRole={person.id !== user?.id || onRemoveSelf ? 'link' : undefined}
+              accessibilityHint={person.id === user?.id && onRemoveSelf ? 'take yourself off this plate' : undefined}
               onPress={
                 person.id === user?.id
-                  ? undefined
+                  ? onRemoveSelf
                   : () => {
                       buzz.tick();
                       onLeave?.();

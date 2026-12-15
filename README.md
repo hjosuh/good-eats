@@ -330,9 +330,10 @@ Featured lists are set with the sparkle button in the header of a public list, b
 - Lists — your been, want-to-try and custom lists, plus shared and featured lists. A list shows ranked spots with scores. Spots are added from a spot's "add to list" sheet. You can edit a list, share it with foodies (they can add spots too), make it public, or feature it (admins)
 - Foodie profile — top spots, all rated spots, their reviews (3 shown, "see all" for the newest 30; the count is their full total) and their lists, visible to everyone; taste match once you are foodies. **add foodie** sends a request; an incoming request shows **accept** and **decline** buttons
 - You — profile card with a tappable profile photo (take, choose, or remove), a spot count, been and lists tiles, month-grouped Memories and a photo Calendar with daily plate counts, where an empty day (today or earlier) is tappable to add a meal you missed; load older months without a 36-post cutoff
-- Your own plate's **…** menu — edit the caption, change or remove the location or song, or delete the plate.
-- "Ate with" — tag up to 10 foodies when posting; the plate shows "with maya & ben", lands on their calendars
-  too, and a tagged foodie can remove themselves.
+- Your own plate's **…** menu — edit the caption, change or remove the location or song, change who you ate
+  with, or delete the plate.
+- "Ate with" — tag up to 10 foodies when posting (or later from the **…** menu); the plate shows "with maya &
+  ben" and lands on their calendars too. A tagged foodie taps "you" on the plate to take themselves off it.
 - @mentions — type `@` in a comment for suggestions from your foodies and the thread; handles in comments
   are tappable.
 - Activity — the bell on the feed: reactions, comments, mentions, tags, foodie requests, recs, shared lists
