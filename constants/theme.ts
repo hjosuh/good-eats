@@ -68,6 +68,12 @@ export const palettes: Record<ColorScheme, Palette> = {
 export const brand = {
   teal: '#0B5F54',
   onTeal: '#FFFFFF',
+  /** Quieter words, panels and rules on teal (the shareable recap card). */
+  onTealSoft: 'rgba(255, 255, 255, 0.72)',
+  onTealPanel: 'rgba(255, 255, 255, 0.14)',
+  onTealRule: 'rgba(255, 255, 255, 0.2)',
+  /** The wordmark's dot on teal: the dark palette's lighter teal. */
+  tealDot: palettes.dark.accent,
 };
 
 export const space = {

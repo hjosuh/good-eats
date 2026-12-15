@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Sheet } from '@/components/ui/Sheet';
+import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { space, type } from '@/constants/theme';
@@ -59,7 +60,14 @@ export function TagFoodiesSheet({
       <Text style={styles.title}>who did you eat with?</Text>
       <Text style={styles.sub}>they’ll see this plate on their calendar and get a heads-up.</Text>
       {foodies === null ? (
-        <ActivityIndicator color={colors.textMuted} style={styles.loading} />
+        <Skeleton style={styles.list}>
+          {[120, 96, 140].map((w, i) => (
+            <View key={i} style={[styles.row, i > 0 && styles.divider]}>
+              <Bone w={36} h={36} r={18} />
+              <Bone w={w} h={13} />
+            </View>
+          ))}
+        </Skeleton>
       ) : foodies.length === 0 ? (
         <Text style={styles.sub}>{error ?? 'add foodies on the circle tab to tag them.'}</Text>
       ) : (
@@ -117,9 +125,6 @@ const useStyles = makeStyles((c) => ({
     ...type.meta,
     color: c.textMuted,
     marginTop: space.xs,
-  },
-  loading: {
-    marginVertical: space.xl,
   },
   list: {
     marginTop: space.md,
