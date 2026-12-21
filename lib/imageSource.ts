@@ -8,3 +8,11 @@ export function signedSource(uri: string): { uri: string; cacheKey: string } {
   const q = uri.indexOf('?');
   return { uri, cacheKey: q === -1 ? uri : uri.slice(0, q) };
 }
+
+/**
+ * Where a plate photo's small copy lives: `<user>/<day>/<post>-food.jpg` → `<user>/<day>/<post>-food-thumb.jpg`.
+ * Same folder, so the same storage rules cover it. Grids and strips load these instead of the full photo.
+ */
+export function thumbPath(path: string): string {
+  return /\.jpe?g$/i.test(path) ? path.replace(/\.jpe?g$/i, '-thumb.jpg') : `${path}-thumb.jpg`;
+}

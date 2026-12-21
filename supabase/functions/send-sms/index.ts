@@ -29,6 +29,16 @@ const hmacHex = async (secret = "", text = "") => {
   return Array.from(new Uint8Array(mac), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
+// SMS pumping (bots requesting codes to premium-rate numbers abroad) is the usual way phone sign-in gets
+// expensive. SMS_ALLOWED_COUNTRY_CODES (e.g. "1,44") limits texts to those calling codes; unset allows all.
+const allowedCountry = (phone = "") => {
+  const codes = (Deno.env.get("SMS_ALLOWED_COUNTRY_CODES") ?? "")
+    .split(",")
+    .map((code) => code.trim().replace(/^\+/, ""))
+    .filter((code) => /^\d{1,4}$/.test(code));
+  return codes.length === 0 || codes.some((code) => phone.startsWith(code));
+};
+
 const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
 Deno.serve(async (req) => {
@@ -52,6 +62,9 @@ Deno.serve(async (req) => {
   const code = String(event?.sms?.otp ?? "");
   if (!/^[1-9]\d{1,14}$/.test(phone) || !/^\d{4,8}$/.test(code)) {
     return failure(400, "The hook payload needs a phone number and a code of 4 to 8 digits.");
+  }
+  if (!allowedCountry(phone)) {
+    return failure(400, "Good Eats can't text this country yet. Sign in with Apple or Google instead.");
   }
 
   const request = {

@@ -48,6 +48,7 @@ import {
 } from '@/lib/recs';
 import { UUID, formatScore, placeTags, scoreTier, toScore } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
+import { signedSource, thumbPath } from '@/lib/imageSource';
 
 const PREVIEW_SPAN = 0.008;
 const PLATE = 92;
@@ -93,7 +94,7 @@ export default function PlaceScreen() {
       if (everyone) setRatings(everyone);
       setError(null);
       if (next?.my_visits.length) {
-        signPaths(next.my_visits.map((v) => v.food_path))
+        signPaths(next.my_visits.flatMap((v) => [v.food_path, thumbPath(v.food_path)]))
           .then((urls) => {
             if (seq === loadSeq.current) setPlates(urls);
           })
@@ -471,6 +472,7 @@ export default function PlaceScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.plates}>
               {detail.my_visits.map((v) => {
                 const uri = plates.get(v.food_path);
+                const small = plates.get(thumbPath(v.food_path)) ?? uri;
                 return (
                   <PressableScale
                     key={v.id}
@@ -482,7 +484,7 @@ export default function PlaceScreen() {
                     style={styles.plateWrap}
                   >
                     <Image
-                      source={uri ? { uri } : undefined}
+                      source={small ? signedSource(small) : undefined}
                       style={styles.plate}
                       contentFit="cover"
                       transition={imageFade(160)}

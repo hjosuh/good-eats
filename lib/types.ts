@@ -43,7 +43,13 @@ export type PostTag = {
 /** Embeds a plate's "ate with" tags in a posts query. */
 export const POST_TAGS = 'tags:post_tags(user_id, profiles:profiles!post_tags_user_id_fkey(username, display_name))';
 
-export type PostWithPhotos = Post & { foodUrl: string | null; selfieUrl: string | null };
+export type PostWithPhotos = Post & {
+  foodUrl: string | null;
+  selfieUrl: string | null;
+  /** Small copies for grids, when the plate has them (plates from before thumbnails don't). */
+  foodThumbUrl?: string | null;
+  selfieThumbUrl?: string | null;
+};
 
 export type PostComment = {
   id: string;

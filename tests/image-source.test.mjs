@@ -9,3 +9,11 @@ test('signed photo URLs cache by their path, not their token', () => {
   assert.equal(a.uri.endsWith('token=aaa'), true);
   assert.equal(signedSource('file:///tmp/plate.jpg').cacheKey, 'file:///tmp/plate.jpg');
 });
+
+import { thumbPath } from '../lib/imageSource.ts';
+
+test('a plate photo has its thumbnail beside it in the same folder', () => {
+  assert.equal(thumbPath('u1/2026-12-21/p1-food.jpg'), 'u1/2026-12-21/p1-food-thumb.jpg');
+  assert.equal(thumbPath('u1/2026-12-21/p1-selfie.JPG'), 'u1/2026-12-21/p1-selfie-thumb.jpg');
+  assert.equal(thumbPath('u1/x/p1-food.png'), 'u1/x/p1-food.png-thumb.jpg');
+});

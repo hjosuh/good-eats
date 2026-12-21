@@ -27,6 +27,7 @@ import { signPaths } from '@/lib/photos';
 import { mostVisible } from '@/lib/songPreview';
 import { supabase } from '@/lib/supabase';
 import type { Post, PostWithPhotos, ResponseAction, ResponsePreview } from '@/lib/types';
+import { signedSource, thumbPath } from '@/lib/imageSource';
 
 const FEED_PAGE = 20;
 const STALE_MS = 60_000;
@@ -106,7 +107,7 @@ export default function FeedScreen() {
         }
 
         const urls = await signPaths([
-          ...myPosts.flatMap((p) => [p.food_path, p.selfie_path]),
+          ...myPosts.flatMap((p) => [p.food_path, p.selfie_path, thumbPath(p.food_path)]),
           ...feed.flatMap((p) => [p.food_path, p.selfie_path]),
         ]);
         setMine(
@@ -114,6 +115,7 @@ export default function FeedScreen() {
             ...p,
             foodUrl: urls.get(p.food_path) ?? null,
             selfieUrl: p.selfie_path ? urls.get(p.selfie_path) ?? null : null,
+            foodThumbUrl: urls.get(thumbPath(p.food_path)) ?? null,
           }))
         );
         const withPhotos = feed.map((p) => ({
@@ -284,7 +286,7 @@ export default function FeedScreen() {
                     style={styles.thumbWrap}
                   >
                     <Image
-                      source={p.foodUrl ? { uri: p.foodUrl } : null}
+                      source={p.foodThumbUrl || p.foodUrl ? signedSource((p.foodThumbUrl || p.foodUrl)!) : null}
                       style={styles.thumbImage}
                       contentFit="cover"
                       transition={imageFade(150)}

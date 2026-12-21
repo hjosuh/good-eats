@@ -49,6 +49,7 @@
 ### Review votes, tutorial and beta invites (`claude/project-thread-yol8xz`)
 
 - [ ] Apply `20261221070000_review_votes.sql` to production (MCP `apply_migration`), then save it under the version `list_migrations` reports.
+- [ ] Redeploy `send-sms` and set the secret `SMS_ALLOWED_COUNTRY_CODES` (for example `1` for the US and Canada, `1,44` to add the UK) so bots can't run up the SMS bill by texting codes abroad. Also turn on CAPTCHA protection (Authentication → Attack Protection) and check the OTP rate limits.
 - [ ] Redeploy the `invite` edge function (`supabase functions deploy invite --no-verify-jwt`) so desktop and link previews go to the TestFlight beta.
 - [ ] Swap `GET_APP_URL` in `lib/invite.ts` (and `APP_STORE` in the invite function) back to the App Store once the listing is public.
 - [ ] On a phone: vote on a review, switch, take it back, check the count on another screen; confirm your own review shows no thumbs; walk the tour in light and dark mode on a small phone (SE) and a Pro Max.

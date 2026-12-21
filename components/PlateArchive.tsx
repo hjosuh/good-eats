@@ -229,7 +229,7 @@ export function PlateArchive({
                             style={styles.tile}
                           >
                             <Image
-                              source={post.foodUrl ? signedSource(post.foodUrl) : null}
+                              source={post.foodThumbUrl || post.foodUrl ? signedSource((post.foodThumbUrl || post.foodUrl)!) : null}
                               style={styles.fill}
                               contentFit="cover"
                               transition={imageFade(150)}
@@ -237,7 +237,7 @@ export function PlateArchive({
                             {post.selfieUrl ? (
                               <View style={styles.selfieFrame}>
                                 <View style={styles.selfieClip}>
-                                  <Image source={signedSource(post.selfieUrl)} style={styles.fill} contentFit="cover" />
+                                  <Image source={signedSource(post.selfieThumbUrl || post.selfieUrl)} style={styles.fill} contentFit="cover" />
                                 </View>
                               </View>
                             ) : null}
@@ -344,7 +344,7 @@ export function PlateArchive({
                         >
                           <View style={[styles.dayPhotoFrame, isToday && styles.dayPhotoToday]}>
                             <Image
-                              source={cover.foodUrl ? signedSource(cover.foodUrl) : null}
+                              source={cover.foodThumbUrl || cover.foodUrl ? signedSource((cover.foodThumbUrl || cover.foodUrl)!) : null}
                               style={StyleSheet.absoluteFill}
                               contentFit="cover"
                               transition={imageFade(150)}

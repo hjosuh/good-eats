@@ -31,9 +31,12 @@ export function inviteLink(supabaseUrl: string, username: string): string {
 }
 
 export function inviteMessage(username: string, link: string): string {
+  // The app link comes first: the invite link only opens an installed app, so someone new who tapped it first on an
+  // iPhone would hit a dead end.
   return (
-    `eat with me on good eats — add me, i'm @${username}\n${link}\n\n` +
-    `new here? get good eats - for foodies on testflight: ${GET_APP_URL}`
+    `eat with me on good eats — i'm @${username}\n\n` +
+    `1. get good eats - for foodies on testflight: ${GET_APP_URL}\n` +
+    `2. then tap to add me: ${link}`
   );
 }
 

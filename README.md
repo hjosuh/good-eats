@@ -51,6 +51,12 @@ Providers:
   a Services ID (listed **first** in Client IDs), the same
   Supabase callback as its return URL, and a client secret generated from a `.p8` key, which expires every 6 months.
 
+**Photos and egress.** Plates upload at 1080 px wide (JPEG 0.78), plus a 360 px `-thumb.jpg` copy of the food and
+selfie photos beside them (`thumbPath` in `lib/imageSource.ts`). The calendar, memories, the feed's "your plates"
+strip and a spot's "your visits" load the thumbnails, falling back to the full photo for older plates. Signed photo
+URLs are cached on disk by file path (`signedSource`), so photos don't download again after a relaunch. The recs hub
+refetches on tab focus at most once a minute (pull to refresh any time).
+
 Use Expo Go on a device for camera + haptics. Web works for auth/UI smoke tests (camera limited).
 
 ### Checks

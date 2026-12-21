@@ -7,7 +7,8 @@ import type { Song } from '@/lib/postMetadata';
 import { ensurePlace } from '@/lib/recs';
 import { isRetryable, retryDelayMs } from '@/lib/retry';
 import { postPhotoPath, supabase } from '@/lib/supabase';
-import { uploadPrepared } from '@/lib/upload';
+import { thumbPath } from '@/lib/imageSource';
+import { prepareThumb, uploadPrepared } from '@/lib/upload';
 
 /**
  * A plate on its way up. Its id is chosen once, so every attempt uploads to the same photo paths (overwriting
@@ -73,6 +74,22 @@ async function send(draft: PlateDraft) {
     if (draft.selfie && selfiePath) {
       await uploadPrepared(selfiePath, draft.selfie, 'food-posts', true);
       uploaded.push(selfiePath);
+    }
+    // Small copies for the calendar and memories. Best effort: without them the grids fall back to the full photo.
+    for (const [path, file] of [
+      [foodPath, draft.food],
+      [selfiePath, draft.selfie],
+    ] as const) {
+      if (!path || !file) continue;
+      try {
+        const thumb = await prepareThumb(file);
+        if (thumb) {
+          await uploadPrepared(thumbPath(path), thumb, 'food-posts', true);
+          uploaded.push(thumbPath(path));
+        }
+      } catch (err) {
+        if (isRetryable(err)) throw err;
+      }
     }
     let placeId: string | null = null;
     if (draft.place?.ref) {
