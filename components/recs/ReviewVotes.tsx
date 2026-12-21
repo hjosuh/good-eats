@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -17,7 +18,12 @@ export function ReviewVotes({ reviewId, mine }: { reviewId: string; mine?: boole
   const { colors } = useTheme();
   const { user } = useAuth();
   const canVote = !!user && !mine;
-  const { tally, vote } = useReviewVotes(reviewId, canVote ? user.id : null);
+  const onError = useCallback(() => {
+    buzz.error();
+    Alert.alert('couldn’t save your vote', 'check your connection and try again.');
+  }, []);
+  const { tally, loaded, vote } = useReviewVotes(reviewId, canVote ? user.id : null, onError);
+  const ready = canVote && loaded;
 
   const thumb = (dir: 1 | -1) => {
     const on = tally.mine === dir;
@@ -29,17 +35,14 @@ export function ReviewVotes({ reviewId, mine }: { reviewId: string; mine?: boole
         accessibilityRole={canVote ? 'button' : 'text'}
         accessibilityLabel={canVote ? `${on ? 'remove your' : 'mark as'} ${word}. ${label}` : label}
         accessibilityState={canVote ? { selected: on } : undefined}
-        disabled={!canVote}
+        disabled={!ready}
         hitSlop={6}
         pressedScale={0.9}
         onPress={() => {
           buzz.tick();
-          vote(dir).catch(() => {
-            buzz.error();
-            Alert.alert('couldn’t save your vote', 'check your connection and try again.');
-          });
+          vote(dir);
         }}
-        style={[styles.pill, on && styles.pillOn]}
+        style={[styles.pill, on && styles.pillOn, canVote && !loaded && styles.pillWaiting]}
       >
         <Icon
           ios={dir === 1 ? (on ? 'hand.thumbsup.fill' : 'hand.thumbsup') : on ? 'hand.thumbsdown.fill' : 'hand.thumbsdown'}
@@ -89,6 +92,9 @@ const useStyles = makeStyles((c) => ({
   },
   pillOn: {
     backgroundColor: c.accentSoft,
+  },
+  pillWaiting: {
+    opacity: 0.5,
   },
   count: {
     fontFamily: fonts.semibold,

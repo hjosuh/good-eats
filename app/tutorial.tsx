@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Share, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -97,7 +97,13 @@ export default function TutorialScreen() {
         style={styles.pager}
       >
         {TUTORIAL_STEPS.map((step, i) => (
-          <View key={step.art} style={{ width }} accessibilityElementsHidden={i !== page}>
+          <ScrollView
+            key={step.art}
+            style={{ width }}
+            contentContainerStyle={styles.pageScroll}
+            showsVerticalScrollIndicator={false}
+            accessibilityElementsHidden={i !== page}
+          >
             <View style={[styles.page, { width: column + gutter * 2 }]}>
               <View style={styles.art} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
                 <Parallax x={x} index={i} width={width}>
@@ -136,7 +142,7 @@ export default function TutorialScreen() {
                 </View>
               ) : null}
             </View>
-          </View>
+          </ScrollView>
         ))}
       </Animated.ScrollView>
 
@@ -429,7 +435,9 @@ const useStyles = makeStyles((c) => ({
   count: { ...type.meta, color: c.textFaint, fontVariant: ['tabular-nums'] },
   skip: { ...type.label, color: c.textMuted },
   pager: { flex: 1 },
-  page: { flex: 1, alignSelf: 'center', paddingHorizontal: gutter, justifyContent: 'center', gap: space.sm },
+  // Each page scrolls on its own, so big text or a small phone never cuts off the words or the last buttons.
+  pageScroll: { flexGrow: 1, justifyContent: 'center', paddingVertical: space.md },
+  page: { flexShrink: 0, alignSelf: 'center', paddingHorizontal: gutter, gap: space.sm },
   art: { alignItems: 'center', marginBottom: space.xl, minHeight: 220, justifyContent: 'center' },
   eyebrow: { ...type.eyebrow, color: c.accent },
   title: { ...type.title, color: c.text },
