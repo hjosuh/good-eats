@@ -46,6 +46,13 @@
 
 ## Still to do
 
+### Review votes, tutorial and beta invites (`claude/project-thread-yol8xz`)
+
+- [ ] Apply `20261221070000_review_votes.sql` to production (MCP `apply_migration`), then save it under the version `list_migrations` reports.
+- [ ] Redeploy the `invite` edge function (`supabase functions deploy invite --no-verify-jwt`) so desktop and link previews go to the TestFlight beta.
+- [ ] Swap `GET_APP_URL` in `lib/invite.ts` (and `APP_STORE` in the invite function) back to the App Store once the listing is public.
+- [ ] On a phone: vote on a review, switch, take it back, check the count on another screen; confirm your own review shows no thumbs; walk the tour in light and dark mode on a small phone (SE) and a Pro Max.
+
 ### Audit fixes and features, on top of the editorial redesign (`claude/project-thread-zc4upg`)
 
 - [x] Apply `20261215010000_circle_requests_addressee_only.sql` to production (only the addressee can accept a foodie request).

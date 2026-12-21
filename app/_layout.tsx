@@ -187,6 +187,7 @@ function ThemedApp() {
           <Stack.Screen name="find-friends" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="food-map" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="foodies" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="tutorial" options={{ animation: 'fade', gestureEnabled: false }} />
           <Stack.Screen
             name="review/[placeId]"
             options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}

@@ -7,6 +7,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { ScoreBadge } from '@/components/recs/kit';
+import { ReviewVotes } from '@/components/recs/ReviewVotes';
 import { useSafetySheet } from '@/components/SafetySheet';
 import { useContentWidth } from '@/components/ui/Screen';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
@@ -215,6 +216,8 @@ export function ReviewCard({
           ) : null}
         </PressableScale>
       ) : null}
+
+      <ReviewVotes reviewId={review.id} mine={review.mine} />
 
       <PhotoPager photos={review.photos} index={viewing} onClose={() => setViewing(null)} />
       {safety.sheet}

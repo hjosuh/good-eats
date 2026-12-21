@@ -288,6 +288,10 @@ each), `comment_mentions` (filled by a trigger from `@handles`, pushed only to p
 `activity_reads` with the `my_activity()` and `activity_unread()` RPCs behind the activity inbox, Realtime on
 posts, comments and reactions for the live feed, and `find_foodies_by_phone()` for contact matching (SHA-256
 hashes only, 1,000 a call and 3,000 a day, honouring `profiles.findable_by_phone`).
+`20261221070000_review_votes.sql` adds `review_votes` (one ±1 vote per person per review, own-row RLS, no voting on
+your own review or one hidden from you by a block or report) and `review_votes_for(uuid[])`, which returns up/down
+totals and your own vote for up to 100 reviews. **Apply it before shipping a build with review votes**; until then
+the thumbs simply don't load.
 **Apply `20261215010100` and `20261215010200` before shipping a build from this branch**; the app selects their
 columns and calls their functions. The four `20261210…` files from the editorial redesign define different objects
 from these three, so they can be applied before or after them.
@@ -356,6 +360,13 @@ Featured lists are set with the sparkle button in the header of a public list, b
   - Without a map (web, or Android without a key) the same toggle drives a list of spots near you.
 - Spot — name, cuisine, price and tags; your, circle and average scores; your visits (tap one to see its photos full screen); the rate sheet (1.0–5.0 slider plus ± 0.1 steps); want to try; add to a list; send to foodies; open in maps; "what to order" (most-mentioned dishes); reviews; everyone's ratings (your circle first, "see all" past 8); and plates posted there
 - Review — score, text, 2–6 photos (camera or library), up to 5 dishes, price and cuisine; editable and deletable
+- Review votes — every review card (spot page, recs hub, profiles) has 👍 / 👎 "helpful?" pills with counts. Tap again
+  to take a vote back, or tap the other thumb to switch. You can't vote on your own review (you see its counts once
+  someone has voted). Counts are public, who voted is not. Cards on one screen fetch their counts in one batched
+  `review_votes_for` call (`lib/reviewVotes.ts`), votes show instantly and roll back if saving fails
+- Tutorial — a 9-page swipeable tour (`app/tutorial.tsx`, copy in `lib/tutorial.ts`) covering posting, post to
+  unlock, reactions, the circle, rating and review votes, recs and the profile. It opens by itself once per account
+  on each phone (from the feed), from the feed's welcome tip, and any time from Settings → help → how to use good eats
 - Lists — your been, want-to-try and custom lists, plus shared and featured lists. A list shows ranked spots with scores. Spots are added from a spot's "add to list" sheet. You can edit a list, share it with foodies (they can add spots too), make it public, or feature it (admins)
 - Foodie profile — top spots, all rated spots, their reviews (3 shown, "see all" for the newest 30; the count is their full total) and their lists, visible to everyone; taste match once you are foodies. **add foodie** sends a request, which you can cancel; an incoming request shows **accept** and **decline** buttons; the **foodies** button removes them after a confirm
 - You — an open profile header with a tappable profile photo (take, choose, or remove) over meal, foodie and spot counts (tap foodies for a searchable list of everyone you're foodies with), a been, lists and food map row, month-grouped Memories and a photo Calendar with daily plate counts, where an empty day (today or earlier) is tappable to add a meal you missed; load older months without a 36-post cutoff
@@ -369,7 +380,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
   switch to stop people finding you by your number.
 - Food map — from the You tab: a heat map of where you eat most (MapLibre in a web view on both phones,
   since Apple Maps has no heat layer) and your spots ranked by plates, for this month, this year or all time.
-- Settings — a borderless list: username, display name (edit in place), appearance, push alerts (a sheet with a switch per kind), song previews (sound on or off), blocked foodies, legal links + delete account (confirm sheet), sign out, app version
+- Settings — a borderless list: username, display name (edit in place), appearance, push alerts (a sheet with a switch per kind), song previews (sound on or off), blocked foodies, help (replay the tour, invite friends to the TestFlight beta), legal links + delete account (confirm sheet), sign out, app version
 
 On startup, auth routing waits for both the saved session and that user's profile before choosing
 home or username onboarding. The launch screen matches the app icon (the white "good eats." wordmark on

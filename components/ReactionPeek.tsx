@@ -17,6 +17,7 @@ import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { fonts, gutter, imageFade, radii, space, type } from '@/constants/theme';
 import { timeAgo } from '@/lib/meals';
+import { signedSource } from '@/lib/imageSource';
 
 /** Window rect of the tapped reaction bubble, so the circle can grow out of it and shrink back into it. */
 export type PeekOrigin = { x: number; y: number; size: number };
@@ -153,7 +154,7 @@ export function ReactionPeek({
       >
         <View style={[styles.circle, { borderRadius: size / 2 }]}>
           <Image
-            source={{ uri: shown.photoUrl }}
+            source={signedSource(shown.photoUrl)}
             style={styles.fill}
             contentFit="cover"
             transition={imageFade(120)}
