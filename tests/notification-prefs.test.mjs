@@ -16,6 +16,9 @@ test('only an explicit false turns a notification off', () => {
     responses: false,
     recs: true,
     circle: true,
+    plans: true,
+    reviews: true,
+    digest: true,
   });
 });
 
@@ -29,7 +32,8 @@ test('every notification kind has a lower case label and a default', () => {
 
 test('the settings row summarizes how many notifications are on', () => {
   assert.equal(prefsSummary(DEFAULT_PREFS), 'all on');
-  assert.equal(prefsSummary({ posts: false, nudges: false, responses: false, recs: false, circle: false }), 'all off');
-  assert.equal(prefsSummary({ ...DEFAULT_PREFS, nudges: false }), '4 of 5 on');
-  assert.equal(prefsSummary({ posts: true, nudges: false, responses: false, recs: false, circle: false }), '1 of 5 on');
+  const off = Object.fromEntries(Object.keys(DEFAULT_PREFS).map((k) => [k, false]));
+  assert.equal(prefsSummary(off), 'all off');
+  assert.equal(prefsSummary({ ...DEFAULT_PREFS, nudges: false }), '7 of 8 on');
+  assert.equal(prefsSummary({ ...off, posts: true }), '1 of 8 on');
 });

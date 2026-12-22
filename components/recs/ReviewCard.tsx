@@ -15,6 +15,7 @@ import { fonts, gutter, imageFade, radii, space, type } from '@/constants/theme'
 import { buzz } from '@/lib/haptics';
 import { timeAgo } from '@/lib/meals';
 import { personName, reviewPhotoUrl } from '@/lib/recs';
+import { vibeLabel } from '@/lib/vibes';
 
 export type ReviewCardData = {
   id: string;
@@ -26,6 +27,7 @@ export type ReviewCardData = {
   body: string;
   photos: string[];
   dishes: string[];
+  vibes?: string[];
   createdAt: string;
   /** Shown as a link above the review when it's listed away from its spot. */
   place?: { id: string; name: string } | null;
@@ -193,6 +195,12 @@ export function ReviewCard({
           {author}
           {actions}
         </View>
+      ) : null}
+
+      {review.vibes?.length ? (
+        <Text style={styles.vibes} numberOfLines={2}>
+          {review.vibes.map(vibeLabel).filter(Boolean).join('   ')}
+        </Text>
       ) : null}
 
       {review.body || review.dishes.length ? (
@@ -372,6 +380,11 @@ const useStyles = makeStyles((c) => ({
     paddingVertical: 5,
     borderRadius: radii.pill,
     backgroundColor: c.accentSoft,
+  },
+  vibes: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: c.textMuted,
   },
   dishText: {
     fontFamily: fonts.medium,

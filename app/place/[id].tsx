@@ -49,6 +49,7 @@ import {
 import { UUID, formatScore, placeTags, scoreTier, toScore } from '@/lib/scores';
 import { supabase } from '@/lib/supabase';
 import { signedSource, thumbPath } from '@/lib/imageSource';
+import { vibeLabel } from '@/lib/vibes';
 
 const PREVIEW_SPAN = 0.008;
 const PLATE = 92;
@@ -118,11 +119,16 @@ export default function PlaceScreen() {
     }, [load])
   );
 
+  // "top" is the server's order: yours, then most helpful, then foodies, then newest.
+  const [reviewSort, setReviewSort] = useState<'top' | 'new'>('top');
   const reviews = useMemo(() => {
-    const all = detail?.reviews ?? [];
+    const all =
+      reviewSort === 'new'
+        ? [...(detail?.reviews ?? [])].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+        : detail?.reviews ?? [];
     const lead = focusReview ? all.find((r) => r.id === focusReview) : undefined;
     return lead ? [lead, ...all.filter((r) => r !== lead)] : all;
-  }, [detail, focusReview]);
+  }, [detail, focusReview, reviewSort]);
 
   const jumpToReview = useCallback(() => {
     if (!focusReview || scrolledTo.current === focusReview || reviewsY.current === null) return;
@@ -362,6 +368,19 @@ export default function PlaceScreen() {
         </View>
       ) : null}
 
+      {place.vibes?.length ? (
+        <View style={styles.statLine} accessibilityLabel={`good for: ${place.vibes.map(vibeLabel).filter(Boolean).join(', ')}`}>
+          {place.vibes.map((v) => {
+            const label = vibeLabel(v);
+            return label ? (
+              <View key={v} style={styles.lateTag}>
+                <Text style={styles.lateText}>{label}</Text>
+              </View>
+            ) : null;
+          })}
+        </View>
+      ) : null}
+
       <View style={styles.actions}>
         <Button
           label={myReview ? 'edit review' : 'write a review'}
@@ -378,6 +397,22 @@ export default function PlaceScreen() {
             setListOpen(true);
           }}
           style={styles.flex}
+        />
+      </View>
+      <View style={styles.together}>
+        <Button
+          label="start a poll"
+          variant="plain"
+          size="sm"
+          icon={<Text>🗳️</Text>}
+          onPress={() => router.push({ pathname: '/poll/new', params: { place: id } })}
+        />
+        <Button
+          label="make a plan"
+          variant="plain"
+          size="sm"
+          icon={<Text>📅</Text>}
+          onPress={() => router.push({ pathname: '/plan/new', params: { place: id } })}
         />
       </View>
       <ErrorLine text={error} />
@@ -510,6 +545,27 @@ export default function PlaceScreen() {
           action={myReview ? undefined : 'write one'}
           onAction={() => writeReview(myScore)}
         >
+          {reviews.length > 1 ? (
+            <View style={styles.sortRow}>
+              {(['top', 'new'] as const).map((s) => (
+                <PressableScale
+                  key={s}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: reviewSort === s }}
+                  accessibilityLabel={s === 'top' ? 'most helpful first' : 'newest first'}
+                  hitSlop={8}
+                  onPress={() => {
+                    buzz.tick();
+                    setReviewSort(s);
+                  }}
+                >
+                  <Text style={[styles.sortText, reviewSort === s && styles.sortOn]}>
+                    {s === 'top' ? 'most helpful' : 'newest'}
+                  </Text>
+                </PressableScale>
+              ))}
+            </View>
+          ) : null}
           {reviews.length ? (
             <Card>
               {reviews.map((r, i) => (
@@ -528,6 +584,7 @@ export default function PlaceScreen() {
                     body: r.body,
                     photos: r.photos,
                     dishes: r.dishes,
+                    vibes: r.vibes,
                     createdAt: r.created_at,
                     mine: r.mine,
                     foodie: r.foodie,
@@ -662,6 +719,24 @@ const useStyles = makeStyles((c) => ({
     ...type.meta,
     fontSize: 11.5,
     color: c.textFaint,
+  },
+  together: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: space.md,
+    marginTop: -space.sm,
+  },
+  sortRow: {
+    flexDirection: 'row',
+    gap: space.md,
+    paddingBottom: space.sm,
+  },
+  sortText: {
+    ...type.label,
+    color: c.textFaint,
+  },
+  sortOn: {
+    color: c.accent,
   },
   statLine: {
     flexDirection: 'row',
