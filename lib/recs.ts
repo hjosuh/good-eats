@@ -156,6 +156,8 @@ export type ExploreFilters = {
   circle?: boolean;
   lateNight?: boolean;
   want?: boolean;
+  /** One of lib/vibes' values. */
+  vibe?: string | null;
 };
 
 const PROFILE_COLUMNS = 'id, username, display_name, avatar_url';
@@ -311,6 +313,7 @@ export async function explorePlaces(box: Box, filters: ExploreFilters, limit = 1
     p_late_night: !!filters.lateNight,
     p_want: !!filters.want,
     p_limit: limit,
+    ...(filters.vibe ? { p_vibe: filters.vibe } : null),
   });
   fail(error);
   return (data ?? []) as ScoredPlace[];
