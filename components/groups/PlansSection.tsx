@@ -135,11 +135,7 @@ const useStyles = makeStyles((c) => ({
     ...type.label,
     color: c.textMuted,
   },
-  card: {
-    borderRadius: radii.md,
-    backgroundColor: c.card,
-    paddingHorizontal: space.md,
-  },
+  card: {},
   row: {
     flexDirection: 'row',
     alignItems: 'center',

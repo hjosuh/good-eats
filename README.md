@@ -298,6 +298,17 @@ hashes only, 1,000 a call and 3,000 a day, honouring `profiles.findable_by_phone
 your own review or one hidden from you by a block or report) and `review_votes_for(uuid[])`, which returns up/down
 totals and your own vote for up to 100 reviews. **Apply it before shipping a build with review votes**; until then
 the thumbs simply don't load.
+`20261222080000_helpful_reviews_vibes_dishes_digests.sql` adds review "good for" vibes (`place_reviews.vibes`, up to
+5 from a fixed list) rolled up into `places.vibes` by trigger, a plate's dish (`posts.dish`), helpful-first review
+order and per-review up/down counts in `place_detail`, `reviewer_stats()`, a `p_vibe` filter on `explore_places`,
+a 7-day cap on late plates unlocking the feed, three new push kinds (`reviews`, `digest`, `plans`), a nightly
+"your reviews helped" push and a Sunday weekly digest (pg_cron, scheduled only where the extension exists), and
+revokes every default table grant from `anon`.
+`20261222080100_polls_plans_moderation.sql` adds polls (`polls`, `poll_options`, `poll_members`, `poll_votes`;
+members-only RLS, one vote each, only in an open poll) and plans (`plans`, `plan_members` with going / maybe / out),
+the `create_poll`, `close_poll`, `create_plan` and `invite_to_plan` RPCs (friends only, 20 people, rate-limited,
+pushed as kind `plans`), and the admin queue (`admin_reports()`, `admin_resolve()`), which only app admins can call.
+**Apply both before shipping a build from this branch.**
 **Apply `20261215010100` and `20261215010200` before shipping a build from this branch**; the app selects their
 columns and calls their functions. The four `20261210…` files from the editorial redesign define different objects
 from these three, so they can be applied before or after them.
@@ -373,6 +384,22 @@ Featured lists are set with the sparkle button in the header of a public list, b
 - Tutorial — a 9-page swipeable tour (`app/tutorial.tsx`, copy in `lib/tutorial.ts`) covering posting, post to
   unlock, reactions, the circle, rating and review votes, recs and the profile. It opens by itself once per account
   on each phone (from the feed), from the feed's welcome tip, and any time from Settings → help → how to use good eats
+- Polls — "where should we eat?": pick 2–4 spots and up to 20 foodies, voting closes in 2 hours to 3 days. Vote,
+  change or take back your vote while it's open, see who's still deciding, and turn the winner into a plan or open
+  directions. Start one from a spot page or the Circle tab's **plans & polls** section
+- Plans — a title, a time (day chips for the next two weeks and a 15-minute stepper; no native date picker, so it
+  ships over the air), an optional spot and up to 20 foodies. Everyone answers going, maybe or can't; anyone in the
+  plan can invite more of their foodies. After the plan's day, it shows the plates its people posted at that spot
+- Helpful reviews — reviews sort most helpful first (toggle to newest). Profiles show "n reviews · n found helpful"
+  and a top reviewer label at 10 thumbs up. Reviewers get one nightly push when their reviews were voted helpful
+- Vibes — reviews can tag what a spot is good for (date night, vegetarian, groups, cocktails…); the spot shows its
+  most-picked vibes, and the explore map filters by one ("✨ good for")
+- Dish — "what did you get?" on a plate feeds the spot's "what to order"; on a friend's plate at a rated spot,
+  **want to try** saves the spot in one tap
+- Wrapped — from the You tab: your year (or month) in plates, spots, cuisines and foodies, shareable as an image
+- Weekly digest — a Sunday push with your circle's week: plates, new spots, top-rated spot
+- Reports queue — app admins see Settings → admin → reports queue: open reports grouped by what was reported,
+  with a preview, and **dismiss** or **remove**
 - Lists — your been, want-to-try and custom lists, plus shared and featured lists. A list shows ranked spots with scores. Spots are added from a spot's "add to list" sheet. You can edit a list, share it with foodies (they can add spots too), make it public, or feature it (admins)
 - Foodie profile — top spots, all rated spots, their reviews (3 shown, "see all" for the newest 30; the count is their full total) and their lists, visible to everyone; taste match once you are foodies. **add foodie** sends a request, which you can cancel; an incoming request shows **accept** and **decline** buttons; the **foodies** button removes them after a confirm
 - You — an open profile header with a tappable profile photo (take, choose, or remove) over meal, foodie and spot counts (tap foodies for a searchable list of everyone you're foodies with), a been, lists and food map row, month-grouped Memories and a photo Calendar with daily plate counts, where an empty day (today or earlier) is tappable to add a meal you missed; load older months without a 36-post cutoff

@@ -95,8 +95,6 @@ const useStyles = makeStyles((c) => ({
     justifyContent: 'center',
     gap: space.xl,
     paddingVertical: space.sm,
-    borderRadius: radii.md,
-    backgroundColor: c.card,
   },
   stepper: {
     width: 40,
