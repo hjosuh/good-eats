@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
+import { clearFeedSnapshot } from '@/lib/feedCache';
 import { clearSignedUrlCache } from '@/lib/photos';
 import { unregisterPush } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
@@ -100,6 +101,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshProfile]);
 
   const signOut = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    if (data.session) await clearFeedSnapshot(data.session.user.id);
     await unregisterPush().catch(() => {});
     await supabase.auth.signOut();
     clearSignedUrlCache();

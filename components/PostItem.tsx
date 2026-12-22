@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { MealPhoto } from '@/components/MealPhoto';
@@ -25,7 +26,8 @@ export const FEED_RESPONSES =
   'profiles:profiles!post_comments_user_id_fkey(username, display_name, avatar_url)), ' +
   'reactions:post_reactions(emoji, user_id)';
 
-export function PostItem({
+/** Memoized: the feed re-renders as you scroll (to pick the song that plays), and plates don't need to. */
+export const PostItem = memo(function PostItem({
   post,
   onOpen,
   onMore,
@@ -175,7 +177,7 @@ export function PostItem({
       ) : null}
     </View>
   );
-}
+});
 
 const useStyles = makeStyles((c) => ({
   wrap: {
