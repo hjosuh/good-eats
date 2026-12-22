@@ -21,9 +21,10 @@ import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { GET_APP_URL } from '@/lib/invite';
 import { PRIVACY_URL, TERMS_URL, openLegal } from '@/lib/legal';
+import { isAppAdmin } from '@/lib/recs';
 import { blockedFoodies, unblockFoodie } from '@/lib/safety';
-import type { Profile } from '@/lib/types';
 import { supabase } from '@/lib/supabase';
+import type { Profile } from '@/lib/types';
 
 const APPEARANCE: { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'system' },
@@ -52,6 +53,11 @@ export default function SettingsScreen() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [admin, setAdmin] = useState(false);
+
+  useEffect(() => {
+    isAppAdmin().then(setAdmin, () => setAdmin(false));
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -291,6 +297,12 @@ export default function SettingsScreen() {
           }
         />
       </Group>
+
+      {admin ? (
+        <Group label="admin">
+          <ActionRow label="reports queue" icon={['flag', 'flag']} onPress={() => router.push('/admin')} />
+        </Group>
+      ) : null}
 
       <Group label="legal">
         <LinkRow label="privacy policy" url={PRIVACY_URL} />
