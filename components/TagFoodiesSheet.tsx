@@ -20,11 +20,20 @@ export function TagFoodiesSheet({
   selected,
   onClose,
   onDone,
+  title = 'who did you eat with?',
+  subtitle = 'they’ll see this plate on their calendar and get a heads-up.',
+  max = MAX_TAGS,
+  exclude,
 }: {
   open: boolean;
   selected: MiniProfile[];
   onClose: () => void;
   onDone: (picked: MiniProfile[]) => void;
+  title?: string;
+  subtitle?: string;
+  max?: number;
+  /** Foodies to leave out, such as people already in a plan. */
+  exclude?: string[];
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -49,16 +58,18 @@ export function TagFoodiesSheet({
     setPicked((current) =>
       current.some((p) => p.id === person.id)
         ? current.filter((p) => p.id !== person.id)
-        : current.length >= MAX_TAGS
+        : current.length >= max
           ? current
           : [...current, person]
     );
   }
 
+  const shown = exclude?.length ? foodies?.filter((f) => !exclude.includes(f.id)) ?? null : foodies;
+
   return (
     <Sheet open={open} onClose={onClose}>
-      <Text style={styles.title}>who did you eat with?</Text>
-      <Text style={styles.sub}>they’ll see this plate on their calendar and get a heads-up.</Text>
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.sub}>{subtitle}</Text>
       {foodies === null ? (
         <Skeleton style={styles.list}>
           {[120, 96, 140].map((w, i) => (
@@ -68,11 +79,13 @@ export function TagFoodiesSheet({
             </View>
           ))}
         </Skeleton>
-      ) : foodies.length === 0 ? (
-        <Text style={styles.sub}>{error ?? 'add foodies on the circle tab to tag them.'}</Text>
+      ) : !shown || shown.length === 0 ? (
+        <Text style={styles.sub}>
+          {error ?? (foodies.length ? 'everyone’s already in.' : 'add foodies on the circle tab first.')}
+        </Text>
       ) : (
         <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
-          {foodies.map((person, i) => {
+          {shown.map((person, i) => {
             const name = (person.display_name || person.username).toLowerCase();
             const on = picked.some((p) => p.id === person.id);
             return (

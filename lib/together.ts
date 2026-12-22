@@ -1,0 +1,98 @@
+/** Pure helpers for "where should we eat?" polls and group plans. No app imports, so tests can load this file. */
+
+export type PlanStatus = 'invited' | 'going' | 'maybe' | 'out';
+
+export const POLL_MIN_SPOTS = 2;
+export const POLL_MAX_SPOTS = 4;
+export const GROUP_MAX_FOODIES = 20;
+export const POLL_HOURS = [2, 6, 24, 72] as const;
+export const QUESTION_MAX = 80;
+export const DEFAULT_QUESTION = 'where should we eat?';
+
+export type OptionTally = { optionId: string; votes: number; voters: string[]; share: number; leading: boolean };
+
+/**
+ * Counts votes per option, in the options' own order. `share` is 0–1 of all votes; `leading` marks every option tied
+ * for the most votes once at least one vote is in.
+ */
+export function tallyPoll(optionIds: string[], votes: { option_id: string; user_id: string }[]): OptionTally[] {
+  const byOption = new Map<string, string[]>(optionIds.map((id) => [id, []]));
+  for (const v of votes) byOption.get(v.option_id)?.push(v.user_id);
+  const total = votes.filter((v) => byOption.has(v.option_id)).length;
+  const top = Math.max(0, ...[...byOption.values()].map((v) => v.length));
+  return optionIds.map((id) => {
+    const voters = byOption.get(id) ?? [];
+    return {
+      optionId: id,
+      votes: voters.length,
+      voters,
+      share: total ? voters.length / total : 0,
+      leading: top > 0 && voters.length === top,
+    };
+  });
+}
+
+/** The single winning option, or null while nobody voted or the top is tied. */
+export function pollWinner(tally: OptionTally[]): string | null {
+  const leaders = tally.filter((t) => t.leading);
+  return leaders.length === 1 ? leaders[0].optionId : null;
+}
+
+/** "closes in 3h", "closes in 12m", "closed". */
+export function closesLabel(closesAt: string, now = Date.now()) {
+  const ms = new Date(closesAt).getTime() - now;
+  if (!(ms > 0)) return 'closed';
+  const mins = Math.ceil(ms / 60_000);
+  if (mins < 60) return `closes in ${mins}m`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `closes in ${hours}h`;
+  return `closes in ${Math.round(hours / 24)}d`;
+}
+
+export function isOpen(closesAt: string, now = Date.now()) {
+  return new Date(closesAt).getTime() > now;
+}
+
+/** Counts each answer, so a plan can say "3 going · 1 maybe". */
+export function planCounts(statuses: PlanStatus[]) {
+  const counts: Record<PlanStatus, number> = { invited: 0, going: 0, maybe: 0, out: 0 };
+  for (const s of statuses) if (s in counts) counts[s] += 1;
+  return counts;
+}
+
+export function planCountLabel(statuses: PlanStatus[]) {
+  const c = planCounts(statuses);
+  const parts = [
+    c.going ? `${c.going} going` : null,
+    c.maybe ? `${c.maybe} maybe` : null,
+    c.invited ? `${c.invited} invited` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'nobody’s in yet';
+}
+
+/** The YYYY-MM-DD local day a plan happens on, to find the plates people posted there. */
+export function planDay(startsAt: string) {
+  const d = new Date(startsAt);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Splits plans into upcoming (soonest first, including ones that started within the last 6 hours) and past. */
+export function splitPlans<T extends { starts_at: string }>(plans: T[], now = Date.now()) {
+  const cutoff = now - 6 * 3600_000;
+  const upcoming = plans
+    .filter((p) => new Date(p.starts_at).getTime() >= cutoff)
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const past = plans
+    .filter((p) => new Date(p.starts_at).getTime() < cutoff)
+    .sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  return { upcoming, past };
+}
+
+/** A starting time on the next quarter hour at least an hour out, as a default for new plans. */
+export function defaultPlanTime(now = new Date()) {
+  const d = new Date(now.getTime() + 60 * 60_000);
+  d.setSeconds(0, 0);
+  d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15);
+  return d;
+}

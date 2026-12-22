@@ -1,0 +1,397 @@
+import { useCallback, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Card, ErrorLine, StackHeader } from '@/components/recs/kit';
+import { TagFoodiesSheet } from '@/components/TagFoodiesSheet';
+import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { Screen } from '@/components/ui/Screen';
+import { Segmented } from '@/components/ui/Segmented';
+import { Bone, Skeleton } from '@/components/ui/Skeleton';
+import { useAuth } from '@/contexts/AuthContext';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
+import { imageFade, radii, space, type } from '@/constants/theme';
+import { confirmDestructive } from '@/lib/confirm';
+import { errorText } from '@/lib/copy';
+import { answerPlan, deletePlan, inviteToPlan, loadPlan, planPlates, type Plan } from '@/lib/groups';
+import { buzz } from '@/lib/haptics';
+import { signedSource } from '@/lib/imageSource';
+import { openInMaps } from '@/lib/openMaps';
+import { UUID } from '@/lib/scores';
+import { GROUP_MAX_FOODIES, planCountLabel, type PlanStatus } from '@/lib/together';
+import type { PostWithPhotos } from '@/lib/types';
+
+type Answer = Exclude<PlanStatus, 'invited'>;
+const ANSWERS: { value: Answer; label: string }[] = [
+  { value: 'going', label: 'going' },
+  { value: 'maybe', label: 'maybe' },
+  { value: 'out', label: 'can’t' },
+];
+const GROUPS: { status: PlanStatus; label: string }[] = [
+  { status: 'going', label: 'going' },
+  { status: 'maybe', label: 'maybe' },
+  { status: 'invited', label: 'hasn’t answered' },
+  { status: 'out', label: 'can’t make it' },
+];
+
+function whenLabel(iso: string) {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return `${day} · ${time}`.toLowerCase();
+}
+
+export default function PlanScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const { user } = useAuth();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [plan, setPlan] = useState<Plan | null | undefined>(undefined);
+  const [plates, setPlates] = useState<PostWithPhotos[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [inviting, setInviting] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!id || !UUID.test(id)) {
+      setPlan(null);
+      return;
+    }
+    try {
+      const next = await loadPlan(id);
+      setPlan(next);
+      setError(null);
+      // Plates show up once the day has come: the plan's shared memory.
+      if (next && new Date(next.starts_at).getTime() - 3 * 3600_000 < Date.now()) {
+        planPlates(next).then(setPlates, () => {});
+      }
+    } catch (err) {
+      setPlan((cur) => cur ?? null);
+      setError(errorText(err, 'could not load this plan.'));
+    }
+  }, [id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  if (plan === undefined) {
+    return (
+      <Screen contentStyle={styles.content}>
+        <StackHeader />
+        <Skeleton style={styles.content}>
+          <Bone w={220} h={26} />
+          <Bone w="100%" h={80} r={radii.md} />
+          <Bone w="100%" h={44} r={radii.md} />
+        </Skeleton>
+      </Screen>
+    );
+  }
+
+  if (!plan || !user) {
+    return (
+      <Screen contentStyle={styles.content}>
+        <StackHeader />
+        <Text style={styles.muted}>{error ?? 'this plan is gone, or you’re not in it.'}</Text>
+      </Screen>
+    );
+  }
+
+  const me = user.id;
+  const mine = plan.creator_id === me;
+  const myStatus = plan.members.find((m) => m.id === me)?.status ?? 'invited';
+  const spot = plan.place;
+
+  async function answer(status: Answer) {
+    if (!plan) return;
+    buzz.tick();
+    const before = plan;
+    setPlan({ ...plan, members: plan.members.map((m) => (m.id === me ? { ...m, status } : m)) });
+    try {
+      await answerPlan(plan.id, me, status);
+    } catch (err) {
+      buzz.error();
+      setPlan(before);
+      setError(errorText(err, 'your answer did not save.'));
+    }
+  }
+
+  async function invite(ids: string[]) {
+    setInviting(false);
+    if (!plan || !ids.length) return;
+    try {
+      await inviteToPlan(plan.id, ids);
+      buzz.success();
+      load();
+    } catch (err) {
+      buzz.error();
+      setError(errorText(err, 'could not invite them.'));
+    }
+  }
+
+  function remove() {
+    if (!plan) return;
+    confirmDestructive('cancel this plan?', 'it disappears for everyone in it.', 'cancel plan', async () => {
+      try {
+        await deletePlan(plan.id);
+        buzz.success();
+        if (router.canGoBack()) router.back();
+        else router.replace('/(tabs)/manage');
+      } catch (err) {
+        setError(errorText(err, 'could not cancel the plan.'));
+      }
+    });
+  }
+
+  return (
+    <Screen
+      scroll
+      contentStyle={styles.content}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          tintColor={colors.textMuted}
+          onRefresh={async () => {
+            setRefreshing(true);
+            await load();
+            setRefreshing(false);
+          }}
+        />
+      }
+    >
+      <StackHeader title={plan.title.toLowerCase()} subtitle={whenLabel(plan.starts_at)} />
+      <ErrorLine text={error} />
+
+      {spot ? (
+        <Card style={styles.spot}>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={`open ${spot.name}`}
+            pressedScale={0.985}
+            onPress={() => router.push({ pathname: '/place/[id]', params: { id: spot.id } })}
+            style={styles.spotRow}
+          >
+            <Icon ios="mappin.and.ellipse" md="place" size={18} color={colors.accent} />
+            <View style={styles.flex}>
+              <Text style={styles.name} numberOfLines={1}>
+                {spot.name.toLowerCase()}
+              </Text>
+              {spot.address ? (
+                <Text style={styles.muted} numberOfLines={1}>
+                  {spot.address.toLowerCase()}
+                </Text>
+              ) : null}
+            </View>
+            <Icon ios="chevron.right" md="chevron_right" size={14} color={colors.textFaint} />
+          </PressableScale>
+          <Button
+            label="directions"
+            size="sm"
+            variant="secondary"
+            onPress={() => openInMaps(spot).catch(() => setError('could not open maps.'))}
+          />
+        </Card>
+      ) : null}
+
+      <View style={styles.block}>
+        <Text style={styles.label}>are you in?</Text>
+        {myStatus === 'invited' ? (
+          <View style={styles.answers}>
+            {ANSWERS.map((a) => (
+              <Button
+                key={a.value}
+                label={a.label}
+                size="sm"
+                variant={a.value === 'going' ? 'primary' : 'secondary'}
+                style={styles.answer}
+                onPress={() => answer(a.value)}
+              />
+            ))}
+          </View>
+        ) : (
+          <Segmented options={ANSWERS} value={myStatus} onChange={answer} />
+        )}
+      </View>
+
+      <View style={styles.block}>
+        <View style={styles.labelRow}>
+          <Text style={styles.label}>{planCountLabel(plan.members.map((m) => m.status))}</Text>
+          {plan.members.length <= GROUP_MAX_FOODIES ? (
+            <PressableScale accessibilityRole="button" hitSlop={8} onPress={() => setInviting(true)}>
+              <Text style={styles.link}>invite more</Text>
+            </PressableScale>
+          ) : null}
+        </View>
+        <Card>
+          {GROUPS.map(({ status, label }) => {
+            const people = plan.members.filter((m) => m.status === status);
+            if (!people.length) return null;
+            return (
+              <View key={status} style={styles.group}>
+                <Text style={styles.groupLabel}>{label}</Text>
+                {people.map((m) => {
+                  const name = (m.display_name || m.username).toLowerCase();
+                  return (
+                    <PressableScale
+                      key={m.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={name}
+                      pressedScale={0.985}
+                      disabled={m.id === me}
+                      onPress={() => router.push({ pathname: '/foodie/[id]', params: { id: m.id } })}
+                      style={styles.person}
+                    >
+                      <Avatar name={name} path={m.avatar_url} size={32} />
+                      <Text style={styles.personName} numberOfLines={1}>
+                        {m.id === me ? 'you' : name}
+                        {m.id === plan.creator_id ? ' · planner' : ''}
+                      </Text>
+                    </PressableScale>
+                  );
+                })}
+              </View>
+            );
+          })}
+        </Card>
+      </View>
+
+      {plates.length ? (
+        <View style={styles.block}>
+          <Text style={styles.label}>the plates from that day</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.plates}>
+            {plates.map((p) => {
+              const uri = p.foodThumbUrl ?? p.foodUrl;
+              return (
+                <PressableScale
+                  key={p.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${p.profiles?.display_name ?? 'a foodie'}'s plate`}
+                  onPress={() => router.push({ pathname: '/post/[id]', params: { id: p.id } })}
+                >
+                  {uri ? (
+                    <Image source={signedSource(uri)} style={styles.plate} contentFit="cover" transition={imageFade(150)} />
+                  ) : (
+                    <View style={styles.plate} />
+                  )}
+                </PressableScale>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {plan.poll_id ? (
+        <PressableScale
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/poll/[id]', params: { id: plan.poll_id as string } })}
+        >
+          <Text style={styles.link}>see the poll this came from</Text>
+        </PressableScale>
+      ) : null}
+
+      {mine ? (
+        <View style={styles.footer}>
+          <Button label="cancel plan" variant="danger" onPress={remove} />
+        </View>
+      ) : null}
+
+      <TagFoodiesSheet
+        open={inviting}
+        selected={[]}
+        title="invite more foodies"
+        subtitle="they get a push and can answer going, maybe or can’t."
+        max={Math.max(0, GROUP_MAX_FOODIES + 1 - plan.members.length)}
+        exclude={plan.members.map((m) => m.id)}
+        onClose={() => setInviting(false)}
+        onDone={(picked) => invite(picked.map((p) => p.id))}
+      />
+    </Screen>
+  );
+}
+
+const useStyles = makeStyles((c) => ({
+  content: {
+    gap: space.lg,
+  },
+  flex: {
+    flex: 1,
+    gap: 2,
+  },
+  muted: {
+    ...type.meta,
+    color: c.textMuted,
+  },
+  spot: {
+    gap: space.md,
+  },
+  spotRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  name: {
+    ...type.name,
+    color: c.text,
+  },
+  block: {
+    gap: space.sm,
+  },
+  answers: {
+    flexDirection: 'row',
+    gap: space.sm,
+  },
+  answer: {
+    flex: 1,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  label: {
+    ...type.label,
+    color: c.textMuted,
+  },
+  link: {
+    ...type.meta,
+    color: c.accent,
+  },
+  group: {
+    gap: space.xs,
+    paddingVertical: space.sm,
+  },
+  groupLabel: {
+    ...type.eyebrow,
+    color: c.textFaint,
+  },
+  person: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 44,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.hairline,
+  },
+  personName: {
+    ...type.body,
+    color: c.text,
+    flex: 1,
+  },
+  plates: {
+    gap: space.sm,
+  },
+  plate: {
+    width: 120,
+    height: 150,
+    borderRadius: radii.md,
+    backgroundColor: c.fill,
+  },
+  footer: {
+    marginTop: space.lg,
+  },
+}));
