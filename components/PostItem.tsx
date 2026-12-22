@@ -39,7 +39,7 @@ export function PostItem({
   const { colors } = useTheme();
   const { user } = useAuth();
   const name = post.profiles?.display_name || post.profiles?.username || 'foodie';
-  const hasNoteOrMeta = !!(post.caption || post.location_name || post.apple_music_url);
+  const hasNoteOrMeta = !!(post.caption || post.dish || post.location_name || post.apple_music_url);
   const canReact = Boolean(user) && user?.id !== post.user_id;
   const reacted = reactionSummary(post.reactions ?? [], post.user_id);
   const latest = [...(post.latest_comments ?? [])].reverse();

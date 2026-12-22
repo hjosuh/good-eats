@@ -81,6 +81,8 @@ export function loadPlateMonth(userId: string, month: string): Promise<PostWithP
 
 export type PlateEdit = {
   caption: string | null;
+  /** Left out to keep the dish as it is. */
+  dish?: string | null;
   /** Left out when the location wasn't touched, so the spot the plate counts toward stays put. */
   place?: PinnedPlace | null;
   /** Left out when the song wasn't touched. */
@@ -90,6 +92,7 @@ export type PlateEdit = {
 /** Saves a new caption, location or song on one of your own plates and returns the saved row. */
 export async function updatePlate(id: string, edit: PlateEdit): Promise<Post> {
   const changes: Partial<Post> = { caption: edit.caption?.trim() || null };
+  if (edit.dish !== undefined) changes.dish = edit.dish?.trim() || null;
   if (edit.place !== undefined) {
     const place = edit.place;
     let placeId: string | null = null;

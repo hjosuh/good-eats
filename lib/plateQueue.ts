@@ -25,6 +25,8 @@ export type PlateDraft = {
   food: string;
   selfie: string | null;
   caption: string | null;
+  /** What they ordered; older queued drafts don't have it. */
+  dish?: string | null;
   place: PinnedPlace | null;
   song: Song | null;
   /** Foodies you ate with. */
@@ -107,6 +109,7 @@ async function send(draft: PlateDraft) {
       food_path: foodPath,
       selfie_path: selfiePath,
       caption: draft.caption,
+      ...(draft.dish ? { dish: draft.dish } : null),
       location_name: draft.place?.name ?? null,
       location_lat: draft.place?.lat ?? null,
       location_lng: draft.place?.lng ?? null,

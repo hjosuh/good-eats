@@ -27,6 +27,8 @@ export type Post = {
   place_id?: string | null;
   /** Hour of day on the poster's clock (0–23), for late-night spots. */
   local_hour?: number | null;
+  /** What they ordered ("spicy rigatoni"); feeds the spot's "what to order". */
+  dish?: string | null;
   /** Logged after the fact, for a day or meal that was missed; these never alert the circle. */
   backdated?: boolean;
   created_at: string;

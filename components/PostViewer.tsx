@@ -238,7 +238,7 @@ export function PostViewer({
               day: 'numeric',
               year: 'numeric',
             });
-            const hasNoteOrMeta = !!(post.caption || post.location_name || post.apple_music_url);
+            const hasNoteOrMeta = !!(post.caption || post.dish || post.location_name || post.apple_music_url);
             const theirs = !!user && post.user_id !== user.id;
             const mine = !!user && post.user_id === user.id;
 
