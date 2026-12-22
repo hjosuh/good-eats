@@ -128,6 +128,7 @@ export default function ProfileScreen() {
         />
         <Tile ios="list.star" md="list" title="lists" meta="saved spots" onPress={() => router.push('/lists')} />
         <Tile ios="map.fill" md="map" title="food map" meta="where you eat" onPress={() => router.push('/food-map')} />
+        <Tile ios="sparkles" md="auto_awesome" title="wrapped" meta="your year" onPress={() => router.push('/wrapped')} />
       </TileRow>
 
       <View style={styles.section}>
