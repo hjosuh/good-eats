@@ -46,6 +46,17 @@
 
 ## Still to do
 
+### Review votes, tutorial and beta invites (`claude/project-thread-yol8xz`)
+
+- [ ] Apply `20261221070000_review_votes.sql`, `20261222080000_helpful_reviews_vibes_dishes_digests.sql` and `20261222080100_polls_plans_moderation.sql` to production in that order (MCP `apply_migration`), then save each under the version `list_migrations` reports.
+- [ ] Check pg_cron is on (Database → Extensions); if it wasn't when the migration ran, enable it and run the two `cron.schedule` calls at the end of `20261222080000` by hand.
+- [ ] Make yourself an app admin (if not already) to see the reports queue in Settings.
+- [ ] On a phone: start a poll from a spot page, vote from a second account, close it, make it a plan, answer going/maybe/can't, invite more; tag vibes on a review and filter the map by one; add a dish to a plate and tap want to try from a friend's; open wrapped; check the reports queue.
+- [ ] Redeploy `send-sms` and set the secret `SMS_ALLOWED_COUNTRY_CODES` (for example `1` for the US and Canada, `1,44` to add the UK) so bots can't run up the SMS bill by texting codes abroad. Also turn on CAPTCHA protection (Authentication → Attack Protection) and check the OTP rate limits.
+- [ ] Redeploy the `invite` edge function (`supabase functions deploy invite --no-verify-jwt`) so desktop and link previews go to the TestFlight beta.
+- [ ] Swap `GET_APP_URL` in `lib/invite.ts` (and `APP_STORE` in the invite function) back to the App Store once the listing is public.
+- [ ] On a phone: vote on a review, switch, take it back, check the count on another screen; confirm your own review shows no thumbs; walk the tour in light and dark mode on a small phone (SE) and a Pro Max.
+
 ### Audit fixes and features, on top of the editorial redesign (`claude/project-thread-zc4upg`)
 
 - [x] Apply `20261215010000_circle_requests_addressee_only.sql` to production (only the addressee can accept a foodie request).
@@ -56,8 +67,8 @@
 - [ ] Merge the policy update on `hourzn/good-eats-policy` when this build ships (it adds tags, mentions, contact matching, Sentry and app updates).
 - [ ] In Play Console's Data safety form, add contacts (hashed phone numbers, optional, not stored) and crash logs (Sentry, linked to the account id).
 - [ ] On a phone, check: delete and edit a plate; remove a foodie and cancel a request; a push for a locked plate says "post to see"; post offline and watch it send when back online; the "n new plates" pill; tag a foodie and see the plate on their calendar; @mention someone; the activity inbox; find friends from contacts; the food map heat map; tag who you ate with from a plate's … menu.
-- [ ] Build a year-end "wrapped" from `lib/recap.ts` (the month/year recap screen was pulled before release; `expo-sharing` and `react-native-view-shot` stay in the build so it can ship over the air).
-- [ ] Decide whether a late plate should unlock that day's foodie plates (today it does for any past day; a 7-day cap is one option).
+- [x] Build a year-end "wrapped" from `lib/recap.ts` (`app/wrapped.tsx`, linked from the You tab).
+- [x] Cap late plates: a plate logged for a day more than 7 days back no longer unlocks that day's foodie plates.
 
 - [ ] Get testers onto iOS build 19 / Android v12 (16 / v8 and older still have the posting bug; Android v10 also predates the preview audio fix).
 - [ ] On a phone, check the fix: leave the app in the background for over an hour, reopen it, and post a meal right away.

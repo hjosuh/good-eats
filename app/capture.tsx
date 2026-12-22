@@ -63,6 +63,7 @@ export default function CaptureScreen() {
   const [food, setFood] = useState<Shot | null>(null);
   const [selfie, setSelfie] = useState<Shot | null>(null);
   const [caption, setCaption] = useState('');
+  const [dish, setDish] = useState('');
   const [place, setPlace] = useState<PinnedPlace | null>(null);
   const [song, setSong] = useState<Song | null>(null);
   const [tagged, setTagged] = useState<MiniProfile[]>([]);
@@ -179,6 +180,7 @@ export default function CaptureScreen() {
         food: foodJpeg,
         selfie: selfieJpeg,
         caption: caption.trim() || null,
+        dish: dish.trim() || null,
         place,
         song,
         tags: tagged.map((t) => t.id),
@@ -321,6 +323,20 @@ export default function CaptureScreen() {
                 style={styles.caption}
                 returnKeyType="done"
                 submitBehavior="blurAndSubmit"
+              />
+              <View style={styles.captionRule} />
+              <TextInput
+                value={dish}
+                onChangeText={setDish}
+                maxLength={40}
+                placeholder="what did you get? (like spicy rigatoni)"
+                placeholderTextColor={colors.textFaint}
+                selectionColor={colors.accent}
+                autoCapitalize="none"
+                style={styles.caption}
+                returnKeyType="done"
+                submitBehavior="blurAndSubmit"
+                accessibilityLabel="what you ordered"
               />
             </View>
 
@@ -848,6 +864,7 @@ const useStyles = makeStyles((c) => ({
     backgroundColor: c.card,
     paddingHorizontal: space.lg,
   },
+  captionRule: { height: StyleSheet.hairlineWidth, backgroundColor: c.hairline },
   attachments: { gap: space.sm },
   attachmentLabel: { ...type.meta, color: c.textMuted },
   caption: {

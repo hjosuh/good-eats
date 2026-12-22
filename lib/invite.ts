@@ -2,6 +2,9 @@ const USERNAME = /^[a-z0-9_]{3,24}$/;
 const INVITE_PATH = /^(?:[a-z][a-z0-9+.-]*:)?\/*invite(?:\/([^/?#]*))?\/?(?:[?#].*)?$/i;
 
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6843276422';
+/** Where invites send new people while the app is in beta. Swap for APP_STORE_URL once it's public. */
+export const TESTFLIGHT_URL = 'https://testflight.apple.com/join/CtNGVHmZ';
+export const GET_APP_URL = TESTFLIGHT_URL;
 
 /** True for `goodeats://invite/<username>` (and the bare `/invite/<username>` path). */
 export function isInviteUrl(url: string): boolean {
@@ -28,7 +31,13 @@ export function inviteLink(supabaseUrl: string, username: string): string {
 }
 
 export function inviteMessage(username: string, link: string): string {
-  return `eat with me on good eats — add me, i'm @${username}\n${link}\n\nnew here? get the app: ${APP_STORE_URL}`;
+  // The app link comes first: the invite link only opens an installed app, so someone new who tapped it first on an
+  // iPhone would hit a dead end.
+  return (
+    `eat with me on good eats — i'm @${username}\n\n` +
+    `1. get good eats - for foodies on testflight: ${GET_APP_URL}\n` +
+    `2. then tap to add me: ${link}`
+  );
 }
 
 // An invite opened before the circle screen can show it (cold start, signed out, onboarding).

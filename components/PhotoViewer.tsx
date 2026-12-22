@@ -9,6 +9,7 @@ import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { fonts, gutter, imageFade, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
+import { signedSource } from '@/lib/imageSource';
 
 export type ViewerPhoto = {
   foodUrl: string;
@@ -108,10 +109,10 @@ export function PhotoViewer({ photo, onClose }: { photo: ViewerPhoto | null; onC
                 onPress={toggleSwap}
                 style={styles.fill}
               >
-                <Image source={{ uri: main }} style={styles.fill} contentFit="cover" transition={swapFade} />
+                <Image source={signedSource(main)} style={styles.fill} contentFit="cover" transition={swapFade} />
               </PressableScale>
             ) : (
-              <Image source={{ uri: main }} style={styles.fill} contentFit="cover" transition={swapFade} />
+              <Image source={signedSource(main)} style={styles.fill} contentFit="cover" transition={swapFade} />
             )}
             {shown.selfieUrl && inset ? (
               <PressableScale
@@ -122,7 +123,7 @@ export function PhotoViewer({ photo, onClose }: { photo: ViewerPhoto | null; onC
                 style={styles.pip}
               >
                 <View style={styles.pipClip}>
-                  <Image source={{ uri: inset }} style={styles.fill} contentFit="cover" transition={swapFade} />
+                  <Image source={signedSource(inset)} style={styles.fill} contentFit="cover" transition={swapFade} />
                 </View>
               </PressableScale>
             ) : null}

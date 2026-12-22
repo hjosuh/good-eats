@@ -12,6 +12,7 @@ import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { gutter, motion, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { canPromptForPush, registerForPush } from '@/lib/push';
+import { tutorialSeenKey } from '@/lib/tutorial';
 
 type Tip = 'intro' | 'contacts' | 'push';
 const KEY = (userId: string, tip: Tip) => `goodeats.tip.${tip}.${userId}`;
@@ -36,6 +37,12 @@ export function FirstRunCard({ posted, foodies }: { posted: boolean; foodies: nu
       if (alive) setDismissed({ intro: !!values[0], contacts: !!values[1], push: !!values[2] });
     });
     canPromptForPush().then((can) => alive && setCanAskPush(can));
+    // The tour opens by itself once per account on this phone (new accounts, and testers updating to it).
+    AsyncStorage.getItem(tutorialSeenKey(user.id))
+      .then((seen) => {
+        if (alive && !seen) router.push('/tutorial');
+      })
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
@@ -102,8 +109,11 @@ export function FirstRunCard({ posted, foodies }: { posted: boolean; foodies: nu
             <Point text="your circle’s plates for the day unlock once you’ve posted one too." />
             <Point text="missed a meal? add it late from your calendar. no streaks, no pressure." />
           </View>,
-          'got it',
-          () => dismiss('intro')
+          'take the full tour',
+          () => {
+            dismiss('intro');
+            router.push('/tutorial');
+          }
         )}
       </View>
     );

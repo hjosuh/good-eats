@@ -1,8 +1,8 @@
 // Public invite link (deployed with verify_jwt off). Supabase serves function HTML as plain text,
 // so instead of a landing page this redirects: into Good Eats on iPhone and Android, and to the
-// App Store everywhere else (desktops and link-preview crawlers).
+// TestFlight beta everywhere else (desktops and link-preview crawlers) until the App Store listing is live.
 const USERNAME = /^[a-z0-9_]{3,24}$/;
-const APP_STORE = 'https://apps.apple.com/app/id6843276422';
+const APP_STORE = 'https://testflight.apple.com/join/CtNGVHmZ';
 const PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.hjosuh.goodeats';
 const ANDROID_PACKAGE = 'com.hjosuh.goodeats';
 const CRAWLER = /bot|crawler|spider|facebookexternalhit|preview/i;

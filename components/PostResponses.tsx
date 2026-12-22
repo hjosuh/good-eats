@@ -23,6 +23,7 @@ import { myFoodies, type MiniProfile } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
 import type { PostComment, PostReaction, ResponseAction } from '@/lib/types';
 import { uploadJpeg, type Shot } from '@/lib/upload';
+import { signedSource } from '@/lib/imageSource';
 
 const EMOJIS = ['\u{1F60D}', '\u{1F60B}', '\u{1F924}', '\u{1F525}', '\u{1F602}', '\u{1F44F}', '\u{1F44E}'];
 const COMMENT_PAGE = 50;
@@ -558,7 +559,7 @@ export function PostResponses({
                     >
                       {reaction.photoUrl ? (
                         <Image
-                          source={{ uri: reaction.photoUrl }}
+                          source={signedSource(reaction.photoUrl)}
                           style={styles.reactionPhoto}
                           contentFit="cover"
                           transition={imageFade(140)}

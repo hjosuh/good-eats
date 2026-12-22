@@ -11,7 +11,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
-import { ratedCount } from '@/lib/recs';
+import { ratedCount, helpfulLine, reviewerStats } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
 
 export default function ProfileScreen() {
@@ -22,6 +22,7 @@ export default function ProfileScreen() {
   const [total, setTotal] = useState<number | null | undefined>(undefined);
   const [friendCount, setFriendCount] = useState<number | null | undefined>(undefined);
   const [spotCount, setSpotCount] = useState<number | null>(null);
+  const [helpful, setHelpful] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -29,6 +30,10 @@ export default function ProfileScreen() {
     useCallback(() => {
       if (!user) return;
       let active = true;
+      reviewerStats(user.id).then(
+        (stats) => active && setHelpful(helpfulLine(stats)),
+        () => undefined
+      );
       ratedCount(user.id).then(
         (count) => active && setSpotCount(count),
         () => undefined
@@ -108,6 +113,7 @@ export default function ProfileScreen() {
               ) : null}
               {spotCount ? <Stat value={spotCount} label={spotCount === 1 ? 'spot' : 'spots'} /> : null}
             </StatRow>
+            {helpful ? <Text style={styles.helpful}>{helpful}</Text> : null}
           </View>
         ) : null}
       </View>
@@ -128,6 +134,7 @@ export default function ProfileScreen() {
         />
         <Tile ios="list.star" md="list" title="lists" meta="saved spots" onPress={() => router.push('/lists')} />
         <Tile ios="map.fill" md="map" title="food map" meta="where you eat" onPress={() => router.push('/food-map')} />
+        <Tile ios="sparkles" md="auto_awesome" title="wrapped" meta="your year" onPress={() => router.push('/wrapped')} />
       </TileRow>
 
       <View style={styles.section}>
@@ -156,6 +163,12 @@ export default function ProfileScreen() {
 
 /** A big serif number over a tiny tracked label. */
 const useStyles = makeStyles((c) => ({
+  helpful: {
+    ...type.meta,
+    color: c.textMuted,
+    textAlign: 'center',
+    marginTop: space.sm,
+  },
   content: {
     paddingTop: space.sm,
     gap: space.xl,

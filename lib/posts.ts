@@ -1,4 +1,5 @@
 import { nextMonth } from '@/lib/memories';
+import { thumbPath } from '@/lib/imageSource';
 import { signPaths } from '@/lib/photos';
 import type { PinnedPlace } from '@/lib/places';
 import type { Song } from '@/lib/postMetadata';
@@ -6,12 +7,21 @@ import { ensurePlace } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
 import { POST_TAGS, type Post, type PostWithPhotos } from '@/lib/types';
 
-export async function photosForPosts(posts: Post[]): Promise<PostWithPhotos[]> {
-  const urls = await signPaths(posts.flatMap((post) => [post.food_path, post.selfie_path]));
+/** Signs each plate's photos in one request; with `thumbs`, also their small copies for grids. */
+export async function photosForPosts(posts: Post[], opts: { thumbs?: boolean } = {}): Promise<PostWithPhotos[]> {
+  const paths = posts.flatMap((post) => [post.food_path, post.selfie_path]);
+  const thumbs = opts.thumbs ? paths.filter((p): p is string => !!p).map(thumbPath) : [];
+  const urls = await signPaths([...paths, ...thumbs]);
   return posts.map((post) => ({
     ...post,
     foodUrl: urls.get(post.food_path) ?? null,
     selfieUrl: post.selfie_path ? urls.get(post.selfie_path) ?? null : null,
+    ...(opts.thumbs
+      ? {
+          foodThumbUrl: urls.get(thumbPath(post.food_path)) ?? null,
+          selfieThumbUrl: post.selfie_path ? urls.get(thumbPath(post.selfie_path)) ?? null : null,
+        }
+      : {}),
   }));
 }
 
@@ -62,7 +72,7 @@ export async function loadPlateRange(userId: string, from: string, to: string): 
     posts.push(...tagged.data.map(({ tagged_in: _ignored, ...post }) => post as Post));
     posts.sort(comparePlates);
   }
-  return photosForPosts(posts);
+  return photosForPosts(posts, { thumbs: true });
 }
 
 export function loadPlateMonth(userId: string, month: string): Promise<PostWithPhotos[]> {
@@ -71,6 +81,8 @@ export function loadPlateMonth(userId: string, month: string): Promise<PostWithP
 
 export type PlateEdit = {
   caption: string | null;
+  /** Left out to keep the dish as it is. */
+  dish?: string | null;
   /** Left out when the location wasn't touched, so the spot the plate counts toward stays put. */
   place?: PinnedPlace | null;
   /** Left out when the song wasn't touched. */
@@ -80,6 +92,7 @@ export type PlateEdit = {
 /** Saves a new caption, location or song on one of your own plates and returns the saved row. */
 export async function updatePlate(id: string, edit: PlateEdit): Promise<Post> {
   const changes: Partial<Post> = { caption: edit.caption?.trim() || null };
+  if (edit.dish !== undefined) changes.dish = edit.dish?.trim() || null;
   if (edit.place !== undefined) {
     const place = edit.place;
     let placeId: string | null = null;
@@ -126,7 +139,7 @@ export async function deletePlate(post: Pick<Post, 'id' | 'food_path' | 'selfie_
     const { error } = await supabase.storage.from('post-reactions').remove(reactionPhotos);
     if (error) throw error;
   }
-  const photos = [post.food_path, post.selfie_path].filter(Boolean) as string[];
+  const photos = ([post.food_path, post.selfie_path].filter(Boolean) as string[]).flatMap((p) => [p, thumbPath(p)]);
   const { error: photoError } = await supabase.storage.from('food-posts').remove(photos);
   if (photoError) throw photoError;
   const { data, error } = await supabase.from('posts').delete().eq('id', post.id).select('id');

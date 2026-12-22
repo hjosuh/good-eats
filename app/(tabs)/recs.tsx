@@ -51,6 +51,8 @@ import {
 import { matchLabel } from '@/lib/scores';
 import { userPoint } from '@/lib/userLocation';
 
+const HUB_STALE_MS = 60_000;
+
 const SEARCH_DEBOUNCE_MS = 300;
 const PEEK = 5;
 
@@ -140,15 +142,23 @@ export default function RecsScreen() {
     }
   }, [near, nearKnown]);
 
+  // Switching back to the tab only refetches once the hub is a minute old (pull to refresh any time). The hub is
+  // eight requests, so refetching on every tab switch was a steady source of egress.
+  const loadedAt = useRef(0);
+  const trendingAt = useRef(0);
   useFocusEffect(
     useCallback(() => {
+      if (Date.now() - loadedAt.current < HUB_STALE_MS) return;
+      loadedAt.current = Date.now();
       load();
     }, [load])
   );
   useFocusEffect(
     useCallback(() => {
+      if (!nearKnown || Date.now() - trendingAt.current < HUB_STALE_MS) return;
+      trendingAt.current = Date.now();
       loadTrending();
-    }, [loadTrending])
+    }, [loadTrending, nearKnown])
   );
 
   async function dismiss(rec: PlaceRec) {
@@ -182,6 +192,7 @@ export default function RecsScreen() {
           tintColor={colors.textMuted}
           onRefresh={async () => {
             setRefreshing(true);
+            loadedAt.current = trendingAt.current = Date.now();
             await Promise.all([load(), loadTrending()]);
             setRefreshing(false);
           }}

@@ -46,6 +46,7 @@ export type Review = {
   body: string;
   photos: string[];
   dishes: string[];
+  vibes?: string[];
   price: number | null;
   cuisine: string | null;
   created_at: string;
@@ -53,11 +54,13 @@ export type Review = {
   score: number;
   mine: boolean;
   foodie: boolean;
+  ups?: number;
+  downs?: number;
   profile: Omit<MiniProfile, 'id'>;
 };
 
 export type PlaceDetail = {
-  place: PlaceBase & { source_id: string };
+  place: PlaceBase & { source_id: string; vibes?: string[] };
   stats: PlaceStats & { place_id: string };
   my_history: { score: number; rated_at: string }[];
   my_visits: {
@@ -153,6 +156,8 @@ export type ExploreFilters = {
   circle?: boolean;
   lateNight?: boolean;
   want?: boolean;
+  /** One of lib/vibes' values. */
+  vibe?: string | null;
 };
 
 const PROFILE_COLUMNS = 'id, username, display_name, avatar_url';
@@ -241,6 +246,7 @@ export async function saveReview(input: {
   dishes: string[];
   price: number | null;
   cuisine: string | null;
+  vibes?: string[];
 }) {
   const { data, error } = await supabase.rpc('save_review', {
     p_place: input.placeId,
@@ -252,7 +258,13 @@ export async function saveReview(input: {
     p_cuisine: input.cuisine,
   });
   fail(error);
-  return data as string;
+  const id = data as string;
+  // Vibes live beside the review; save_review predates them, so they're set right after.
+  if (input.vibes && id) {
+    const { error: vibesError } = await supabase.from('place_reviews').update({ vibes: input.vibes }).eq('id', id);
+    fail(vibesError);
+  }
+  return id;
 }
 
 export async function deleteReview(id: string) {
@@ -301,6 +313,7 @@ export async function explorePlaces(box: Box, filters: ExploreFilters, limit = 1
     p_late_night: !!filters.lateNight,
     p_want: !!filters.want,
     p_limit: limit,
+    ...(filters.vibe ? { p_vibe: filters.vibe } : null),
   });
   fail(error);
   return (data ?? []) as ScoredPlace[];
@@ -650,4 +663,20 @@ export async function reviewsBy(userId: string, limit = 30) {
 
 export function personName(p: { display_name?: string | null; username?: string | null } | null | undefined) {
   return (p?.display_name || p?.username || 'foodie').toLowerCase();
+}
+
+export type ReviewerStats = { reviews: number; helpful: number; top_reviewer: boolean };
+
+/** Thumbs up across someone's reviews, and whether that makes them a top reviewer (10 or more). */
+export async function reviewerStats(userId: string): Promise<ReviewerStats | null> {
+  const { data, error } = await supabase.rpc('reviewer_stats', { p_user: userId });
+  fail(error);
+  const row = (data ?? [])[0] as ReviewerStats | undefined;
+  return row ?? null;
+}
+
+/** "12 found helpful · ⭐ top reviewer", or '' before anyone has voted. */
+export function helpfulLine(stats: ReviewerStats | null): string {
+  if (!stats || stats.helpful <= 0) return '';
+  return [`👍 ${stats.helpful} found helpful`, stats.top_reviewer ? '⭐ top reviewer' : null].filter(Boolean).join(' · ');
 }

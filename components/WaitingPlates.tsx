@@ -14,6 +14,7 @@ import {
   waitingPlates,
   type PlateDraft,
 } from '@/lib/plateQueue';
+import { signedSource } from '@/lib/imageSource';
 
 /** Plates that couldn't post yet, shown at the top of the feed until they're up. */
 export function WaitingPlates() {
@@ -40,7 +41,7 @@ export function WaitingPlates() {
     <View style={styles.wrap}>
       {plates.map((plate) => (
         <View key={plate.id} style={styles.card}>
-          <Image source={{ uri: plate.food }} style={styles.thumb} contentFit="cover" />
+          <Image source={signedSource(plate.food)} style={styles.thumb} contentFit="cover" />
           <View style={styles.text}>
             <Text style={styles.title}>{plate.error ? 'couldn’t post this plate' : 'waiting to post'}</Text>
             <Text style={styles.meta} numberOfLines={2}>

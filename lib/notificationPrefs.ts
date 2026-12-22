@@ -1,5 +1,5 @@
 /** The push categories a foodie can switch on or off. Keep in step with `private.send_push_to` in Supabase. */
-export type NotificationKind = 'posts' | 'nudges' | 'responses' | 'recs' | 'circle';
+export type NotificationKind = 'posts' | 'nudges' | 'responses' | 'recs' | 'circle' | 'plans' | 'reviews' | 'digest';
 
 export type NotificationPrefs = Record<NotificationKind, boolean>;
 
@@ -13,9 +13,21 @@ export const NOTIFICATION_KINDS: readonly { kind: NotificationKind; label: strin
   },
   { kind: 'recs', label: 'recs & lists', detail: 'spots and lists your foodies send you' },
   { kind: 'circle', label: 'foodie requests', detail: 'new requests, and when someone accepts yours' },
+  { kind: 'plans', label: 'plans & polls', detail: 'when a foodie invites you to a plan or a poll' },
+  { kind: 'reviews', label: 'helpful reviews', detail: 'once a day, when people find your reviews helpful' },
+  { kind: 'digest', label: 'weekly digest', detail: 'sundays: what your circle ate and loved this week' },
 ];
 
-export const DEFAULT_PREFS: NotificationPrefs = { posts: true, nudges: true, responses: true, recs: true, circle: true };
+export const DEFAULT_PREFS: NotificationPrefs = {
+  posts: true,
+  nudges: true,
+  responses: true,
+  recs: true,
+  circle: true,
+  plans: true,
+  reviews: true,
+  digest: true,
+};
 
 /** Everything is on until a switch is explicitly turned off, so a missing row or column never mutes anyone. */
 export function readPrefs(row: unknown): NotificationPrefs {
@@ -26,6 +38,9 @@ export function readPrefs(row: unknown): NotificationPrefs {
     responses: source.responses !== false,
     recs: source.recs !== false,
     circle: source.circle !== false,
+    plans: source.plans !== false,
+    reviews: source.reviews !== false,
+    digest: source.digest !== false,
   };
 }
 

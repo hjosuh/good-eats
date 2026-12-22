@@ -51,6 +51,12 @@ Providers:
   a Services ID (listed **first** in Client IDs), the same
   Supabase callback as its return URL, and a client secret generated from a `.p8` key, which expires every 6 months.
 
+**Photos and egress.** Plates upload at 1080 px wide (JPEG 0.78), plus a 360 px `-thumb.jpg` copy of the food and
+selfie photos beside them (`thumbPath` in `lib/imageSource.ts`). The calendar, memories, the feed's "your plates"
+strip and a spot's "your visits" load the thumbnails, falling back to the full photo for older plates. Signed photo
+URLs are cached on disk by file path (`signedSource`), so photos don't download again after a relaunch. The recs hub
+refetches on tab focus at most once a minute (pull to refresh any time).
+
 Use Expo Go on a device for camera + haptics. Web works for auth/UI smoke tests (camera limited).
 
 ### Checks
@@ -288,6 +294,21 @@ each), `comment_mentions` (filled by a trigger from `@handles`, pushed only to p
 `activity_reads` with the `my_activity()` and `activity_unread()` RPCs behind the activity inbox, Realtime on
 posts, comments and reactions for the live feed, and `find_foodies_by_phone()` for contact matching (SHA-256
 hashes only, 1,000 a call and 3,000 a day, honouring `profiles.findable_by_phone`).
+`20261221070000_review_votes.sql` adds `review_votes` (one ±1 vote per person per review, own-row RLS, no voting on
+your own review or one hidden from you by a block or report) and `review_votes_for(uuid[])`, which returns up/down
+totals and your own vote for up to 100 reviews. **Apply it before shipping a build with review votes**; until then
+the thumbs simply don't load.
+`20261222080000_helpful_reviews_vibes_dishes_digests.sql` adds review "good for" vibes (`place_reviews.vibes`, up to
+5 from a fixed list) rolled up into `places.vibes` by trigger, a plate's dish (`posts.dish`), helpful-first review
+order and per-review up/down counts in `place_detail`, `reviewer_stats()`, a `p_vibe` filter on `explore_places`,
+a 7-day cap on late plates unlocking the feed, three new push kinds (`reviews`, `digest`, `plans`), a nightly
+"your reviews helped" push and a Sunday weekly digest (pg_cron, scheduled only where the extension exists), and
+revokes every default table grant from `anon`.
+`20261222080100_polls_plans_moderation.sql` adds polls (`polls`, `poll_options`, `poll_members`, `poll_votes`;
+members-only RLS, one vote each, only in an open poll) and plans (`plans`, `plan_members` with going / maybe / out),
+the `create_poll`, `close_poll`, `create_plan` and `invite_to_plan` RPCs (friends only, 20 people, rate-limited,
+pushed as kind `plans`), and the admin queue (`admin_reports()`, `admin_resolve()`), which only app admins can call.
+**Apply both before shipping a build from this branch.**
 **Apply `20261215010100` and `20261215010200` before shipping a build from this branch**; the app selects their
 columns and calls their functions. The four `20261210…` files from the editorial redesign define different objects
 from these three, so they can be applied before or after them.
@@ -356,6 +377,29 @@ Featured lists are set with the sparkle button in the header of a public list, b
   - Without a map (web, or Android without a key) the same toggle drives a list of spots near you.
 - Spot — name, cuisine, price and tags; your, circle and average scores; your visits (tap one to see its photos full screen); the rate sheet (1.0–5.0 slider plus ± 0.1 steps); want to try; add to a list; send to foodies; open in maps; "what to order" (most-mentioned dishes); reviews; everyone's ratings (your circle first, "see all" past 8); and plates posted there
 - Review — score, text, 2–6 photos (camera or library), up to 5 dishes, price and cuisine; editable and deletable
+- Review votes — every review card (spot page, recs hub, profiles) has 👍 / 👎 "helpful?" pills with counts. Tap again
+  to take a vote back, or tap the other thumb to switch. You can't vote on your own review (you see its counts once
+  someone has voted). Counts are public, who voted is not. Cards on one screen fetch their counts in one batched
+  `review_votes_for` call (`lib/reviewVotes.ts`), votes show instantly and roll back if saving fails
+- Tutorial — a 9-page swipeable tour (`app/tutorial.tsx`, copy in `lib/tutorial.ts`) covering posting, post to
+  unlock, reactions, the circle, rating and review votes, recs and the profile. It opens by itself once per account
+  on each phone (from the feed), from the feed's welcome tip, and any time from Settings → help → how to use good eats
+- Polls — "where should we eat?": pick 2–4 spots and up to 20 foodies, voting closes in 2 hours to 3 days. Vote,
+  change or take back your vote while it's open, see who's still deciding, and turn the winner into a plan or open
+  directions. Start one from a spot page or the Circle tab's **plans & polls** section
+- Plans — a title, a time (day chips for the next two weeks and a 15-minute stepper; no native date picker, so it
+  ships over the air), an optional spot and up to 20 foodies. Everyone answers going, maybe or can't; anyone in the
+  plan can invite more of their foodies. After the plan's day, it shows the plates its people posted at that spot
+- Helpful reviews — reviews sort most helpful first (toggle to newest). Profiles show "n reviews · n found helpful"
+  and a top reviewer label at 10 thumbs up. Reviewers get one nightly push when their reviews were voted helpful
+- Vibes — reviews can tag what a spot is good for (date night, vegetarian, groups, cocktails…); the spot shows its
+  most-picked vibes, and the explore map filters by one ("✨ good for")
+- Dish — "what did you get?" on a plate feeds the spot's "what to order"; on a friend's plate at a rated spot,
+  **want to try** saves the spot in one tap
+- Wrapped — from the You tab: your year (or month) in plates, spots, cuisines and foodies, shareable as an image
+- Weekly digest — a Sunday push with your circle's week: plates, new spots, top-rated spot
+- Reports queue — app admins see Settings → admin → reports queue: open reports grouped by what was reported,
+  with a preview, and **dismiss** or **remove**
 - Lists — your been, want-to-try and custom lists, plus shared and featured lists. A list shows ranked spots with scores. Spots are added from a spot's "add to list" sheet. You can edit a list, share it with foodies (they can add spots too), make it public, or feature it (admins)
 - Foodie profile — top spots, all rated spots, their reviews (3 shown, "see all" for the newest 30; the count is their full total) and their lists, visible to everyone; taste match once you are foodies. **add foodie** sends a request, which you can cancel; an incoming request shows **accept** and **decline** buttons; the **foodies** button removes them after a confirm
 - You — an open profile header with a tappable profile photo (take, choose, or remove) over meal, foodie and spot counts (tap foodies for a searchable list of everyone you're foodies with), a been, lists and food map row, month-grouped Memories and a photo Calendar with daily plate counts, where an empty day (today or earlier) is tappable to add a meal you missed; load older months without a 36-post cutoff
@@ -369,7 +413,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
   switch to stop people finding you by your number.
 - Food map — from the You tab: a heat map of where you eat most (MapLibre in a web view on both phones,
   since Apple Maps has no heat layer) and your spots ranked by plates, for this month, this year or all time.
-- Settings — a borderless list: username, display name (edit in place), appearance, push alerts (a sheet with a switch per kind), song previews (sound on or off), blocked foodies, legal links + delete account (confirm sheet), sign out, app version
+- Settings — a borderless list: username, display name (edit in place), appearance, push alerts (a sheet with a switch per kind), song previews (sound on or off), blocked foodies, help (replay the tour, invite friends to the TestFlight beta), legal links + delete account (confirm sheet), sign out, app version
 
 On startup, auth routing waits for both the saved session and that user's profile before choosing
 home or username onboarding. The launch screen matches the app icon (the white "good eats." wordmark on

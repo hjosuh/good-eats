@@ -39,9 +39,12 @@ import {
   ratedPlaces,
   removeFoodie,
   requestFoodie,
+  helpfulLine,
+  reviewerStats,
   reviewsBy,
   tasteMatches,
   type AuthoredReview,
+  type ReviewerStats,
   type FoodieLink,
   type MiniProfile,
   type PlaceList,
@@ -69,6 +72,7 @@ type State = {
   lists: PlaceList[] | null;
   reviews: AuthoredReview[] | null;
   reviewTotal: number;
+  helpful: ReviewerStats | null;
   blocked: boolean;
 };
 
@@ -96,11 +100,12 @@ function Foodie({ id }: { id: string }) {
         return;
       }
       const close = link.state === 'foodies';
-      const [matches, rated, lists, reviews] = await Promise.all([
+      const [matches, rated, lists, reviews, helpful] = await Promise.all([
         close ? tasteMatches().catch(() => [] as TasteMatch[]) : Promise.resolve([] as TasteMatch[]),
         ratedPlaces(id).catch(() => [] as Rated[]),
         browseLists('user', { owner: id }).catch(() => [] as PlaceList[]),
         reviewsBy(id).catch(() => ({ reviews: [] as AuthoredReview[], total: 0 })),
+        reviewerStats(id).catch(() => null),
       ]);
       setMissing(false);
       setState({
@@ -111,6 +116,7 @@ function Foodie({ id }: { id: string }) {
         lists,
         reviews: reviews.reviews,
         reviewTotal: reviews.total,
+        helpful,
         blocked,
       });
     } catch (err) {
@@ -337,6 +343,9 @@ function Foodie({ id }: { id: string }) {
             setAllReviews((v) => !v);
           }}
         >
+          {helpfulLine(state?.helpful ?? null) ? (
+            <Text style={styles.helpful}>{helpfulLine(state?.helpful ?? null)}</Text>
+          ) : null}
           <Card>
             {shownReviews.map((r, i) => (
               <ReviewCard
@@ -415,6 +424,11 @@ function HeroSkeleton() {
 }
 
 const useStyles = makeStyles((c) => ({
+  helpful: {
+    ...type.meta,
+    color: c.textMuted,
+    paddingBottom: space.sm,
+  },
   content: {
     paddingTop: space.sm,
     gap: space.xl,

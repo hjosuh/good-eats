@@ -22,11 +22,13 @@ import { useSafetySheet } from '@/components/SafetySheet';
 import { buzz } from '@/lib/haptics';
 import { errorText } from '@/lib/copy';
 import { localDate } from '@/lib/meals';
+import { loadFeedSnapshot, saveFeedSnapshot } from '@/lib/feedCache';
 import { onPlatePosted } from '@/lib/plateQueue';
 import { signPaths } from '@/lib/photos';
 import { mostVisible } from '@/lib/songPreview';
 import { supabase } from '@/lib/supabase';
 import type { Post, PostWithPhotos, ResponseAction, ResponsePreview } from '@/lib/types';
+import { signedSource, thumbPath } from '@/lib/imageSource';
 
 const FEED_PAGE = 20;
 const STALE_MS = 60_000;
@@ -58,6 +60,21 @@ export default function FeedScreen() {
   const boxes = useRef(new Map<string, { top: number; height: number }>());
   const viewport = useRef({ top: 0, height: 0 });
 
+  const fetched = useRef(false);
+
+  // Shows the last feed from this phone right away while the fresh one loads.
+  useEffect(() => {
+    if (!user) return;
+    loadFeedSnapshot<PostWithPhotos, FeedPost>(user.id, localDate()).then((snap) => {
+      if (!snap || fetched.current) return;
+      setMine(snap.mine);
+      setPosts(snap.posts);
+      setFriendCount(snap.friendCount);
+      setCirclePosted(snap.circlePosted);
+      setLoaded(true);
+    });
+  }, [user]);
+
   const load = useCallback(
     async (opts: { more?: boolean } = {}) => {
       if (!user) return;
@@ -83,6 +100,7 @@ export default function FeedScreen() {
         setFriendCount(friendsRes.count ?? 0);
 
         let feed: (Post & ResponsePreview)[] = [];
+        let circleCount = 0;
         if (myPosts.length) {
           const { data, error: feedError } = await supabase
             .from('posts')
@@ -102,20 +120,21 @@ export default function FeedScreen() {
         } else {
           setHasMore(false);
           const { data } = await supabase.rpc('circle_posted_today', { d: date });
-          setCirclePosted(typeof data === 'number' ? data : 0);
+          circleCount = typeof data === 'number' ? data : 0;
+          setCirclePosted(circleCount);
         }
 
         const urls = await signPaths([
-          ...myPosts.flatMap((p) => [p.food_path, p.selfie_path]),
+          ...myPosts.flatMap((p) => [p.food_path, p.selfie_path, thumbPath(p.food_path)]),
           ...feed.flatMap((p) => [p.food_path, p.selfie_path]),
         ]);
-        setMine(
-          myPosts.map((p) => ({
-            ...p,
-            foodUrl: urls.get(p.food_path) ?? null,
-            selfieUrl: p.selfie_path ? urls.get(p.selfie_path) ?? null : null,
-          }))
-        );
+        const mineWithPhotos = myPosts.map((p) => ({
+          ...p,
+          foodUrl: urls.get(p.food_path) ?? null,
+          selfieUrl: p.selfie_path ? urls.get(p.selfie_path) ?? null : null,
+          foodThumbUrl: urls.get(thumbPath(p.food_path)) ?? null,
+        }));
+        setMine(mineWithPhotos);
         const withPhotos = feed.map((p) => ({
           ...p,
           foodUrl: urls.get(p.food_path) ?? null,
@@ -124,7 +143,18 @@ export default function FeedScreen() {
         setPosts((current) =>
           opts.more ? [...current, ...withPhotos.filter((p) => !current.some((c) => c.id === p.id))] : withPhotos
         );
-        if (!opts.more) setFresh(0);
+        if (!opts.more) {
+          setFresh(0);
+          saveFeedSnapshot<PostWithPhotos, FeedPost>({
+            userId: user.id,
+            date,
+            mine: mineWithPhotos,
+            posts: withPhotos,
+            friendCount: friendsRes.count ?? 0,
+            circlePosted: myPosts.length ? 0 : circleCount,
+          });
+        }
+        fetched.current = true;
         lastLoad.current = Date.now();
         dirty.current = false;
         setError(null);
@@ -218,6 +248,24 @@ export default function FeedScreen() {
     setViewer({ id, own, action });
   }
 
+  // Stable handlers, so the memoized plates don't re-render on every scroll.
+  const safetyRef = useRef(safety);
+  safetyRef.current = safety;
+  const openFeedPost = useCallback((p: FeedPost, action?: ResponseAction) => {
+    buzz.tick();
+    setViewer({ id: p.id, own: false, action });
+  }, []);
+  const moreFeedPost = useCallback(
+    (p: FeedPost) =>
+      safetyRef.current.open({
+        type: 'post',
+        id: p.id,
+        userId: p.user_id,
+        name: p.profiles?.display_name || p.profiles?.username || 'foodie',
+      }),
+    []
+  );
+
   function closeViewer() {
     setViewer(null);
     // Picks up comments and reactions added in the viewer for the cards' previews.
@@ -284,7 +332,7 @@ export default function FeedScreen() {
                     style={styles.thumbWrap}
                   >
                     <Image
-                      source={p.foodUrl ? { uri: p.foodUrl } : null}
+                      source={p.foodThumbUrl || p.foodUrl ? signedSource((p.foodThumbUrl || p.foodUrl)!) : null}
                       style={styles.thumbImage}
                       contentFit="cover"
                       transition={imageFade(150)}
@@ -382,15 +430,8 @@ export default function FeedScreen() {
                 >
                   <PostItem
                     post={post}
-                    onOpen={(p, action) => openViewer(p.id, false, action)}
-                    onMore={(p) =>
-                      safety.open({
-                        type: 'post',
-                        id: p.id,
-                        userId: p.user_id,
-                        name: p.profiles?.display_name || p.profiles?.username || 'foodie',
-                      })
-                    }
+                    onOpen={openFeedPost}
+                    onMore={moreFeedPost}
                   />
                 </Animated.View>
               ))}

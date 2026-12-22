@@ -7,6 +7,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { ScoreBadge } from '@/components/recs/kit';
+import { ReviewVotes } from '@/components/recs/ReviewVotes';
 import { useSafetySheet } from '@/components/SafetySheet';
 import { useContentWidth } from '@/components/ui/Screen';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
@@ -14,6 +15,7 @@ import { fonts, gutter, imageFade, radii, space, type } from '@/constants/theme'
 import { buzz } from '@/lib/haptics';
 import { timeAgo } from '@/lib/meals';
 import { personName, reviewPhotoUrl } from '@/lib/recs';
+import { vibeLabel } from '@/lib/vibes';
 
 export type ReviewCardData = {
   id: string;
@@ -25,6 +27,7 @@ export type ReviewCardData = {
   body: string;
   photos: string[];
   dishes: string[];
+  vibes?: string[];
   createdAt: string;
   /** Shown as a link above the review when it's listed away from its spot. */
   place?: { id: string; name: string } | null;
@@ -194,6 +197,12 @@ export function ReviewCard({
         </View>
       ) : null}
 
+      {review.vibes?.length ? (
+        <Text style={styles.vibes} numberOfLines={2}>
+          {review.vibes.map(vibeLabel).filter(Boolean).join('   ')}
+        </Text>
+      ) : null}
+
       {review.body || review.dishes.length ? (
         <PressableScale
           accessibilityRole={openReview ? 'link' : undefined}
@@ -215,6 +224,8 @@ export function ReviewCard({
           ) : null}
         </PressableScale>
       ) : null}
+
+      <ReviewVotes reviewId={review.id} mine={review.mine} />
 
       <PhotoPager photos={review.photos} index={viewing} onClose={() => setViewing(null)} />
       {safety.sheet}
@@ -369,6 +380,11 @@ const useStyles = makeStyles((c) => ({
     paddingVertical: 5,
     borderRadius: radii.pill,
     backgroundColor: c.accentSoft,
+  },
+  vibes: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: c.textMuted,
   },
   dishText: {
     fontFamily: fonts.medium,

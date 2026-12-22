@@ -102,6 +102,9 @@ test('notification links only open known screens and real ids', () => {
   const id = '0F8FAD5B-D9CB-469F-A165-70867728950E';
   assert.equal(pushRoute(`/place/${id}`), `/place/${id.toLowerCase()}`);
   assert.equal(pushRoute(`/list/${id}`), `/list/${id.toLowerCase()}`);
+  assert.equal(pushRoute(`/poll/${id}`), `/poll/${id.toLowerCase()}`);
+  assert.equal(pushRoute(`/plan/${id}`), `/plan/${id.toLowerCase()}`);
+  assert.equal(pushRoute('/profile'), '/(tabs)/profile');
   assert.equal(pushRoute(`/post/${id}`), `/post/${id.toLowerCase()}`);
   assert.equal(pushRoute(`/foodie/${id}`), `/foodie/${id.toLowerCase()}`);
   assert.equal(pushRoute('/recs'), '/(tabs)/recs');

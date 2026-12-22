@@ -5,12 +5,14 @@ import { router } from 'expo-router';
 import { PlaceViewer } from '@/components/PlaceViewer';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
+import { useAuth } from '@/contexts/AuthContext';
 import { songPreviewsSupported, useSongPreview } from '@/contexts/SongPreviewContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, imageFade, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { errorText } from '@/lib/copy';
 import { placeOfPost } from '@/lib/places';
+import { setWant } from '@/lib/recs';
 import { appleMusicUrl } from '@/lib/postMetadata';
 import type { Post } from '@/lib/types';
 
@@ -25,7 +27,8 @@ type MetadataPost = Pick<
   | 'apple_music_artist'
   | 'apple_music_artwork_url'
   | 'place_id'
->;
+> &
+  Partial<Pick<Post, 'dish' | 'user_id'>>;
 
 /**
  * Where a plate was eaten and what was playing. The place opens on a map (and, for rated spots, the spot's page); the
@@ -38,13 +41,30 @@ export function PostMetadata({ post, onLeave }: { post: MetadataPost; onLeave?: 
   const preview = useSongPreview();
   const [error, setError] = useState<string | null>(null);
   const [placeOpen, setPlaceOpen] = useState(false);
+  const { user } = useAuth();
+  const [saved, setSaved] = useState(false);
+  // Someone else's plate at a rated spot: one tap puts the spot on your want-to-try list.
+  const canSave = !!(post.place_id && user && post.user_id && post.user_id !== user.id);
   const { location_name, location_address, location_lat, location_lng } = post;
   const place = useMemo(
     () => placeOfPost({ location_name, location_address, location_lat, location_lng }),
     [location_name, location_address, location_lat, location_lng]
   );
 
-  if (!place && !post.apple_music_url) return null;
+  if (!place && !post.apple_music_url && !post.dish) return null;
+
+  async function saveSpot() {
+    if (!post.place_id || saved) return;
+    buzz.tick();
+    setSaved(true);
+    try {
+      await setWant(post.place_id, true);
+      buzz.success();
+    } catch (err) {
+      setSaved(false);
+      setError(errorText(err, 'could not save this spot.'));
+    }
+  }
 
   async function openSong() {
     setError(null);
@@ -59,6 +79,12 @@ export function PostMetadata({ post, onLeave }: { post: MetadataPost; onLeave?: 
 
   return (
     <View style={styles.outer}>
+      {post.dish ? (
+        <Text style={styles.dish} numberOfLines={1}>
+          🍽️ {post.dish}
+        </Text>
+      ) : null}
+      {place || post.apple_music_url ? (
       <View style={styles.line}>
         <View style={styles.row}>
           {place ? (
@@ -77,6 +103,22 @@ export function PostMetadata({ post, onLeave }: { post: MetadataPost; onLeave?: 
               <Text style={styles.link} numberOfLines={1}>
                 {place.name}
               </Text>
+            </PressableScale>
+          ) : null}
+
+          {canSave ? (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={saved ? 'saved to want to try' : `save ${place?.name ?? 'this spot'} to want to try`}
+              accessibilityState={{ selected: saved }}
+              disabled={saved}
+              pressedScale={0.9}
+              hitSlop={8}
+              onPress={saveSpot}
+              style={styles.item}
+            >
+              <Icon ios={saved ? 'bookmark.fill' : 'bookmark'} md="bookmark" size={13} color={colors.accent} />
+              <Text style={styles.link}>{saved ? 'saved' : 'want to try'}</Text>
             </PressableScale>
           ) : null}
 
@@ -130,6 +172,7 @@ export function PostMetadata({ post, onLeave }: { post: MetadataPost; onLeave?: 
           </PressableScale>
         ) : null}
       </View>
+      ) : null}
 
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>
@@ -190,6 +233,11 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  dish: {
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    color: c.text,
   },
   dot: {
     ...type.meta,

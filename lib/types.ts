@@ -27,6 +27,8 @@ export type Post = {
   place_id?: string | null;
   /** Hour of day on the poster's clock (0–23), for late-night spots. */
   local_hour?: number | null;
+  /** What they ordered ("spicy rigatoni"); feeds the spot's "what to order". */
+  dish?: string | null;
   /** Logged after the fact, for a day or meal that was missed; these never alert the circle. */
   backdated?: boolean;
   created_at: string;
@@ -43,7 +45,13 @@ export type PostTag = {
 /** Embeds a plate's "ate with" tags in a posts query. */
 export const POST_TAGS = 'tags:post_tags(user_id, profiles:profiles!post_tags_user_id_fkey(username, display_name))';
 
-export type PostWithPhotos = Post & { foodUrl: string | null; selfieUrl: string | null };
+export type PostWithPhotos = Post & {
+  foodUrl: string | null;
+  selfieUrl: string | null;
+  /** Small copies for grids, when the plate has them (plates from before thumbnails don't). */
+  foodThumbUrl?: string | null;
+  selfieThumbUrl?: string | null;
+};
 
 export type PostComment = {
   id: string;

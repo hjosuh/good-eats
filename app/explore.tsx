@@ -56,6 +56,7 @@ import {
 import { CUISINES, boxAround, formatScore, priceLabel, toScore, type Box } from '@/lib/scores';
 import { spotKind } from '@/lib/spotKind';
 import { userPoint } from '@/lib/userLocation';
+import { vibeLabel, VIBES } from '@/lib/vibes';
 
 const NEAR_SPAN = 0.06;
 const DEFAULT_FOCUS: MapFocus = { lat: 39.5, lng: -98.35, span: 38 };
@@ -317,7 +318,9 @@ function FilterChips({
   onCuisine: () => void;
 }) {
   const styles = useStyles();
+  const [vibeOpen, setVibeOpen] = useState(false);
   return (
+    <>
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
@@ -346,6 +349,11 @@ function FilterChips({
         onPress={() => onChange({ ...filters, want: !filters.want })}
       />
       <Chip
+        label={filters.vibe ? vibeLabel(filters.vibe) ?? 'good for' : '✨ good for'}
+        active={!!filters.vibe}
+        onPress={() => setVibeOpen(true)}
+      />
+      <Chip
         label="🌙 late night"
         active={!!filters.lateNight}
         onPress={() => onChange({ ...filters, lateNight: !filters.lateNight })}
@@ -359,6 +367,31 @@ function FilterChips({
         />
       ))}
     </ScrollView>
+    <Sheet open={vibeOpen} onClose={() => setVibeOpen(false)}>
+      <Text style={styles.sheetTitle}>good for</Text>
+      <View style={styles.cuisines}>
+        <Chip
+          label="anything"
+          active={!filters.vibe}
+          onPress={() => {
+            onChange({ ...filters, vibe: null });
+            setVibeOpen(false);
+          }}
+        />
+        {VIBES.map((v) => (
+          <Chip
+            key={v.value}
+            label={`${v.emoji} ${v.label}`}
+            active={filters.vibe === v.value}
+            onPress={() => {
+              onChange({ ...filters, vibe: filters.vibe === v.value ? null : v.value });
+              setVibeOpen(false);
+            }}
+          />
+        ))}
+      </View>
+    </Sheet>
+    </>
   );
 }
 

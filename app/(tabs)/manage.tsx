@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import { PlansSection } from '@/components/groups/PlansSection';
 import { NudgeSheet } from '@/components/NudgeSheet';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -296,6 +297,8 @@ export default function CircleScreen() {
               ))}
             </Section>
           ) : null}
+
+          {foodies.length ? <PlansSection /> : null}
 
           <Section label={foodies.length ? `foodies · ${foodies.length}` : 'foodies'}>
             {foodies.length === 0 ? <Text style={styles.muted}>find a foodie to add them</Text> : null}

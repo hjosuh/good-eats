@@ -42,6 +42,7 @@ import {
   priceLabel,
   toScore,
 } from '@/lib/scores';
+import { isVibe, MAX_VIBES, toggleVibe, VIBES } from '@/lib/vibes';
 
 const BODY_MAX = 1000;
 const TILE = 96;
@@ -62,6 +63,7 @@ export default function ReviewScreen() {
   const [dish, setDish] = useState('');
   const [price, setPrice] = useState<number | null>(null);
   const [cuisine, setCuisine] = useState<string | null>(null);
+  const [vibes, setVibes] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Photos uploaded on this screen, so leaving without saving can clean them up.
@@ -88,6 +90,7 @@ export default function ReviewScreen() {
           setPhotos(mine.photos);
           original.current = mine.photos;
           setDishes(mine.dishes);
+          setVibes((mine.vibes ?? []).filter(isVibe));
         }
         setPrice(mine?.price ?? d.place.price ?? null);
         setCuisine(mine?.cuisine ?? d.place.cuisine ?? null);
@@ -223,6 +226,7 @@ export default function ReviewScreen() {
         dishes: pending,
         price,
         cuisine: cuisine && isCuisine(cuisine) ? cuisine : null,
+        vibes,
       });
       saved.current = true;
       const dropped = original.current.filter((p) => !photos.includes(p));
@@ -487,6 +491,25 @@ export default function ReviewScreen() {
         <View style={styles.chips}>
           {CUISINES.map((c) => (
             <Chip key={c} label={c} active={cuisine === c} onPress={() => setCuisine(cuisine === c ? null : c)} />
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.block}>
+        <View style={styles.labelRow}>
+          <Text style={styles.label}>good for</Text>
+          <Text style={styles.hint}>
+            {vibes.length}/{MAX_VIBES}
+          </Text>
+        </View>
+        <View style={styles.chips}>
+          {VIBES.map((v) => (
+            <Chip
+              key={v.value}
+              label={`${v.emoji} ${v.label}`}
+              active={vibes.includes(v.value)}
+              onPress={() => setVibes((prev) => toggleVibe(prev, v.value))}
+            />
           ))}
         </View>
       </View>

@@ -4,6 +4,7 @@ import {
   homeRoute,
   inviteFromUrl,
   inviteLink,
+  inviteMessage,
   isInviteUrl,
   onPendingInvite,
   setPendingInvite,
@@ -43,4 +44,12 @@ test('a pending invite lands sign-in on the circle once, then home is the feed a
   setPendingInvite('josh_2');
   assert.equal(heard, 1);
   takePendingInvite();
+});
+
+test('the invite message sends new people to the TestFlight beta', () => {
+  const message = inviteMessage('josh_1', 'https://x.supabase.co/functions/v1/invite?u=josh_1');
+  assert.match(message, /i'm @josh_1/);
+  assert.match(message, /https:\/\/x\.supabase\.co\/functions\/v1\/invite\?u=josh_1/);
+  assert.match(message, /good eats - for foodies/);
+  assert.match(message, /https:\/\/testflight\.apple\.com\/join\/CtNGVHmZ/);
 });

@@ -27,6 +27,7 @@ type Step = 'menu' | 'edit';
 type Picker = 'place' | 'song' | 'tags' | null;
 type Draft = {
   caption: string;
+  dish: string;
   place: Place | null;
   song: Song | null;
   tags: MiniProfile[];
@@ -40,6 +41,7 @@ type Draft = {
 function draftOf(post: Post): Draft {
   return {
     caption: post.caption ?? '',
+    dish: post.dish ?? '',
     place: placeOfPost(post),
     song: post.apple_music_url
       ? {
@@ -155,7 +157,7 @@ function PlateMenu({
 
   async function save() {
     if (!post || !draft || busy) return;
-    const edit: PlateEdit = { caption: draft.caption };
+    const edit: PlateEdit = { caption: draft.caption, dish: draft.dish };
     if (draft.newPlace !== undefined) edit.place = draft.newPlace;
     if (draft.newSong !== undefined) edit.song = draft.newSong;
     setBusy('save');
@@ -234,6 +236,17 @@ function PlateMenu({
               maxLength={140}
               placeholder="add a caption..."
               accessibilityLabel="caption"
+              returnKeyType="done"
+              submitBehavior="blurAndSubmit"
+              editable={!busy}
+            />
+            <TextField
+              tone="raised"
+              value={draft.dish}
+              onChangeText={(dish) => setDraft({ ...draft, dish })}
+              maxLength={40}
+              placeholder="what did you get?"
+              accessibilityLabel="what you ordered"
               returnKeyType="done"
               submitBehavior="blurAndSubmit"
               editable={!busy}

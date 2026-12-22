@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Share, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Constants from 'expo-constants';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -19,10 +19,12 @@ import { fonts, motion, radii, space, type } from '@/constants/theme';
 import { AuthCancelled, deleteAccount } from '@/lib/auth';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
+import { GET_APP_URL } from '@/lib/invite';
 import { PRIVACY_URL, TERMS_URL, openLegal } from '@/lib/legal';
+import { isAppAdmin } from '@/lib/recs';
 import { blockedFoodies, unblockFoodie } from '@/lib/safety';
-import type { Profile } from '@/lib/types';
 import { supabase } from '@/lib/supabase';
+import type { Profile } from '@/lib/types';
 
 const APPEARANCE: { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'system' },
@@ -51,6 +53,11 @@ export default function SettingsScreen() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [admin, setAdmin] = useState(false);
+
+  useEffect(() => {
+    isAppAdmin().then(setAdmin, () => setAdmin(false));
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -274,6 +281,29 @@ export default function SettingsScreen() {
         {safetyError ? <Text style={styles.error}>{safetyError}</Text> : null}
       </Group>
 
+      <Group label="help">
+        <ActionRow
+          label="how to use good eats"
+          icon={['questionmark.circle', 'help']}
+          onPress={() => router.push('/tutorial')}
+        />
+        <ActionRow
+          label="invite friends to the beta"
+          icon={['square.and.arrow.up', 'share']}
+          onPress={() =>
+            Share.share({ message: `come eat with me on good eats - for foodies 🍽️\n${GET_APP_URL}` }).catch(() =>
+              buzz.error()
+            )
+          }
+        />
+      </Group>
+
+      {admin ? (
+        <Group label="admin">
+          <ActionRow label="reports queue" icon={['flag', 'flag']} onPress={() => router.push('/admin')} />
+        </Group>
+      ) : null}
+
       <Group label="legal">
         <LinkRow label="privacy policy" url={PRIVACY_URL} />
         <LinkRow label="terms of service" url={TERMS_URL} />
@@ -347,6 +377,33 @@ export default function SettingsScreen() {
         </View>
       </Sheet>
     </Screen>
+  );
+}
+
+function ActionRow({
+  label,
+  icon,
+  onPress,
+}: {
+  label: string;
+  icon: [React.ComponentProps<typeof Icon>['ios'], React.ComponentProps<typeof Icon>['md']];
+  onPress: () => void;
+}) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        buzz.tick();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+    >
+      <Text style={styles.rowLabel}>{label}</Text>
+      <Icon ios={icon[0]} md={icon[1]} color={colors.textFaint} size={15} />
+    </Pressable>
   );
 }
 

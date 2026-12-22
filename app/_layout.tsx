@@ -187,6 +187,13 @@ function ThemedApp() {
           <Stack.Screen name="find-friends" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="food-map" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="foodies" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="wrapped" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="tutorial" options={{ animation: 'fade', gestureEnabled: false }} />
+          <Stack.Screen name="poll/[id]" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="plan/[id]" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="admin" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="poll/new" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="plan/new" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
           <Stack.Screen
             name="review/[placeId]"
             options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}

@@ -5,6 +5,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { makeStyles } from '@/contexts/ThemeContext';
 import { imageFade, radii } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
+import { signedSource } from '@/lib/imageSource';
 
 const swap = imageFade(180);
 
@@ -32,7 +33,7 @@ export function MealPhoto({
   }
 
   const content = main ? (
-    <Image source={{ uri: main }} style={styles.fill} contentFit="cover" transition={swap} />
+    <Image source={signedSource(main)} style={styles.fill} contentFit="cover" transition={swap} />
   ) : null;
 
   return (
@@ -65,7 +66,7 @@ export function MealPhoto({
           style={styles.pip}
         >
           <View style={styles.pipClip}>
-            <Image source={{ uri: inset }} style={styles.fill} contentFit="cover" transition={swap} />
+            <Image source={signedSource(inset)} style={styles.fill} contentFit="cover" transition={swap} />
           </View>
         </PressableScale>
       ) : null}
