@@ -12,7 +12,7 @@ import { space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { myFoodies, type MiniProfile } from '@/lib/recs';
 
-export const MAX_TAGS = 10;
+export const MAX_TAGS = 18;
 
 /** Picks the foodies you ate with. They see the plate (even before posting that day) and get a push. */
 export function TagFoodiesSheet({

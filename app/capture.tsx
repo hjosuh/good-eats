@@ -18,6 +18,7 @@ import { AttachChip } from '@/components/AttachChip';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
+import { SwipeBack } from '@/components/ui/SwipeBack';
 import { Screen } from '@/components/ui/Screen';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
@@ -207,6 +208,9 @@ export default function CaptureScreen() {
       setBusy(false);
     }
   }
+
+  // Swiping closes the camera only while there's nothing to lose. Retaking photos keeps what was written.
+  const untouched = step === 'food' && !caption && !dish && !place && !song && !tagged.length;
 
   if (step !== 'review' && !permission) return <View style={styles.camRoot} />;
 
@@ -459,140 +463,142 @@ export default function CaptureScreen() {
   const viewHeight = viewWidth * 1.25;
 
   return (
-    <View style={styles.camRoot}>
-      <View style={[styles.camTop, { paddingTop: Math.max(insets.top, 14) + 10 }]}>
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel="close"
-          pressedScale={0.9}
-          onPress={() => router.back()}
-          style={styles.glass}
-        >
-          <Icon ios="xmark" md="close" color="#fff" size={16} />
-        </PressableScale>
-        <View style={styles.stepPill}>
-          <Text style={styles.stepText}>{step === 'food' ? '1 / 2 · your food' : '2 / 2 · now you'}</Text>
-        </View>
-        {step === 'selfie' ? (
+    <SwipeBack still enabled={untouched} onBack={() => router.back()}>
+      <View style={styles.camRoot}>
+        <View style={[styles.camTop, { paddingTop: Math.max(insets.top, 14) + 10 }]}>
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="skip selfie"
-            pressedScale={0.92}
+            accessibilityLabel="close"
+            pressedScale={0.9}
+            onPress={() => router.back()}
+            style={styles.glass}
+          >
+            <Icon ios="xmark" md="close" color="#fff" size={16} />
+          </PressableScale>
+          <View style={styles.stepPill}>
+            <Text style={styles.stepText}>{step === 'food' ? '1 / 2 · your food' : '2 / 2 · now you'}</Text>
+          </View>
+          {step === 'selfie' ? (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="skip selfie"
+              pressedScale={0.92}
+              onPress={() => {
+                buzz.tick();
+                setStep('review');
+              }}
+              style={styles.glassWide}
+            >
+              <Text style={styles.skip}>skip</Text>
+            </PressableScale>
+          ) : (
+            <View style={styles.glassSpacer} />
+          )}
+        </View>
+
+        {filing.backdated ? (
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={`logging for ${dayLabel(filing.eatenOn, today)}, ${meal}. change day or meal`}
+            pressedScale={0.94}
             onPress={() => {
               buzz.tick();
-              setStep('review');
+              setWhenOpen(true);
             }}
-            style={styles.glassWide}
+            style={styles.whenChip}
           >
-            <Text style={styles.skip}>skip</Text>
+            <Icon ios="calendar" md="calendar_today" color="#fff" size={13} />
+            <Text style={styles.whenChipText} numberOfLines={1}>
+              {whenText}
+            </Text>
+            <Icon ios="chevron.down" md="expand_more" color="#fff" size={11} />
           </PressableScale>
-        ) : (
-          <View style={styles.glassSpacer} />
-        )}
-      </View>
+        ) : null}
 
-      {filing.backdated ? (
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel={`logging for ${dayLabel(filing.eatenOn, today)}, ${meal}. change day or meal`}
-          pressedScale={0.94}
-          onPress={() => {
-            buzz.tick();
-            setWhenOpen(true);
-          }}
-          style={styles.whenChip}
-        >
-          <Icon ios="calendar" md="calendar_today" color="#fff" size={13} />
-          <Text style={styles.whenChipText} numberOfLines={1}>
-            {whenText}
-          </Text>
-          <Icon ios="chevron.down" md="expand_more" color="#fff" size={11} />
-        </PressableScale>
-      ) : null}
-
-      <View style={styles.viewfinderWrap}>
-        <View style={[styles.viewfinder, { width: viewWidth, height: viewHeight }]}>
-          <GestureDetector gesture={pinch}>
-            <View style={StyleSheet.absoluteFill} collapsable={false}>
-              <CameraView
-                ref={cameraRef}
-                style={StyleSheet.absoluteFill}
-                facing={facing}
-                zoomFactor={zoom}
-                onCameraReady={readZoomRange}
-                onAvailableLensesChanged={readZoomRange}
-              />
-            </View>
-          </GestureDetector>
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flash, flashStyle]} />
-          {step === 'selfie' && food ? (
-            <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.foodPeek}>
-              <Image source={{ uri: food.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
-            </Animated.View>
-          ) : null}
-          {stops.length > 1 ? (
-            <View style={styles.zoomRow}>
-              {stops.map((stop) => {
-                const active = stop === activeStop(zoom, stops);
-                return (
-                  <PressableScale
-                    key={stop}
-                    accessibilityRole="button"
-                    accessibilityLabel={`zoom ${zoomLabel(stop)}x`}
-                    accessibilityState={{ selected: active }}
-                    pressedScale={0.9}
-                    hitSlop={4}
-                    onPress={() => pickZoom(stop)}
-                    style={[styles.zoomStop, active && styles.zoomStopActive]}
-                  >
-                    <Text style={[styles.zoomText, active && styles.zoomTextActive]}>
-                      {active ? `${zoomLabel(zoom)}×` : zoomLabel(stop)}
-                    </Text>
-                  </PressableScale>
-                );
-              })}
-            </View>
-          ) : null}
+        <View style={styles.viewfinderWrap}>
+          <View style={[styles.viewfinder, { width: viewWidth, height: viewHeight }]}>
+            <GestureDetector gesture={pinch}>
+              <View style={StyleSheet.absoluteFill} collapsable={false}>
+                <CameraView
+                  ref={cameraRef}
+                  style={StyleSheet.absoluteFill}
+                  facing={facing}
+                  zoomFactor={zoom}
+                  onCameraReady={readZoomRange}
+                  onAvailableLensesChanged={readZoomRange}
+                />
+              </View>
+            </GestureDetector>
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flash, flashStyle]} />
+            {step === 'selfie' && food ? (
+              <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.foodPeek}>
+                <Image source={{ uri: food.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+              </Animated.View>
+            ) : null}
+            {stops.length > 1 ? (
+              <View style={styles.zoomRow}>
+                {stops.map((stop) => {
+                  const active = stop === activeStop(zoom, stops);
+                  return (
+                    <PressableScale
+                      key={stop}
+                      accessibilityRole="button"
+                      accessibilityLabel={`zoom ${zoomLabel(stop)}x`}
+                      accessibilityState={{ selected: active }}
+                      pressedScale={0.9}
+                      hitSlop={4}
+                      onPress={() => pickZoom(stop)}
+                      style={[styles.zoomStop, active && styles.zoomStopActive]}
+                    >
+                      <Text style={[styles.zoomText, active && styles.zoomTextActive]}>
+                        {active ? `${zoomLabel(zoom)}×` : zoomLabel(stop)}
+                      </Text>
+                    </PressableScale>
+                  );
+                })}
+              </View>
+            ) : null}
+          </View>
         </View>
-      </View>
 
-      <View style={[styles.camBottom, { paddingBottom: Math.max(insets.bottom, 16) + 18 }]}>
-        {error ? <Text style={styles.camError}>{error}</Text> : null}
-        <View style={styles.controls}>
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="choose from photos"
-            pressedScale={0.9}
-            onPress={pickFromLibrary}
-            style={styles.side}
-          >
-            <Icon ios="photo.on.rectangle" md="photo_library" color="#fff" size={21} />
-          </PressableScale>
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel={step === 'food' ? 'take photo' : 'take selfie'}
-            pressedScale={0.9}
-            onPress={snap}
-            style={styles.shutter}
-          >
-            <View style={styles.shutterInner} />
-          </PressableScale>
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="flip camera"
-            pressedScale={0.9}
-            onPress={() => {
-              buzz.tick();
-              setFacing((f) => (f === 'back' ? 'front' : 'back'));
-            }}
-            style={styles.side}
-          >
-            <Icon ios="arrow.triangle.2.circlepath" md="cameraswitch" color="#fff" size={21} />
-          </PressableScale>
+        <View style={[styles.camBottom, { paddingBottom: Math.max(insets.bottom, 16) + 18 }]}>
+          {error ? <Text style={styles.camError}>{error}</Text> : null}
+          <View style={styles.controls}>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="choose from photos"
+              pressedScale={0.9}
+              onPress={pickFromLibrary}
+              style={styles.side}
+            >
+              <Icon ios="photo.on.rectangle" md="photo_library" color="#fff" size={21} />
+            </PressableScale>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={step === 'food' ? 'take photo' : 'take selfie'}
+              pressedScale={0.9}
+              onPress={snap}
+              style={styles.shutter}
+            >
+              <View style={styles.shutterInner} />
+            </PressableScale>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="flip camera"
+              pressedScale={0.9}
+              onPress={() => {
+                buzz.tick();
+                setFacing((f) => (f === 'back' ? 'front' : 'back'));
+              }}
+              style={styles.side}
+            >
+              <Icon ios="arrow.triangle.2.circlepath" md="cameraswitch" color="#fff" size={21} />
+            </PressableScale>
+          </View>
         </View>
+        {whenSheet}
       </View>
-      {whenSheet}
-    </View>
+    </SwipeBack>
   );
 }
 

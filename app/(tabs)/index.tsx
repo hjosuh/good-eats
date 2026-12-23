@@ -14,6 +14,7 @@ import { ActivityBell } from '@/components/ActivityBell';
 import { WaitingPlates } from '@/components/WaitingPlates';
 import { FirstRunCard } from '@/components/FirstRunCard';
 import { HowWasIt } from '@/components/HowWasIt';
+import { usePlateMenu } from '@/components/PlateMenu';
 import { RequestsCard } from '@/components/RequestsCard';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
@@ -116,7 +117,6 @@ export default function FeedScreen() {
             .from('posts')
             .select(`*, profiles:profiles!posts_user_id_fkey(*), ${FEED_RESPONSES}`)
             .eq('eaten_on', date)
-            .neq('user_id', user.id)
             .order('created_at', { ascending: false })
             .order('id', { ascending: false })
             .order('created_at', { referencedTable: 'latest_comments', ascending: false })
@@ -199,6 +199,7 @@ export default function FeedScreen() {
   }, [load, user]);
 
   const safety = useSafetySheet(refresh);
+  const plateMenu = usePlateMenu({ onEdited: refresh, onDeleted: refresh });
 
   // Switching tabs doesn't refetch everything: only when something changed, or the feed is a minute old.
   useFocusEffect(
@@ -271,6 +272,8 @@ export default function FeedScreen() {
   }, [user, day]);
 
   const unlocked = mine.length > 0;
+  // Your own plates are in the list too, so "no one else" means nothing but yours.
+  const alone = !hasMore && posts.every((post) => post.user_id === user?.id);
 
   // The post filling the screen gets its song played.
   const pickVisible = useCallback(() => {
@@ -306,15 +309,22 @@ export default function FeedScreen() {
     viewing.current = true;
     setViewer({ id: p.id, own: false, action });
   }, []);
+  const myId = user?.id;
+  const openPlateMenu = plateMenu.open;
   const moreFeedPost = useCallback(
-    (p: FeedPost) =>
+    (p: FeedPost) => {
+      if (p.user_id === myId) {
+        openPlateMenu(p);
+        return;
+      }
       safetyRef.current.open({
         type: 'post',
         id: p.id,
         userId: p.user_id,
         name: p.profiles?.display_name || p.profiles?.username || 'foodie',
-      }),
-    []
+      });
+    },
+    [myId, openPlateMenu]
   );
 
   function closeViewer() {
@@ -430,20 +440,6 @@ export default function FeedScreen() {
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          {unlocked && posts.length === 0 ? (
-            <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.empty}>
-              <Text style={styles.emptyText}>
-                {friendCount === 0 ? 'no one in your circle yet' : 'no one else has posted yet'}
-              </Text>
-              <Button
-                variant="plain"
-                size="sm"
-                label={friendCount === 0 ? 'find foodies' : 'nudge someone'}
-                onPress={() => router.push('/(tabs)/manage')}
-              />
-            </Animated.View>
-          ) : null}
-
           {unlocked && fresh > 0 ? (
             <Animated.View entering={FadeInDown.duration(motion.enter)} style={styles.freshWrap}>
               <PressableScale
@@ -505,6 +501,20 @@ export default function FeedScreen() {
               ) : null}
             </View>
           ) : null}
+
+          {unlocked && alone ? (
+            <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.empty}>
+              <Text style={styles.emptyText}>
+                {friendCount === 0 ? 'no one in your circle yet' : 'no one else has posted yet'}
+              </Text>
+              <Button
+                variant="plain"
+                size="sm"
+                label={friendCount === 0 ? 'find foodies' : 'nudge someone'}
+                onPress={() => router.push('/(tabs)/manage')}
+              />
+            </Animated.View>
+          ) : null}
         </>
       )}
 
@@ -512,6 +522,7 @@ export default function FeedScreen() {
         authorName={viewer?.own ? myName : undefined} authorAvatar={profile?.avatar_url}
         onClose={closeViewer} onChanged={refresh} onHidden={closeViewer} />
       {safety.sheet}
+      {plateMenu.sheet}
     </Screen>
   );
 }

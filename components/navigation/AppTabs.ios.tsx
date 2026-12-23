@@ -25,7 +25,8 @@ export function AppTabs() {
       <NativeTabs.Trigger name="manage" listeners={tick}>
         <NativeTabs.Trigger.Icon sf={{ default: 'person.2', selected: 'person.2.fill' }} />
         <NativeTabs.Trigger.Label>circle</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Badge hidden={!waiting}>{String(waiting)}</NativeTabs.Trigger.Badge>
+        {/* Left out at zero: the bar shows any text a badge is given, even with `hidden` set. */}
+        {waiting ? <NativeTabs.Trigger.Badge>{String(waiting)}</NativeTabs.Trigger.Badge> : null}
       </NativeTabs.Trigger>
       {/* `disabled` keeps the native bar from selecting it; the press still arrives here. */}
       <NativeTabs.Trigger

@@ -274,6 +274,10 @@ export function PhotoPager({
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           contentOffset={{ x: (index ?? 0) * width, y: 0 }}
+          onScrollEndDrag={(event) => {
+            // Swiping back past the first photo closes them. Android doesn't overscroll; its own back swipe does this.
+            if (event.nativeEvent.contentOffset.x < -48) onClose();
+          }}
         >
           {photos.map((path) => (
             <Image
