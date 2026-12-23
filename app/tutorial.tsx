@@ -15,6 +15,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { OnScreen } from '@/components/tutorial/motion';
 import { Scene, SCENE_HEIGHT } from '@/components/tutorial/Scenes';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -142,25 +143,27 @@ export default function TutorialScreen() {
             contentContainerStyle={styles.pageScroll}
             showsVerticalScrollIndicator={false}
             accessibilityElementsHidden={i !== page}
+            importantForAccessibility={i === page ? 'auto' : 'no-hide-descendants'}
           >
             <View style={[styles.page, { width: column + gutter * 2 }]}>
               <View
                 style={[styles.art, { minHeight: SCENE_HEIGHT * zoom + (step.art === 'done' ? 0 : 34) }]}
-                importantForAccessibility="no-hide-descendants"
-                accessibilityElementsHidden
               >
                 <Parallax x={x} index={i} width={width} zoom={zoom}>
                   {reached.includes(i) ? (
-                    <Scene
-                      kind={step.art}
-                      width={column}
-                      onTried={() => setTried((done) => (done.includes(step.art) ? done : [...done, step.art]))}
-                    />
+                    <OnScreen.Provider value={i === page}>
+                      <Scene
+                        kind={step.art}
+                        width={column}
+                        onTried={() => setTried((done) => (done.includes(step.art) ? done : [...done, step.art]))}
+                      />
+                    </OnScreen.Provider>
                   ) : null}
                 </Parallax>
                 {step.tryIt ? (
                   <Animated.Text
                     key={tried.includes(step.art) ? 'tried' : 'try'}
+                    accessibilityLiveRegion="polite"
                     entering={FadeIn.duration(motion.enter)}
                     exiting={FadeOut.duration(motion.press.duration)}
                     style={[styles.tryIt, tried.includes(step.art) && styles.tried]}

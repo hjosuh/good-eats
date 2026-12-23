@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
@@ -10,12 +11,12 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { ScoreBadge } from '@/components/recs/kit';
-import { Bump, Burst, Emoji, Land, Pulse, useBeats } from '@/components/tutorial/motion';
+import { Bump, Burst, decorative, Emoji, Land, OnScreen, Pulse, useBeats, usePlay } from '@/components/tutorial/motion';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, radii, space, type } from '@/constants/theme';
-import type { Beat } from '@/lib/hapticPatterns';
+import { CELEBRATE, type Beat } from '@/lib/hapticPatterns';
 import { buzz } from '@/lib/haptics';
 import type { TutorialArt } from '@/lib/tutorial';
 
@@ -45,7 +46,7 @@ function Welcome() {
   const styles = useStyles();
   useBeats(WELCOME_BEATS);
   return (
-    <View style={styles.hero}>
+    <View {...decorative} style={styles.hero}>
       <View style={styles.wordmark}>
         {LETTERS.map((letter, i) => (
           <Land key={i} delay={60 + i * 45} dy={26} from={1}>
@@ -90,13 +91,14 @@ function Post({ width, onTried }: SceneProps) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [taken, setTaken] = useState(false);
+  const play = usePlay();
   const flash = useSharedValue(0);
   const flashing = useAnimatedStyle(() => ({ opacity: flash.value }));
 
   const snap = () => {
     if (taken) return;
     flash.value = withSequence(withTiming(0.9, { duration: 50 }), withTiming(0, { duration: 260 }));
-    buzz.play([
+    play([
       [0, 'tap'],
       [380, 'soft'],
       [620, 'soft'],
@@ -129,7 +131,14 @@ function Post({ width, onTried }: SceneProps) {
       ) : (
         <View style={styles.shutterWrap}>
           <Pulse size={58} color={colors.accent} on />
-          <PressableScale pressedScale={0.86} hitSlop={14} onPress={snap} style={styles.shutter}>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="try the shutter"
+            pressedScale={0.86}
+            hitSlop={14}
+            onPress={snap}
+            style={styles.shutter}
+          >
             <View style={styles.shutterInner} />
           </PressableScale>
         </View>
@@ -143,6 +152,7 @@ function Unlock({ width, onTried }: SceneProps) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [posted, setPosted] = useState(false);
+  const play = usePlay();
   const card = (Math.min(width, 340) - space.md) / 2;
   const cover = useSharedValue(1);
   const shake = useSharedValue(0);
@@ -157,7 +167,7 @@ function Unlock({ width, onTried }: SceneProps) {
       withSequence(withRepeat(withTiming(14, { duration: 70 }), 4, true), withTiming(0, { duration: 70 }))
     );
     cover.value = withDelay(700, withTiming(0, { duration: 320 }));
-    buzz.play([
+    play([
       [0, 'tap'],
       [330, 'tick'],
       [470, 'tick'],
@@ -170,7 +180,14 @@ function Unlock({ width, onTried }: SceneProps) {
   return (
     <View style={styles.pair}>
       <Land dx={-30} dy={0} style={{ width: card, gap: space.sm }}>
-        <PressableScale disabled={posted} onPress={post} style={[styles.plate, !posted && styles.plateEmpty]}>
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel={posted ? 'your plate, posted' : 'try adding your plate'}
+          accessibilityState={{ disabled: posted }}
+          disabled={posted}
+          onPress={post}
+          style={[styles.plate, !posted && styles.plateEmpty]}
+        >
           {posted ? (
             <Land from={0.4} dy={0}>
               <Emoji size={64}>🌮</Emoji>
@@ -205,6 +222,10 @@ function Unlock({ width, onTried }: SceneProps) {
   );
 }
 
+const REACT_BEATS: Beat[] = [
+  [120, 'soft'],
+  [420, 'soft'],
+];
 const REACTIONS = ['😍', '😋', '🤤', '🔥', '😂', '👏'];
 
 function Reactions({ width, onTried }: SceneProps) {
@@ -212,10 +233,7 @@ function Reactions({ width, onTried }: SceneProps) {
   const { colors } = useTheme();
   const [mine, setMine] = useState<string | null>(null);
   const [run, setRun] = useState(0);
-  useBeats([
-    [120, 'soft'],
-    [420, 'soft'],
-  ]);
+  useBeats(REACT_BEATS);
   return (
     <View style={[styles.stack, { width: Math.min(width, 320) }]}>
       <View style={styles.reactPlate}>
@@ -230,6 +248,9 @@ function Reactions({ width, onTried }: SceneProps) {
           {REACTIONS.map((e) => (
             <PressableScale
               key={e}
+              accessibilityRole="button"
+              accessibilityLabel={`react with ${e}`}
+              accessibilityState={{ selected: mine === e }}
               pressedScale={0.8}
               hitSlop={{ top: 10, bottom: 10, left: 3, right: 3 }}
               onPress={() => {
@@ -263,15 +284,17 @@ const PEOPLE = [
   ['sam', 'from your contacts', 'add'],
 ] as const;
 const DONE = ['nudged', 'in your circle', 'requested'];
+const CIRCLE_BEATS: Beat[] = [
+  [60, 'soft'],
+  [190, 'soft'],
+  [320, 'soft'],
+];
+const VERBS = ['nudge', 'accept', 'add'];
 
 function Circle({ width, onTried }: SceneProps) {
   const styles = useStyles();
   const [done, setDone] = useState<number[]>([]);
-  useBeats([
-    [60, 'soft'],
-    [190, 'soft'],
-    [320, 'soft'],
-  ]);
+  useBeats(CIRCLE_BEATS);
   return (
     <View style={[styles.stack, { width: Math.min(width, 340) }]}>
       {PEOPLE.map(([name, meta, action], i) => {
@@ -291,6 +314,9 @@ function Circle({ width, onTried }: SceneProps) {
                 <Text style={styles.small}>{meta}</Text>
               </View>
               <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel={on ? `${name}, ${DONE[i]}` : `${VERBS[i]} ${name}`}
+                accessibilityState={{ disabled: on }}
                 pressedScale={0.92}
                 hitSlop={8}
                 disabled={on}
@@ -317,6 +343,7 @@ const SCORES = [1, 2, 3, 4, 5];
 function Rate({ width, onTried }: SceneProps) {
   const styles = useStyles();
   const [score, setScore] = useState(3);
+  const play = usePlay();
   const [run, setRun] = useState(0);
   const w = Math.min(width, 340);
   const track = w - 2 - space.lg * 2;
@@ -351,10 +378,13 @@ function Rate({ width, onTried }: SceneProps) {
         {SCORES.map((n) => (
           <PressableScale
             key={n}
+            accessibilityRole="button"
+            accessibilityLabel={`score ${n}`}
+            accessibilityState={{ selected: n === score }}
             pressedScale={0.85}
             hitSlop={{ top: 48, bottom: 12, left: 10, right: 10 }}
             onPress={() => {
-              if (n === 5) buzz.celebrate();
+              if (n === 5) play(CELEBRATE);
               else buzz.pop();
               setScore(n);
               setRun((r) => r + 1);
@@ -374,11 +404,11 @@ function Rate({ width, onTried }: SceneProps) {
 }
 
 const PINS = [
-  { left: 0.08, top: 0.12, score: 4.7, emoji: '🍣' },
-  { left: 0.62, top: 0.1, score: 4.2, emoji: '☕' },
-  { left: 0.36, top: 0.4, score: 4.9, emoji: '🍕' },
-  { left: 0.68, top: 0.55, score: 3.8, emoji: '🌮' },
-  { left: 0.06, top: 0.62, score: 4.4, emoji: '🍜' },
+  { left: 0.08, top: 0.12, score: 4.7, emoji: '🍣', name: 'the sushi spot' },
+  { left: 0.62, top: 0.1, score: 4.2, emoji: '☕', name: 'the coffee spot' },
+  { left: 0.36, top: 0.4, score: 4.9, emoji: '🍕', name: 'the pizza spot' },
+  { left: 0.68, top: 0.55, score: 3.8, emoji: '🌮', name: 'the taco spot' },
+  { left: 0.06, top: 0.62, score: 4.4, emoji: '🍜', name: 'the ramen spot' },
 ];
 const PIN_BEATS = PINS.map((_, i): Beat => [150 + i * 130, 'soft']);
 
@@ -402,6 +432,9 @@ function Recs({ width, onTried }: SceneProps) {
             style={{ position: 'absolute', left: pin.left * w, top: pin.top * SCENE_HEIGHT }}
           >
             <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={`save ${pin.name}, ${pin.score.toFixed(1)}`}
+              accessibilityState={{ selected: on }}
               pressedScale={0.9}
               hitSlop={8}
               onPress={() => {
@@ -436,6 +469,7 @@ function You({ width, onTried }: SceneProps) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [filled, setFilled] = useState(false);
+  const play = usePlay();
   const w = Math.min(width, 320);
   const day = Math.floor((w - 2 - space.lg * 2 - 6 * 6) / 7);
   useBeats(DAY_BEATS);
@@ -449,11 +483,14 @@ function You({ width, onTried }: SceneProps) {
             return (
               <PressableScale
                 key={i}
+                accessibilityRole="button"
+                accessibilityLabel={filled ? 'meal added' : 'add a meal to the empty day'}
+                accessibilityState={{ disabled: filled }}
                 pressedScale={0.85}
                 hitSlop={8}
                 disabled={filled}
                 onPress={() => {
-                  buzz.play([
+                  play([
                     [0, 'tap'],
                     [160, 'success'],
                   ]);
@@ -496,19 +533,24 @@ const PARTY = ['🍜', '🌮', '🍣', '🥐', '🍕', '🥗', '☕', '🍝', '�
 function Done() {
   const styles = useStyles();
   const [run, setRun] = useState(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const still = useReducedMotion();
+  const onScreen = useContext(OnScreen);
+  const play = usePlay();
+  const thrown = useRef(false);
   const throwFood = () => {
-    buzz.celebrate();
+    thrown.current = true;
+    play(CELEBRATE);
     setRun((n) => n + 1);
   };
+  const arrive = useRef(throwFood);
+  arrive.current = throwFood;
   useEffect(() => {
-    timer.current = setTimeout(throwFood, 320);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, []);
+    if (still || !onScreen || thrown.current) return;
+    const timer = setTimeout(() => arrive.current(), 320);
+    return () => clearTimeout(timer);
+  }, [still, onScreen]);
   return (
-    <View style={styles.hero}>
+    <View {...decorative} style={styles.hero}>
       <Burst run={run} emoji={PARTY} reach={125} />
       <Land from={0.3} dy={0}>
         <PressableScale pressedScale={0.9} onPress={throwFood}>

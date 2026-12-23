@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
@@ -19,11 +19,39 @@ import { buzz } from '@/lib/haptics';
 
 const SPRING = { damping: 13, stiffness: 190, mass: 0.8 };
 
-/** Plays touches in time with a drawing as it arrives. Quiet when motion is reduced, since nothing moves. */
-export function useBeats(beats: readonly Beat[]) {
+/** Whether a drawing's page is the one on screen. Drawings stay mounted once reached. */
+export const OnScreen = createContext(true);
+
+/** Hides a drawing, or part of one, from screen readers. */
+export const decorative = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
+
+/**
+ * Plays touches in time with a drawing, dropping the ones still to come when its page leaves the screen. When motion
+ * is reduced only the immediate ones play, since nothing moves for the rest to land with.
+ */
+export function usePlay() {
   const still = useReducedMotion();
-  const first = useRef(beats);
-  useEffect(() => (still ? undefined : buzz.play(first.current)), [still]);
+  const onScreen = useContext(OnScreen);
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => (onScreen ? () => stop.current?.() : undefined), [onScreen]);
+  return useCallback(
+    (beats: readonly Beat[]) => {
+      stop.current?.();
+      stop.current = buzz.play(still ? beats.filter(([at]) => at <= 0) : beats);
+    },
+    [still]
+  );
+}
+
+/** Plays touches as a drawing first arrives. */
+export function useBeats(beats: readonly Beat[]) {
+  const play = usePlay();
+  const played = useRef(false);
+  useEffect(() => {
+    if (played.current) return;
+    played.current = true;
+    play(beats);
+  }, [play, beats]);
 }
 
 /** Springs its children in from an offset. With `show`, it waits for that to turn true. */
@@ -123,11 +151,15 @@ function Flying({ p, angle, reach, children }: { p: SharedValue<number>; angle: 
       { scale: interpolate(p.value, [0, 0.3, 1], [0.4, 1, 0.8]) },
     ],
   }));
-  return <Animated.Text style={[styles.flying as TextStyle, style]}>{children}</Animated.Text>;
+  return <Animated.Text {...decorative} style={[styles.flying as TextStyle, style]}>{children}</Animated.Text>;
 }
 
 export function Emoji({ size, children }: { size: number; children: string }) {
-  return <Text allowFontScaling={false} style={{ fontSize: size, lineHeight: Math.round(size * 1.25) }}>{children}</Text>;
+  return (
+    <Text {...decorative} allowFontScaling={false} style={{ fontSize: size, lineHeight: Math.round(size * 1.25) }}>
+      {children}
+    </Text>
+  );
 }
 
 const styles = StyleSheet.create({
