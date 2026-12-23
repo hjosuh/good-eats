@@ -209,6 +209,9 @@ export default function CaptureScreen() {
     }
   }
 
+  // Swiping closes the camera only while there's nothing to lose. Retaking photos keeps what was written.
+  const untouched = step === 'food' && !caption && !dish && !place && !song && !tagged.length;
+
   if (step !== 'review' && !permission) return <View style={styles.camRoot} />;
 
   const filing = filePlate(pickedDay, pickedMeal, now);
@@ -460,8 +463,7 @@ export default function CaptureScreen() {
   const viewHeight = viewWidth * 1.25;
 
   return (
-    // Only before the first photo, so a stray swipe can't throw one away.
-    <SwipeBack still enabled={step === 'food'} onBack={() => router.back()}>
+    <SwipeBack still enabled={untouched} onBack={() => router.back()}>
       <View style={styles.camRoot}>
         <View style={[styles.camTop, { paddingTop: Math.max(insets.top, 14) + 10 }]}>
           <PressableScale

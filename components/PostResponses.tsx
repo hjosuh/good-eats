@@ -45,6 +45,7 @@ export function PostResponses({
   onReveal,
   startAction,
   onLeave,
+  onDraft,
 }: {
   postId: string;
   /** Plate owners see everyone's reactions but can't react to their own plate. */
@@ -54,6 +55,8 @@ export function PostResponses({
   startAction?: ResponseAction;
   /** Closes whatever modal this is shown in before opening someone's profile. */
   onLeave?: () => void;
+  /** Whether something typed or snapped here is still unsent. Pass a stable function. */
+  onDraft?: (postId: string, drafting: boolean) => void;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -75,6 +78,14 @@ export function PostResponses({
   const [peek, setPeek] = useState<ReactionPeekData | null>(null);
   const [circle, setCircle] = useState<MiniProfile[] | null>(null);
   const request = useRef(0);
+
+  // Lets the viewer keep a stray swipe from throwing away a comment or reaction selfie that isn't sent yet.
+  const drafting = !!body.trim() || !!shot;
+  useEffect(() => {
+    if (!drafting || !onDraft) return;
+    onDraft(postId, true);
+    return () => onDraft(postId, false);
+  }, [drafting, onDraft, postId]);
   const ringRefs = useRef(new Map<string, HostInstance>());
   const composerRef = useRef<HostInstance>(null);
   const commentBarRef = useRef<HostInstance>(null);

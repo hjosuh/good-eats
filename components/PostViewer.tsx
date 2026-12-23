@@ -95,6 +95,11 @@ export function PostViewer({
     () => posts.map((post) => (edits[post.id] ? { ...post, ...edits[post.id], profiles: post.profiles } : post)),
     [posts, edits]
   );
+  // Plates with a comment or reaction not sent yet; swiping back waits until there are none.
+  const [drafts, setDrafts] = useState<string[]>([]);
+  const onDraft = useCallback((postId: string, drafting: boolean) => {
+    setDrafts((current) => [...current.filter((id) => id !== postId), ...(drafting ? [postId] : [])]);
+  }, []);
   const [visibleId, setVisibleId] = useState<string | null>(startId);
   const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const first = viewableItems.find((token) => token.isViewable);
@@ -105,6 +110,8 @@ export function PostViewer({
   useEffect(() => {
     offsetRef.current = 0;
     setVisibleId(startId);
+    // The caller has refetched by the next opening, and may have edited the plate elsewhere since.
+    setEdits({});
   }, [startId]);
 
   /** Takes you off a plate a foodie tagged you on; it shows at once and leaves your calendar on the next load. */
@@ -205,7 +212,7 @@ export function PostViewer({
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <SwipeBack onBack={onClose}>
+      <SwipeBack enabled={!drafts.length} onBack={onClose}>
         <KeyboardAvoidingView
           style={[styles.root, { paddingTop: Math.max(insets.top, 10) }]}
           behavior="padding"
@@ -324,6 +331,7 @@ export function PostViewer({
                     postId={post.id}
                     ownerId={post.user_id}
                     onReveal={reveal}
+                    onDraft={onDraft}
                     onLeave={onClose}
                     startAction={index === 0 ? (startAction ?? undefined) : undefined}
                   />
