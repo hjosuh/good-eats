@@ -92,16 +92,22 @@ function BeenList({ userId }: { userId?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
+  const seq = useRef(0);
+
   const load = useCallback(async () => {
     if (!target) return;
+    const version = ++seq.current;
     try {
       const [rated, profile] = await Promise.all([ratedPlaces(target), mine ? null : loadProfile(target)]);
-      setRows(rated);
       // Spots with a plate but no score yet still count as been; plates are foodies-only, so this may be empty.
-      visitedUnrated(target, new Set(rated.map((r) => r.place_id))).then(setVisited, () => setVisited([]));
+      const unrated = await visitedUnrated(target, new Set(rated.map((r) => r.place_id)));
+      if (version !== seq.current) return;
+      setRows(rated);
+      setVisited(unrated);
       setWho(profile);
       setError(null);
     } catch (err) {
+      if (version !== seq.current) return;
       setRows((prev) => prev ?? []);
       setError(errorText(err, 'could not load these spots.'));
     }
@@ -110,6 +116,9 @@ function BeenList({ userId }: { userId?: string }) {
   useFocusEffect(
     useCallback(() => {
       load();
+      return () => {
+        seq.current += 1;
+      };
     }, [load])
   );
 

@@ -646,19 +646,37 @@ export async function placeRatings(placeId: string, limit = 50) {
   return ((data ?? []) as unknown as SpotRating[]).filter((row) => !!row.user);
 }
 
+const PAGE = 1000;
+
+/** Every row of a query, a page at a time: the server never returns more than 1,000 rows at once. */
+async function allRows<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    fail(error);
+    const next = (data ?? []) as T[];
+    rows.push(...next);
+    if (next.length < PAGE) return rows;
+  }
+}
+
 /** Spots someone posted a plate at but hasn't rated yet, most recent visit first (as far as you can see their plates). */
 export async function visitedUnrated(userId: string, rated: Set<string>): Promise<Visited[]> {
-  const { data, error } = await supabase
-    .from('posts')
-    .select('place_id, created_at, place:places(*)')
-    .eq('user_id', userId)
-    .not('place_id', 'is', null)
-    .order('created_at', { ascending: false })
-    .limit(2000);
-  fail(error);
+  const plates = await allRows<{ place_id: string; created_at: string; place: PlaceBase | null }>((from, to) =>
+    supabase
+      .from('posts')
+      .select('place_id, created_at, place:places(*)')
+      .eq('user_id', userId)
+      .not('place_id', 'is', null)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to)
+  );
   const seen = new Set<string>();
   const out: Visited[] = [];
-  for (const row of (data ?? []) as unknown as { place_id: string; created_at: string; place: PlaceBase | null }[]) {
+  for (const row of plates) {
     if (!row.place || rated.has(row.place_id) || seen.has(row.place_id)) continue;
     seen.add(row.place_id);
     out.push({ place_id: row.place_id, visited_at: row.created_at, place: row.place });
@@ -668,17 +686,24 @@ export async function visitedUnrated(userId: string, rated: Set<string>): Promis
 
 export type Visited = { place_id: string; visited_at: string; place: PlaceBase };
 
-/** How many spots someone has been: rated, or posted a plate at. */
+/** How many spots someone has been: rated, or posted a plate at. Plates you can't see are left out, not an error. */
 export async function ratedCount(userId: string) {
-  const [ratings, posts] = await Promise.all([
-    supabase.from('place_ratings').select('place_id').eq('user_id', userId).limit(5000),
-    supabase.from('posts').select('place_id').eq('user_id', userId).not('place_id', 'is', null).limit(5000),
+  type Spot = { place_id: string };
+  const [ratings, plates] = await Promise.all([
+    allRows<Spot>((from, to) =>
+      supabase.from('place_ratings').select('place_id').eq('user_id', userId).order('place_id').range(from, to)
+    ),
+    allRows<Spot>((from, to) =>
+      supabase
+        .from('posts')
+        .select('place_id')
+        .eq('user_id', userId)
+        .not('place_id', 'is', null)
+        .order('id')
+        .range(from, to)
+    ),
   ]);
-  fail(ratings.error);
-  const ids = new Set((ratings.data ?? []).map((r) => r.place_id as string));
-  // Plates are only readable by foodies; without them, rated spots still count.
-  for (const p of posts.data ?? []) if (p.place_id) ids.add(p.place_id as string);
-  return ids.size;
+  return new Set([...ratings, ...plates].map((row) => row.place_id)).size;
 }
 
 /** Someone to add: a foodie of your foodies (`mutual_count` > 0) or a fresh face to get you started. */
