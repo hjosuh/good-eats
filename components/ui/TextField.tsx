@@ -54,7 +54,7 @@ export function TextField({ leading, tone = 'canvas', style, onFocus, onBlur, ..
 
 const useStyles = makeStyles((c) => ({
   field: {
-    height: 48,
+    height: 44,
     borderRadius: radii.md,
     paddingHorizontal: 14,
     flexDirection: 'row',
@@ -63,7 +63,7 @@ const useStyles = makeStyles((c) => ({
   },
   input: {
     flex: 1,
-    height: 46,
+    height: 42,
     color: c.text,
     fontFamily: fonts.medium,
     fontSize: 16,

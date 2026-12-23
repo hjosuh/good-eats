@@ -9,13 +9,12 @@ import { GestureDetector, usePinchGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MealPhoto } from '@/components/MealPhoto';
-import { NearbyChips, useNearbySpots } from '@/components/NearbyChips';
 import { PhotoViewer } from '@/components/PhotoViewer';
 import { PlacePicker } from '@/components/PlacePicker';
 import { SongPicker } from '@/components/SongPicker';
 import { WhenSheet } from '@/components/WhenSheet';
 import { TagFoodiesSheet, withNames } from '@/components/TagFoodiesSheet';
-import { AttachmentRow } from '@/components/AttachmentRow';
+import { AttachChip } from '@/components/AttachChip';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -42,6 +41,7 @@ import type { Song } from '@/lib/postMetadata';
 import type { MiniProfile } from '@/lib/recs';
 import { postPlate } from '@/lib/plateQueue';
 import { UUID } from '@/lib/scores';
+import { useNearbySpots } from '@/lib/useNearbySpots';
 import { prepareJpeg, type Shot } from '@/lib/upload';
 import { activeStop, clampZoom, NO_ZOOM, zoomLabel, zoomStops, type ZoomRange } from '@/lib/zoom';
 
@@ -81,7 +81,7 @@ export default function CaptureScreen() {
   });
   const [pickedMeal, setPickedMeal] = useState<MealSlot | null>(null);
   const [whenOpen, setWhenOpen] = useState(false);
-  // Where you are now says nothing about a meal logged for another day. Starts early, so it's ready by the review.
+  // Starts early, so the spots are ready by the time the location picker opens.
   const nearby = useNearbySpots(food !== null && !pickedDay);
   const flash = useSharedValue(0);
   const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }));
@@ -261,7 +261,8 @@ export default function CaptureScreen() {
 
   if (step === 'review') {
     const meta = filing.backdated ? whenText : `${meal} · ${clockTime(now)}`;
-    const reviewChrome = 56 + 64 + 52 + space.lg * 4;
+    // The top bar, both text lines, one row of chips and the gaps, so the whole plate fits without scrolling.
+    const reviewChrome = 56 + 44 + 34 + 34 + space.md * 5;
     const photoWidth = Math.min(
       Math.min(width, maxContentWidth) - gutter * 2,
       Math.max(220, height - insets.top - insets.bottom - reviewChrome - 24) * 0.8
@@ -278,9 +279,23 @@ export default function CaptureScreen() {
           >
             <Icon ios="xmark" md="close" color={colors.text} size={16} />
           </PressableScale>
-          <View style={styles.metaPill}>
-            <Text style={styles.reviewMeta}>{meta}</Text>
-          </View>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={`${meta}. log a different day or meal`}
+            pressedScale={0.96}
+            hitSlop={8}
+            disabled={busy}
+            onPress={() => {
+              buzz.tick();
+              setWhenOpen(true);
+            }}
+            style={styles.meta}
+          >
+            <Text style={styles.reviewMeta} numberOfLines={1}>
+              {meta}
+            </Text>
+            <Icon ios="chevron.down" md="expand_more" color={colors.textMuted} size={11} />
+          </PressableScale>
           <Button label="post" size="sm" onPress={publish} loading={busy} accessibilityLabel="post meal" />
         </View>
 
@@ -303,103 +318,89 @@ export default function CaptureScreen() {
                     : undefined
                 }
               />
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel="retake photos"
+                pressedScale={0.9}
+                hitSlop={6}
+                disabled={busy}
+                onPress={retake}
+                style={styles.retake}
+              >
+                <Icon ios="arrow.counterclockwise" md="replay" color="#fff" size={16} />
+              </PressableScale>
             </Animated.View>
 
-            <View style={styles.captionWrap}>
+            <View>
               <TextInput
                 value={caption}
                 onChangeText={setCaption}
                 maxLength={140}
                 placeholder="add a caption..."
-                placeholderTextColor={colors.textFaint}
+                placeholderTextColor={colors.textMuted}
                 selectionColor={colors.accent}
                 autoCapitalize="none"
                 style={styles.caption}
                 returnKeyType="done"
                 submitBehavior="blurAndSubmit"
+                accessibilityLabel="caption"
               />
-              <View style={styles.captionRule} />
               <TextInput
                 value={dish}
                 onChangeText={setDish}
                 maxLength={40}
-                placeholder="what did you get? (like spicy rigatoni)"
+                placeholder="what did you get?"
                 placeholderTextColor={colors.textFaint}
                 selectionColor={colors.accent}
                 autoCapitalize="none"
-                style={styles.caption}
+                style={styles.dish}
                 returnKeyType="done"
                 submitBehavior="blurAndSubmit"
                 accessibilityLabel="what you ordered"
               />
             </View>
 
-            <View style={styles.attachments}>
-              <Text style={styles.attachmentLabel}>add to your plate (optional)</Text>
-              <AttachmentRow
+            <View style={styles.chips}>
+              <AttachChip
                 ios="mappin.and.ellipse"
                 md="place"
-                placeholder="add a location"
-                title={place?.name}
-                detail={place?.address}
+                label="location"
+                hint="add a location"
+                value={place?.name.toLowerCase()}
                 clearLabel="remove location"
                 disabled={busy}
                 onPress={() => setPicker('place')}
                 onClear={() => setPlace(null)}
               />
-              {!place && !pickedDay && !busy ? (
-                <NearbyChips
-                  nearby={nearby}
-                  onPick={({ name, address, lat, lng, ref }) => setPlace({ name, address, lat, lng, ref })}
-                />
-              ) : null}
-              <AttachmentRow
+              <AttachChip
                 ios="music.note"
                 md="music_note"
-                placeholder="search apple music"
-                title={song?.title}
-                detail={song?.artist}
+                label="music"
+                hint="search apple music"
+                value={song ? `${song.title} · ${song.artist}`.toLowerCase() : null}
                 artworkUrl={song?.artworkUrl}
                 clearLabel="remove song"
                 disabled={busy}
                 onPress={() => setPicker('song')}
                 onClear={() => setSong(null)}
               />
-              <AttachmentRow
+              <AttachChip
                 ios="person.2"
                 md="group"
-                placeholder="who did you eat with?"
-                title={tagged.length ? `with ${withNames(tagged.map((t) => t.display_name || t.username))}` : null}
-                detail={tagged.length ? 'they’ll see it on their calendar' : null}
+                label="foodies"
+                hint="who did you eat with?"
+                value={tagged.length ? withNames(tagged.map((t) => t.display_name || t.username)) : null}
                 clearLabel="remove tags"
                 disabled={busy}
                 onPress={() => setTagOpen(true)}
                 onClear={() => setTagged([])}
               />
-              <AttachmentRow
-                ios="calendar"
-                md="calendar_today"
-                placeholder="log a different day or meal"
-                title={filing.backdated ? dayLabel(filing.eatenOn, today) : null}
-                detail={filing.backdated ? `${meal} · added late` : null}
-                clearLabel="back to now"
-                disabled={busy}
-                onPress={() => setWhenOpen(true)}
-                onClear={() => {
-                  setPickedDay(null);
-                  setPickedMeal(null);
-                }}
-              />
             </View>
-            <View style={styles.spacer} />
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Button
-              label="retake"
-              variant="secondary"
-              onPress={retake}
-              disabled={busy}
-              accessibilityLabel="retake photos"
-            />
+            {error ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {error}
+              </Text>
+            ) : null}
           </ScrollView>
         </KeyboardAvoidingView>
 
@@ -421,6 +422,8 @@ export default function CaptureScreen() {
 
         <PlacePicker
           visible={picker === 'place'}
+          // Where you are now says nothing about a meal logged for another day.
+          nearby={pickedDay ? undefined : nearby}
           onClose={() => setPicker(null)}
           onSelect={(chosen) => {
             setPlace(chosen);
@@ -832,8 +835,8 @@ const useStyles = makeStyles((c) => ({
     maxWidth: maxContentWidth,
     alignSelf: 'center',
     paddingHorizontal: gutter,
-    paddingTop: space.md,
-    gap: space.lg,
+    paddingTop: space.xs,
+    gap: space.md,
   },
   reviewTop: {
     height: 56,
@@ -845,32 +848,45 @@ const useStyles = makeStyles((c) => ({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  metaPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: radii.pill,
-    backgroundColor: c.card,
+  meta: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: space.sm,
   },
   reviewMeta: {
-    ...type.meta,
-    color: c.textMuted,
-  },
-  captionWrap: {
-    borderRadius: radii.md,
-    backgroundColor: c.card,
-    paddingHorizontal: space.lg,
-  },
-  captionRule: { height: StyleSheet.hairlineWidth, backgroundColor: c.hairline },
-  attachments: { gap: space.sm },
-  attachmentLabel: { ...type.meta, color: c.textMuted },
-  caption: {
-    ...type.body,
-    fontSize: 16,
+    ...type.label,
+    flexShrink: 1,
     color: c.text,
-    paddingVertical: 15,
   },
-  spacer: {
-    flex: 1,
+  retake: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  caption: {
+    fontFamily: fonts.medium,
+    fontSize: 17,
+    color: c.text,
+    height: 44,
+  },
+  dish: {
+    fontFamily: fonts.regular,
+    fontSize: 15,
+    color: c.text,
+    height: 34,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
   },
   error: {
     ...type.meta,

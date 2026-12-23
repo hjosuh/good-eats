@@ -128,8 +128,8 @@ export const fonts = {
 
 /** Serif for what you'd read in a magazine (titles, spots, scores); DM Sans for everything you operate. */
 export const type = {
-  display: { fontFamily: fonts.serifMedium, fontSize: 36, letterSpacing: -0.8, lineHeight: 42 },
-  title: { fontFamily: fonts.serifMedium, fontSize: 25, letterSpacing: -0.4, lineHeight: 30 },
+  display: { fontFamily: fonts.serifMedium, fontSize: 31, letterSpacing: -0.6, lineHeight: 36 },
+  title: { fontFamily: fonts.serifMedium, fontSize: 23, letterSpacing: -0.35, lineHeight: 28 },
   /** A spot's name in a list. */
   place: { fontFamily: fonts.serifMedium, fontSize: 21, letterSpacing: -0.25, lineHeight: 26 },
   /** Big numbers: scores and profile stats. */

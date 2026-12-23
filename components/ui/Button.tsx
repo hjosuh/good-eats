@@ -43,7 +43,7 @@ export function Button({ label, variant = 'primary', size = 'md', loading, disab
 
 const useStyles = makeStyles((c) => ({
   base: {
-    height: 52,
+    height: 48,
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',

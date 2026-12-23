@@ -9,17 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { motion, radii, space, type } from '@/constants/theme';
 import { myGroups, type PlanSummary, type PollSummary } from '@/lib/groups';
-import { closesLabel, planCountLabel, splitPlans } from '@/lib/together';
-
-function shortWhen(iso: string) {
-  const d = new Date(iso);
-  const today = new Date();
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
-  if (d.toDateString() === today.toDateString()) return `today · ${time}`;
-  if (d.toDateString() === tomorrow.toDateString()) return `tomorrow · ${time}`;
-  return `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }).toLowerCase()} · ${time}`;
-}
+import { closesLabel, planCountLabel, planWhen, splitPlans } from '@/lib/together';
 
 /** Open polls and upcoming plans on the circle tab, with buttons to start either. */
 export function PlansSection() {
@@ -88,7 +78,7 @@ export function PlansSection() {
                     {row.p.title.toLowerCase()}
                   </Text>
                   <Text style={styles.meta} numberOfLines={1}>
-                    {[shortWhen(row.p.starts_at), row.p.place?.name.toLowerCase(), planCountLabel(row.p.statuses)]
+                    {[planWhen(row.p.starts_at), row.p.place?.name.toLowerCase(), planCountLabel(row.p.statuses)]
                       .filter(Boolean)
                       .join(' · ')}
                   </Text>
@@ -105,7 +95,7 @@ export function PlansSection() {
           )}
         </View>
       ) : data ? (
-        <Text style={styles.meta}>can’t decide where to eat? start a poll, or lock in a plan with your foodies.</Text>
+        <Text style={styles.meta}>decide where to eat, together.</Text>
       ) : null}
       <View style={styles.buttons}>
         <Button

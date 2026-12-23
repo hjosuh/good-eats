@@ -1,26 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Keyboard, Linking, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, Linking, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlaceMap } from '@/components/PlaceMap';
 import type { MapFocus } from '@/components/PlaceMap.types';
+import { SpotRow } from '@/components/SpotRow';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { TextField } from '@/components/ui/TextField';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { gutter, space, type } from '@/constants/theme';
-import { deviceLocale, reversePlace, SEARCH_CREDIT, searchPlaces } from '@/lib/geocode';
+import { reversePlace, SEARCH_CREDIT, searchPlaces } from '@/lib/geocode';
 import { buzz } from '@/lib/haptics';
 import { canShowMap } from '@/lib/mapsSupport';
-import {
-  distanceMeters,
-  formatDistance,
-  UNNAMED_PIN,
-  usesMiles,
-  type PinnedPlace,
-  type PlaceHit,
-  type Point,
-} from '@/lib/places';
+import { UNNAMED_PIN, type PinnedPlace, type PlaceHit, type Point } from '@/lib/places';
+import type { Nearby } from '@/lib/useNearbySpots';
 import { userPoint } from '@/lib/userLocation';
 
 type Results = { status: 'idle' | 'loading' | 'ready' | 'error'; places: PlaceHit[] };
@@ -34,7 +28,6 @@ const NEIGHBORHOOD = 0.02;
 const TOO_WIDE = 20;
 // How long to hold the map back hoping to open it right where the person is.
 const FIND_PERSON_MS = 1500;
-const MILES = usesMiles(deviceLocale());
 
 // Full-screen Android windows draw under the keyboard, so the results list has to clear it itself.
 function useAndroidKeyboardHeight() {
@@ -53,14 +46,17 @@ function useAndroidKeyboardHeight() {
 
 /**
  * Full-screen place picker: search for a venue, or tap the map to drop a pin. The map is Apple Maps on iPhone and
- * Google Maps on Android. Where no in-app map is available it is simply a search list.
+ * Google Maps on Android. Where no in-app map is available it is simply a search list. Spots in `nearby` are listed
+ * before anything is searched, and one tap on them picks that spot.
  */
 export function PlacePicker({
   visible,
+  nearby,
   onClose,
   onSelect,
 }: {
   visible: boolean;
+  nearby?: Nearby;
   onClose: () => void;
   onSelect: (place: PinnedPlace) => void;
 }) {
@@ -70,6 +66,7 @@ export function PlacePicker({
   const keyboard = useAndroidKeyboardHeight();
   const [term, setTerm] = useState('');
   const [showResults, setShowResults] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [results, setResults] = useState<Results>(IDLE);
   const [looking, setLooking] = useState(true);
@@ -83,12 +80,16 @@ export function PlacePicker({
   const lookup = useRef<AbortController | null>(null);
   // Once the person has done anything themselves, a late location fix must not move the map out from under them.
   const moved = useRef(false);
+  const refreshNearby = useRef(nearby?.refresh);
+  refreshNearby.current = nearby?.refresh;
+  const closest = nearby?.spots ?? [];
 
   useEffect(() => {
     if (!visible) {
       lookup.current?.abort();
       setTerm('');
       setShowResults(false);
+      setFocused(false);
       setNotice(null);
       setFocus(null);
       setPin(null);
@@ -105,6 +106,8 @@ export function PlacePicker({
       if (found.ok) {
         me.current = found.point;
         setLocated(true);
+        // Location may only just have been allowed.
+        refreshNearby.current?.();
         if (!moved.current) setFocus({ ...found.point, span: NEIGHBORHOOD });
       }
       setLooking(false);
@@ -190,6 +193,7 @@ export function PlacePicker({
     if (found.ok) {
       me.current = found.point;
       setLocated(true);
+      refreshNearby.current?.();
       setFocus({ ...found.point, span: NEIGHBORHOOD });
       drop(found.point);
       return;
@@ -211,7 +215,16 @@ export function PlacePicker({
     onSelect({ name: pin.name, address: pin.address, lat: pin.point.lat, lng: pin.point.lng, ref: pin.ref });
   }
 
-  const listing = !canShowMap || (showResults && term.trim().length > 0);
+  function chooseNearby(spot: PinnedPlace) {
+    buzz.tick();
+    Keyboard.dismiss();
+    onSelect({ name: spot.name, address: spot.address, lat: spot.lat, lng: spot.lng, ref: spot.ref });
+  }
+
+  const typed = term.trim().length > 0;
+  // With the keyboard up there's no room for the map, so the nearby spots move up under the search box.
+  const suggesting = !typed && closest.length > 0;
+  const listing = !canShowMap || (typed ? showResults : focused && suggesting);
   const busy = results.status === 'loading' || (results.status === 'idle' && term.trim().length > 0);
   let empty: { icon: boolean; text: string; retry?: boolean } | null = null;
   if (results.status === 'idle' && !term.trim()) empty = { icon: true, text: 'search for the place you ate.' };
@@ -226,6 +239,21 @@ export function PlacePicker({
     empty = { icon: false, text: 'place search is unavailable right now.', retry: true };
   }
 
+  const nearbyRows = (
+    <>
+      <Text style={styles.nearbyLabel}>nearby</Text>
+      {closest.map((spot, i) => (
+        <SpotRow
+          key={spot.ref ?? `${spot.name}|${i}`}
+          place={spot}
+          from={nearby?.point}
+          first={i === 0}
+          onPress={() => chooseNearby(spot)}
+        />
+      ))}
+    </>
+  );
+
   return (
     <Modal
       visible={visible}
@@ -237,10 +265,7 @@ export function PlacePicker({
     >
       <View style={[styles.root, { paddingTop: Platform.OS === 'ios' ? space.lg : insets.top + space.md }]}>
         <View style={styles.header}>
-          <View style={styles.headerText}>
-            <Text style={styles.title}>add a location</Text>
-            <Text style={styles.sub}>where did you eat?</Text>
-          </View>
+          <Text style={styles.title}>where did you eat?</Text>
           <PressableScale
             accessibilityRole="button"
             accessibilityLabel="close"
@@ -261,7 +286,11 @@ export function PlacePicker({
               setTerm(text);
               setShowResults(true);
             }}
-            onFocus={() => setShowResults(true)}
+            onFocus={() => {
+              setFocused(true);
+              setShowResults(true);
+            }}
+            onBlur={() => setFocused(false)}
             autoFocus={!canShowMap}
             maxLength={80}
             placeholder="search places"
@@ -306,37 +335,48 @@ export function PlacePicker({
                 </PressableScale>
               </View>
 
-              <View style={[styles.card, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
-                <View style={styles.cardText}>
-                  {pin && pin.name !== null ? (
-                    <>
-                      <Text style={styles.placeName} numberOfLines={1}>
-                        {pin.name}
-                      </Text>
-                      {pin.address ? (
-                        <Text style={styles.placeAddress} numberOfLines={1}>
-                          {pin.address}
+              {suggesting && !pin ? (
+                <ScrollView
+                  style={styles.nearby}
+                  contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, space.lg) }}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+                  {nearbyRows}
+                </ScrollView>
+              ) : (
+                <View style={[styles.card, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
+                  <View style={styles.cardText}>
+                    {pin && pin.name !== null ? (
+                      <>
+                        <Text style={styles.placeName} numberOfLines={1}>
+                          {pin.name}
                         </Text>
-                      ) : null}
-                    </>
-                  ) : pin ? (
-                    <View style={styles.finding}>
-                      <ActivityIndicator color={colors.textMuted} size="small" />
-                      <Text style={styles.hint}>finding the place…</Text>
-                    </View>
-                  ) : (
-                    <Text style={styles.hint}>{notice ?? 'search above, or tap the map to drop a pin.'}</Text>
-                  )}
+                        {pin.address ? (
+                          <Text style={styles.placeAddress} numberOfLines={1}>
+                            {pin.address}
+                          </Text>
+                        ) : null}
+                      </>
+                    ) : pin ? (
+                      <View style={styles.finding}>
+                        <ActivityIndicator color={colors.textMuted} size="small" />
+                        <Text style={styles.hint}>finding the place…</Text>
+                      </View>
+                    ) : (
+                      <Text style={styles.hint}>{notice ?? 'search above, or tap the map to drop a pin.'}</Text>
+                    )}
+                  </View>
+                  <Button label="use this location" disabled={!pin || pin.name === null} onPress={confirm} />
                 </View>
-                <Button label="use this location" disabled={!pin || pin.name === null} onPress={confirm} />
-              </View>
+              )}
             </>
           ) : null}
 
           {listing ? (
             <View style={styles.results}>
               <FlatList
-                data={results.places}
+                data={suggesting ? [] : results.places}
                 keyExtractor={(place) => `${place.name}|${place.address ?? ''}`}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
@@ -344,12 +384,14 @@ export function PlacePicker({
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={[styles.list, { paddingBottom: Math.max(insets.bottom, 16) + 16 + keyboard }]}
                 ListHeaderComponent={
-                  busy && !results.places.length ? (
+                  suggesting ? (
+                    <>{nearbyRows}</>
+                  ) : busy && !results.places.length ? (
                     <ActivityIndicator color={colors.textMuted} style={styles.spinner} />
                   ) : undefined
                 }
                 ListEmptyComponent={
-                  empty ? (
+                  empty && !suggesting ? (
                     <View style={styles.empty}>
                       {empty.icon ? (
                         <Icon ios="mappin.and.ellipse" md="place" size={22} color={colors.textFaint} />
@@ -362,44 +404,18 @@ export function PlacePicker({
                   ) : undefined
                 }
                 ListFooterComponent={
-                  results.places.length ? <Text style={styles.credit}>{SEARCH_CREDIT}</Text> : undefined
+                  results.places.length && !suggesting ? (
+                    <Text style={styles.credit}>{SEARCH_CREDIT}</Text>
+                  ) : undefined
                 }
-                renderItem={({ item, index }) => {
-                  const away = located && me.current ? distanceMeters(me.current, item) : null;
-                  const detail = [away === null ? '' : formatDistance(away, MILES), item.address ?? '']
-                    .filter(Boolean)
-                    .join(' · ');
-                  const spoken = [
-                    item.name,
-                    away === null ? '' : `${formatDistance(away, MILES, true)} away`,
-                    item.address ?? '',
-                  ]
-                    .filter(Boolean)
-                    .join(', ');
-                  return (
-                    <PressableScale
-                      accessibilityRole="button"
-                      accessibilityLabel={spoken}
-                      pressedScale={0.985}
-                      onPress={() => choose(item)}
-                      style={[styles.row, index > 0 && styles.divider]}
-                    >
-                      <View style={styles.badge}>
-                        <Icon ios="mappin" md="place" size={15} color={colors.textMuted} />
-                      </View>
-                      <View style={styles.rowText}>
-                        <Text style={styles.rowName} numberOfLines={1}>
-                          {item.name}
-                        </Text>
-                        {detail ? (
-                          <Text style={styles.rowAddress} numberOfLines={1}>
-                            {detail}
-                          </Text>
-                        ) : null}
-                      </View>
-                    </PressableScale>
-                  );
-                }}
+                renderItem={({ item, index }) => (
+                  <SpotRow
+                    place={item}
+                    from={located ? me.current : null}
+                    first={index === 0}
+                    onPress={() => choose(item)}
+                  />
+                )}
               />
             </View>
           ) : null}
@@ -420,17 +436,9 @@ const useStyles = makeStyles((c) => ({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  headerText: {
-    flex: 1,
-  },
   title: {
     ...type.title,
     color: c.text,
-  },
-  sub: {
-    ...type.meta,
-    color: c.textMuted,
-    marginTop: 2,
   },
   close: {
     width: 36,
@@ -442,8 +450,7 @@ const useStyles = makeStyles((c) => ({
   },
   search: {
     paddingHorizontal: gutter,
-    paddingTop: space.lg,
-    paddingBottom: space.md,
+    paddingVertical: space.md,
   },
   body: {
     flex: 1,
@@ -500,6 +507,23 @@ const useStyles = makeStyles((c) => ({
     alignItems: 'center',
     gap: space.sm,
   },
+  nearby: {
+    flexGrow: 0,
+    maxHeight: '48%',
+    paddingHorizontal: gutter,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.hairline,
+  },
+  nearbyLabel: {
+    ...type.meta,
+    color: c.textFaint,
+    marginTop: space.md,
+  },
+  notice: {
+    ...type.meta,
+    color: c.textMuted,
+    marginTop: space.md,
+  },
   results: {
     position: 'absolute',
     top: 0,
@@ -525,37 +549,6 @@ const useStyles = makeStyles((c) => ({
     ...type.body,
     color: c.textMuted,
     textAlign: 'center',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    height: 60,
-  },
-  divider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: c.hairline,
-  },
-  badge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: c.fill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowText: {
-    flex: 1,
-  },
-  rowName: {
-    ...type.name,
-    fontSize: 16,
-    color: c.text,
-  },
-  rowAddress: {
-    ...type.meta,
-    color: c.textMuted,
-    marginTop: 1,
   },
   credit: {
     ...type.meta,
