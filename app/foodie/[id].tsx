@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -10,18 +10,19 @@ import {
   PlaceRow,
   PlaceRowsSkeleton,
   Section,
+  SectionTitle,
   StackHeader,
   Stat,
   StatRow,
   StatRowSkeleton,
 } from '@/components/recs/kit';
-import { ReviewCard } from '@/components/recs/ReviewCard';
+import { ReviewCard, type ReviewCardData } from '@/components/recs/ReviewCard';
 import { useSafetySheet } from '@/components/SafetySheet';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Button } from '@/components/ui/Button';
-import { Screen } from '@/components/ui/Screen';
+import { Screen, ScreenList } from '@/components/ui/Screen';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
@@ -214,6 +215,30 @@ function Foodie({ id }: { id: string }) {
     );
   }
 
+  const reviews = useMemo(() => {
+    if (!state || state.blocked) return [];
+    const scores = new Map((state.rated ?? []).map((r) => [r.place_id, r.score]));
+    return (state.reviews ?? []).flatMap((r): ReviewCardData[] => {
+      const score = scores.get(r.place_id);
+      if (!r.place || score === undefined) return [];
+      return [
+        {
+          id: r.id,
+          userId: id,
+          username: state.profile?.username ?? '',
+          displayName: state.profile?.display_name ?? null,
+          avatarUrl: state.profile?.avatar_url ?? null,
+          score,
+          body: r.body ?? '',
+          photos: r.photos,
+          dishes: r.dishes,
+          createdAt: r.created_at,
+          place: r.place,
+        },
+      ];
+    });
+  }, [state, id]);
+
   if (missing) {
     return (
       <Screen scroll contentStyle={styles.content}>
@@ -228,157 +253,144 @@ function Foodie({ id }: { id: string }) {
   const close = state?.link.state === 'foodies';
   const rated = state?.rated ?? null;
   const blocked = !!state?.blocked;
-  const scores = new Map((rated ?? []).map((r) => [r.place_id, r.score]));
-  const reviews = (state?.reviews ?? []).filter((r) => r.place && scores.has(r.place_id));
   const shownReviews = allReviews ? reviews : reviews.slice(0, REVIEWS_SHOWN);
   // only the newest 30 are fetched, so count from the server total
   const reviewCount = reviews.length ? Math.max(state?.reviewTotal ?? 0, reviews.length) : 0;
 
   return (
-    <Screen scroll contentStyle={styles.content}>
-      <StackHeader
-        right={
-          state && !blocked ? (
-            <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel={`report or block ${name}`}
-              hitSlop={10}
-              pressedScale={0.9}
-              onPress={() => safety.open({ type: 'profile', id, userId: id, name })}
-            >
-              <Icon ios="ellipsis" md="more_horiz" size={20} color={colors.text} />
-            </PressableScale>
-          ) : null
-        }
-      />
-      {!state ? (
-        <HeroSkeleton />
-      ) : (
-        <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.hero}>
-          <Avatar name={name} path={profile?.avatar_url} size={84} />
-          <View style={styles.heroText}>
-            <Text style={styles.name} numberOfLines={1}>
-              {name}
-            </Text>
-            <Text style={styles.handle} numberOfLines={1}>
-              @{profile?.username}
-            </Text>
-          </View>
-          <StatRow>
-            <Stat value={rated?.length ?? 0} label={rated?.length === 1 ? 'spot' : 'spots'} />
-            {reviewCount ? <Stat value={reviewCount} label={reviewCount === 1 ? 'review' : 'reviews'} /> : null}
-            {state.lists?.length ? (
-              <Stat value={state.lists.length} label={state.lists.length === 1 ? 'list' : 'lists'} />
-            ) : null}
-          </StatRow>
-        </Animated.View>
+    <ScreenList
+      data={shownReviews}
+      keyExtractor={(r) => r.id}
+      initialNumToRender={REVIEWS_SHOWN}
+      renderItem={({ item, index }) => (
+        <ReviewCard review={item} first={index === 0} linkAuthor={false} onHidden={load} />
       )}
+      contentStyle={styles.page}
+      gap={space.xl}
+      header={
+        <>
+          <StackHeader
+            right={
+              state && !blocked ? (
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel={`report or block ${name}`}
+                  hitSlop={10}
+                  pressedScale={0.9}
+                  onPress={() => safety.open({ type: 'profile', id, userId: id, name })}
+                >
+                  <Icon ios="ellipsis" md="more_horiz" size={20} color={colors.text} />
+                </PressableScale>
+              ) : null
+            }
+          />
+          {!state ? (
+            <HeroSkeleton />
+          ) : (
+            <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.hero}>
+              <Avatar name={name} path={profile?.avatar_url} size={84} />
+              <View style={styles.heroText}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {name}
+                </Text>
+                <Text style={styles.handle} numberOfLines={1}>
+                  @{profile?.username}
+                </Text>
+              </View>
+              <StatRow>
+                <Stat value={rated?.length ?? 0} label={rated?.length === 1 ? 'spot' : 'spots'} />
+                {reviewCount ? <Stat value={reviewCount} label={reviewCount === 1 ? 'review' : 'reviews'} /> : null}
+                {state.lists?.length ? (
+                  <Stat value={state.lists.length} label={state.lists.length === 1 ? 'list' : 'lists'} />
+                ) : null}
+              </StatRow>
+            </Animated.View>
+          )}
 
-      {state && blocked ? (
-        <View style={styles.blockedBox}>
-          <Text style={styles.blockedText}>
-            you blocked {name}. you won't see each other's plates, comments, reactions or reviews.
-          </Text>
-          <Button label="unblock" variant="secondary" loading={busy} onPress={unblock} />
-        </View>
-      ) : state && !close ? (
-        state.link.state === 'incoming' ? (
-          <View style={styles.actions}>
-            <Button label="decline" variant="secondary" disabled={busy} onPress={decline} style={styles.action} />
-            <Button label="accept foodie" loading={busy} onPress={connect} style={styles.action} />
-          </View>
-        ) : state.link.state === 'sent' ? (
-          <Button label="cancel request" variant="secondary" loading={busy} onPress={decline} />
-        ) : (
-          <Button label="add foodie" loading={busy} onPress={connect} />
-        )
-      ) : state && close ? (
-        <Button
-          label="foodies"
-          variant="secondary"
-          icon={<Icon ios="checkmark" md="check" size={15} color={colors.text} />}
-          accessibilityLabel={`foodies with ${name}`}
-          accessibilityHint="removes this foodie"
-          loading={busy}
-          onPress={remove}
-        />
-      ) : null}
-      <ErrorLine text={error} />
+          {state && blocked ? (
+            <View style={styles.blockedBox}>
+              <Text style={styles.blockedText}>
+                you blocked {name}. you won't see each other's plates, comments, reactions or reviews.
+              </Text>
+              <Button label="unblock" variant="secondary" loading={busy} onPress={unblock} />
+            </View>
+          ) : state && !close ? (
+            state.link.state === 'incoming' ? (
+              <View style={styles.actions}>
+                <Button label="decline" variant="secondary" disabled={busy} onPress={decline} style={styles.action} />
+                <Button label="accept foodie" loading={busy} onPress={connect} style={styles.action} />
+              </View>
+            ) : state.link.state === 'sent' ? (
+              <Button label="cancel request" variant="secondary" loading={busy} onPress={decline} />
+            ) : (
+              <Button label="add foodie" loading={busy} onPress={connect} />
+            )
+          ) : state && close ? (
+            <Button
+              label="foodies"
+              variant="secondary"
+              icon={<Icon ios="checkmark" md="check" size={15} color={colors.text} />}
+              accessibilityLabel={`foodies with ${name}`}
+              accessibilityHint="removes this foodie"
+              loading={busy}
+              onPress={remove}
+            />
+          ) : null}
+          <ErrorLine text={error} />
 
-      {close && state ? <MatchCard match={state.match} name={name} /> : null}
+          {close && state ? <MatchCard match={state.match} name={name} /> : null}
 
-      {!state ? (
-        <Card>
-          <PlaceRowsSkeleton count={3} />
-        </Card>
-      ) : (
-        <Section
-          label="top spots"
-          action={rated && rated.length > TOP ? 'see all' : undefined}
-          onAction={() =>
-            router.push({
-              pathname: '/list/[id]',
-              params: { id: 'been', user: id },
-            })
-          }
-        >
-          {rated?.length ? (
+          {!state ? (
             <Card>
-              {rated.slice(0, TOP).map((r, i) => (
-                <PlaceRow key={r.place_id} place={r.place} rank={i + 1} first={i === 0} score={r.score} />
-              ))}
+              <PlaceRowsSkeleton count={3} />
             </Card>
           ) : (
-            <EmptyNote ios="star" md="star" title={`${name} hasn't rated a spot yet`} />
+            <Section
+              label="top spots"
+              action={rated && rated.length > TOP ? 'see all' : undefined}
+              onAction={() =>
+                router.push({
+                  pathname: '/list/[id]',
+                  params: { id: 'been', user: id },
+                })
+              }
+            >
+              {rated?.length ? (
+                <Card>
+                  {rated.slice(0, TOP).map((r, i) => (
+                    <PlaceRow key={r.place_id} place={r.place} rank={i + 1} first={i === 0} score={r.score} />
+                  ))}
+                </Card>
+              ) : (
+                <EmptyNote ios="star" md="star" title={`${name} hasn't rated a spot yet`} />
+              )}
+            </Section>
           )}
-        </Section>
-      )}
 
-      {!blocked && reviews.length ? (
-        <Section
-          label={`reviews · ${reviewCount}`}
-          action={reviews.length > REVIEWS_SHOWN ? (allReviews ? 'show less' : 'see all') : undefined}
-          onAction={() => {
-            buzz.tick();
-            setAllReviews((v) => !v);
-          }}
-        >
-          {helpfulLine(state?.helpful ?? null) ? (
-            <Text style={styles.helpful}>{helpfulLine(state?.helpful ?? null)}</Text>
-          ) : null}
-          <Card>
-            {shownReviews.map((r, i) => (
-              <ReviewCard
-                key={r.id}
-                first={i === 0}
-                linkAuthor={false}
-                onHidden={load}
-                review={{
-                  id: r.id,
-                  userId: id,
-                  username: profile?.username ?? '',
-                  displayName: profile?.display_name ?? null,
-                  avatarUrl: profile?.avatar_url ?? null,
-                  score: scores.get(r.place_id) ?? 0,
-                  body: r.body ?? '',
-                  photos: r.photos,
-                  dishes: r.dishes,
-                  createdAt: r.created_at,
-                  place: r.place,
-                }}
+          {reviews.length ? (
+            <View>
+              <SectionTitle
+                label={`reviews · ${reviewCount}`}
+                action={reviews.length > REVIEWS_SHOWN ? (allReviews ? 'show less' : 'see all') : undefined}
+                onAction={() => setAllReviews((v) => !v)}
               />
-            ))}
-          </Card>
-        </Section>
-      ) : null}
-
-      {state?.lists?.length ? (
-        <Section label="lists">
-          <ListShelf lists={state.lists} />
-        </Section>
-      ) : null}
+              {helpfulLine(state?.helpful ?? null) ? (
+                <Text style={styles.helpful}>{helpfulLine(state?.helpful ?? null)}</Text>
+              ) : null}
+            </View>
+          ) : null}
+        </>
+      }
+      footer={
+        state?.lists?.length ? (
+          <Section label="lists" style={styles.lists}>
+            <ListShelf lists={state.lists} />
+          </Section>
+        ) : null
+      }
+    >
       {safety.sheet}
-    </Screen>
+    </ScreenList>
   );
 }
 
@@ -428,6 +440,12 @@ const useStyles = makeStyles((c) => ({
     ...type.meta,
     color: c.textMuted,
     paddingBottom: space.sm,
+  },
+  page: {
+    paddingTop: space.sm,
+  },
+  lists: {
+    marginTop: space.xl,
   },
   content: {
     paddingTop: space.sm,

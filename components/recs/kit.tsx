@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -236,7 +236,9 @@ function socialLine(place: Partial<ScoredPlace>) {
 }
 
 /** One spot in a list: optional rank, name, what it is and where, and its lead score. */
-export function PlaceRow({
+export const PlaceRow = memo(PlaceRowView);
+
+function PlaceRowView({
   place,
   rank,
   first,

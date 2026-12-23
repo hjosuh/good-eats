@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
+import { PhotoViewer, type ViewerPhoto } from '@/components/PhotoViewer';
 import { Card, EmptyNote, ErrorLine, StackHeader } from '@/components/recs/kit';
 import { Button } from '@/components/ui/Button';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -37,6 +38,7 @@ export default function AdminScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<ViewerPhoto | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -70,7 +72,16 @@ export default function AdminScreen() {
   }
 
   function open(r: ReportGroup) {
-    if (r.target_type === 'post' || r.target_type === 'reaction') {
+    if (r.photoUrl) {
+      // The plate itself may not be yours to open, but its photos are while the report is.
+      buzz.tick();
+      setPhoto({
+        foodUrl: r.photoUrl,
+        selfieUrl: r.selfieUrl,
+        authorName: r.reported_name.toLowerCase(),
+        caption: r.target_type === 'post' ? r.preview : null,
+      });
+    } else if (r.target_type === 'post' || r.target_type === 'reaction') {
       router.push({ pathname: '/post/[id]', params: { id: r.target_id } });
     } else if (r.target_type === 'list') {
       router.push({ pathname: '/list/[id]', params: { id: r.target_id } });
@@ -168,6 +179,7 @@ export default function AdminScreen() {
           );
         })
       )}
+      <PhotoViewer photo={photo} onClose={() => setPhoto(null)} />
     </Screen>
   );
 }

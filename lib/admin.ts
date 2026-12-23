@@ -12,7 +12,10 @@ export type ReportGroup = {
   first_reported: string;
   preview: string | null;
   photo: string | null;
+  /** A reported plate's selfie. */
+  selfie?: string | null;
   photoUrl?: string | null;
+  selfieUrl?: string | null;
 };
 
 /** Open reports, most-reported first, with a signed photo where the report is about a plate or selfie. */
@@ -21,7 +24,7 @@ export async function adminReports(): Promise<ReportGroup[]> {
   if (error) throw error;
   const rows = (data ?? []) as ReportGroup[];
   const [plates, selfies] = await Promise.all([
-    signPaths(rows.filter((r) => r.target_type === 'post').map((r) => r.photo)).catch(() => new Map<string, string>()),
+    signPaths(rows.filter((r) => r.target_type === 'post').flatMap((r) => [r.photo, r.selfie])).catch(() => new Map<string, string>()),
     signPaths(
       rows.filter((r) => r.target_type === 'reaction').map((r) => r.photo),
       'post-reactions'
@@ -30,6 +33,7 @@ export async function adminReports(): Promise<ReportGroup[]> {
   return rows.map((r) => ({
     ...r,
     photoUrl: r.photo ? (r.target_type === 'reaction' ? selfies : plates).get(r.photo) ?? null : null,
+    selfieUrl: r.selfie ? plates.get(r.selfie) ?? null : null,
   }));
 }
 

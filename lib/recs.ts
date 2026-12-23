@@ -217,6 +217,43 @@ export async function ratePlace(userId: string, placeId: string, score: number) 
   fail(error);
 }
 
+export type UnratedSpot = { postId: string; placeId: string; name: string };
+
+/** The spot of your newest plate from the last few days that you haven't rated, leaving out plates in `skipped`. */
+export async function spotToRate(userId: string, days: number, skipped: string[]): Promise<UnratedSpot | null> {
+  const since = new Date(Date.now() - days * 86400_000).toISOString();
+  const { data, error } = await supabase
+    .from('posts')
+    .select('id, place_id, place:places(name)')
+    .eq('user_id', userId)
+    .not('place_id', 'is', null)
+    .gte('created_at', since)
+    .order('created_at', { ascending: false })
+    .limit(10);
+  fail(error);
+  // Newest first, so skipping a plate also covers earlier visits to the same spot, but not a later one.
+  const passed = new Set<string>();
+  const plates = ((data ?? []) as unknown as { id: string; place_id: string; place: { name: string } | null }[]).filter(
+    (p) => {
+      if (skipped.includes(p.id)) passed.add(p.place_id);
+      return !!p.place && !passed.has(p.place_id);
+    }
+  );
+  if (!plates.length) return null;
+  const { data: rated, error: ratedError } = await supabase
+    .from('place_ratings')
+    .select('place_id')
+    .eq('user_id', userId)
+    .in(
+      'place_id',
+      plates.map((p) => p.place_id)
+    );
+  fail(ratedError);
+  const done = new Set((rated ?? []).map((r) => r.place_id as string));
+  const next = plates.find((p) => !done.has(p.place_id));
+  return next?.place ? { postId: next.id, placeId: next.place_id, name: next.place.name } : null;
+}
+
 /** Removes a rating, and the review written with it, including its photo files. */
 export async function unratePlace(userId: string, placeId: string) {
   const { data: review } = await supabase

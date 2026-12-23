@@ -68,8 +68,8 @@ export default function ProfileScreen() {
   const display = profile?.display_name || profile?.username || '';
   const statsLoading = total === undefined || friendCount === undefined;
 
-  return (
-    <Screen scroll tabbed contentStyle={styles.content}>
+  const header = (
+    <>
       <View style={styles.topBar}>
         <Text style={styles.screenTitle}>you</Text>
         <PressableScale
@@ -136,28 +136,32 @@ export default function ProfileScreen() {
         <Tile ios="map.fill" md="map" title="food map" meta="where you eat" onPress={() => router.push('/food-map')} />
         <Tile ios="sparkles" md="auto_awesome" title="wrapped" meta="your year" onPress={() => router.push('/wrapped')} />
       </TileRow>
+    </>
+  );
 
-      <View style={styles.section}>
+  if (!user) return <Screen scroll tabbed contentStyle={styles.content}>{header}</Screen>;
+
+  return (
+    <PlateArchive
+      header={header}
+      title={
         <View style={styles.sectionHeader}>
           <Text style={styles.label}>your plates</Text>
           {total ? <Text style={styles.count}>{total}</Text> : null}
         </View>
-
-        {user ? (
-          <PlateArchive
-            userId={user.id}
-            authorName={display}
-            authorAvatar={profile?.avatar_url}
-            onTotal={onTotal}
-          />
-        ) : null}
-        {error ? (
+      }
+      footer={
+        error ? (
           <Text accessibilityRole="alert" style={styles.error}>
             {error}
           </Text>
-        ) : null}
-      </View>
-    </Screen>
+        ) : null
+      }
+      userId={user.id}
+      authorName={display}
+      authorAvatar={profile?.avatar_url}
+      onTotal={onTotal}
+    />
   );
 }
 
@@ -212,9 +216,6 @@ const useStyles = makeStyles((c) => ({
   },
   statsWrap: {
     marginTop: space.xs,
-  },
-  section: {
-    gap: space.md,
   },
   sectionHeader: {
     flexDirection: 'row',

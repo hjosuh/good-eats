@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Button } from '@/components/ui/Button';
@@ -10,7 +10,7 @@ import { makeStyles } from '@/contexts/ThemeContext';
 import { fonts, motion, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { errorText } from '@/lib/copy';
-import { homeRoute } from '@/lib/invite';
+import { homeRoute, setWelcoming } from '@/lib/invite';
 import { supabase } from '@/lib/supabase';
 
 function normalizeUsername(value: string) {
@@ -51,6 +51,8 @@ export default function OnboardingScreen() {
       setSaving(false);
       return;
     }
+    // Contacts can only be checked on a phone.
+    setWelcoming(Platform.OS !== 'web');
     await refreshProfile();
     buzz.success();
     router.replace(homeRoute());

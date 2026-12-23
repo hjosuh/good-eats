@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { barFill, fonts, radii } from '@/constants/theme';
+import { useFoodieRequests } from '@/lib/foodieRequests';
 import { buzz } from '@/lib/haptics';
 
 type Tab = { label: string; ios: SFSymbol; md: AndroidSymbol; action?: boolean };
@@ -54,6 +55,7 @@ function PillTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const waiting = useFoodieRequests().length;
   const count = state.routes.filter((route) => TABS[route.name]).length;
   // Five 64pt slots overflow small phones (320pt), so shrink to fit.
   const slot = Math.min(MAX_SLOT, Math.floor((width - SIDE_MARGIN * 2 - PAD * 2 - 2) / Math.max(count, 1)));
@@ -65,13 +67,20 @@ function PillTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
           const tab = TABS[route.name];
           if (!tab) return null;
           const focused = state.index === index;
+          const badge = route.name === 'manage' ? waiting : 0;
           const tint = focused ? colors.accent : colors.textMuted;
           return (
             <Pressable
               key={route.key}
               accessibilityRole={tab.action ? 'button' : 'tab'}
               accessibilityState={tab.action ? undefined : { selected: focused }}
-              accessibilityLabel={tab.action ? 'eats, open camera' : tab.label}
+              accessibilityLabel={
+                tab.action
+                  ? 'eats, open camera'
+                  : badge
+                    ? `${tab.label}, ${badge} ${badge === 1 ? 'request' : 'requests'}`
+                    : tab.label
+              }
               onPress={() => {
                 const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
                 if (!focused && !event.defaultPrevented) {
@@ -91,6 +100,13 @@ function PillTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
                   <Text maxFontSizeMultiplier={1.3} style={[styles.label, { color: tint }]} numberOfLines={1}>
                     {tab.label}
                   </Text>
+                  {badge ? (
+                    <View style={styles.badge}>
+                      <Text maxFontSizeMultiplier={1.2} style={styles.badgeText}>
+                        {badge > 9 ? '9+' : badge}
+                      </Text>
+                    </View>
+                  ) : null}
                 </>
               )}
             </Pressable>
@@ -136,6 +152,24 @@ const useStyles = makeStyles((c) => ({
     fontFamily: fonts.semibold,
     fontSize: 10,
     letterSpacing: 0.1,
+  },
+  badge: {
+    position: 'absolute',
+    top: 2,
+    left: '50%',
+    marginLeft: 5,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: c.accent,
+  },
+  badgeText: {
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    color: c.onAccent,
   },
   action: {
     width: 42,

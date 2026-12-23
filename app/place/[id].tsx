@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -15,16 +15,17 @@ import {
   PersonRow,
   ScoreBadge,
   Section,
+  SectionTitle,
   StackHeader,
   shortAddress,
 } from '@/components/recs/kit';
 import { RateSheet } from '@/components/recs/RateSheet';
-import { ReviewCard } from '@/components/recs/ReviewCard';
+import { ReviewCard, type ReviewCardData } from '@/components/recs/ReviewCard';
 import { SendRecSheet } from '@/components/recs/SendRecSheet';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Screen } from '@/components/ui/Screen';
+import { Screen, ScreenList } from '@/components/ui/Screen';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
@@ -70,7 +71,7 @@ export default function PlaceScreen() {
     new Map()
   );
   const [viewing, setViewing] = useState<ViewerPhoto | null>(null);
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const listRef = useRef<FlatList<ReviewCardData>>(null);
   const reviewsY = useRef<number | null>(null);
   const scrolledTo = useRef<string | null>(null);
   const [ratings, setRatings] = useState<SpotRating[]>([]);
@@ -127,14 +128,30 @@ export default function PlaceScreen() {
         ? [...(detail?.reviews ?? [])].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
         : detail?.reviews ?? [];
     const lead = focusReview ? all.find((r) => r.id === focusReview) : undefined;
-    return lead ? [lead, ...all.filter((r) => r !== lead)] : all;
+    return (lead ? [lead, ...all.filter((r) => r !== lead)] : all).map(
+      (r): ReviewCardData => ({
+        id: r.id,
+        userId: r.user_id,
+        username: r.profile.username,
+        displayName: r.profile.display_name,
+        avatarUrl: r.profile.avatar_url,
+        score: r.score,
+        body: r.body,
+        photos: r.photos,
+        dishes: r.dishes,
+        vibes: r.vibes,
+        createdAt: r.created_at,
+        mine: r.mine,
+        foodie: r.foodie,
+      })
+    );
   }, [detail, focusReview, reviewSort]);
 
   const jumpToReview = useCallback(() => {
     if (!focusReview || scrolledTo.current === focusReview || reviewsY.current === null) return;
     if (!detail?.reviews.some((r) => r.id === focusReview)) return;
     scrolledTo.current = focusReview;
-    scrollRef.current?.scrollTo({ y: Math.max(0, reviewsY.current - space.md), animated: true });
+    listRef.current?.scrollToOffset({ offset: Math.max(0, reviewsY.current - space.md), animated: true });
   }, [detail, focusReview]);
 
   useEffect(() => {
@@ -232,14 +249,18 @@ export default function PlaceScreen() {
     }
   }
 
-  function writeReview(score?: number | null) {
-    if (!id) return;
-    buzz.tick();
-    router.push({
-      pathname: '/review/[placeId]',
-      params: typeof score === 'number' ? { placeId: id, score: String(score) } : { placeId: id },
-    });
-  }
+  const writeReview = useCallback(
+    (score?: number | null) => {
+      if (!id) return;
+      buzz.tick();
+      router.push({
+        pathname: '/review/[placeId]',
+        params: typeof score === 'number' ? { placeId: id, score: String(score) } : { placeId: id },
+      });
+    },
+    [id]
+  );
+  const editReview = useCallback(() => writeReview(), [writeReview]);
 
   if (detail === undefined) return <PlaceSkeleton />;
 
@@ -272,10 +293,16 @@ export default function PlaceScreen() {
   };
 
   return (
-    <Screen
-      scroll
-      scrollRef={scrollRef}
-      contentStyle={styles.content}
+    <ScreenList
+      listRef={listRef}
+      data={reviews}
+      keyExtractor={(r) => r.id}
+      initialNumToRender={4}
+      renderItem={({ item, index }) => (
+        <ReviewCard review={item} first={index === 0} onEdit={editReview} onHidden={load} />
+      )}
+      contentStyle={styles.page}
+      gap={space.xl}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -287,322 +314,299 @@ export default function PlaceScreen() {
           }}
         />
       }
-    >
-      <StackHeader
-        title={place.name.toLowerCase()}
-        subtitle={subtitle}
-        right={
-          <>
-            <IconButton ios="paperplane" md="send" label="send to foodies" onPress={() => setSendOpen(true)} />
-            <IconButton
-              ios={stats.want ? 'bookmark.fill' : 'bookmark'}
-              md="bookmark"
-              label={stats.want ? 'remove from want to try' : 'want to try'}
-              active={stats.want}
-              onPress={toggleWant}
-            />
-          </>
-        }
-      />
-
-      <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.scores}>
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel={myScore === null ? 'rate this spot' : `your score ${formatScore(myScore)}, change it`}
-          pressedScale={0.96}
-          onPress={() => {
-            buzz.tick();
-            setRateOpen(true);
-          }}
-          style={styles.scoreCol}
-        >
-          {myScore === null ? (
-            <View style={styles.rateCircle}>
-              <Icon ios="plus" md="add" size={22} color={colors.accent} />
-            </View>
-          ) : (
-            <ScoreBadge score={myScore} size="lg" />
-          )}
-          <Text style={styles.scoreLabel}>{myScore === null ? 'rate it' : 'you'}</Text>
-          <Text style={styles.scoreSub}>{myScore === null ? 'tap to score' : scoreTier(myScore)}</Text>
-        </PressableScale>
-        <View style={styles.scoreCol}>
-          <ScoreBadge score={circleScore} size="lg" />
-          <Text style={styles.scoreLabel}>circle</Text>
-          <Text style={styles.scoreSub}>
-            {stats.circle_count
-              ? `${stats.circle_count} ${stats.circle_count === 1 ? 'foodie' : 'foodies'}`
-              : 'no foodies yet'}
-          </Text>
-        </View>
-        <View style={styles.scoreCol}>
-          <ScoreBadge score={avgScore} size="lg" />
-          <Text style={styles.scoreLabel}>everyone</Text>
-          <Text style={styles.scoreSub}>
-            {stats.rating_count
-              ? `${stats.rating_count} ${stats.rating_count === 1 ? 'rating' : 'ratings'}`
-              : 'not rated yet'}
-          </Text>
-        </View>
-      </Animated.View>
-
-      {detail.visit_count > 0 || detail.plate_count > 0 || stats.late_night ? (
-        <View style={styles.statLine}>
-          {detail.visit_count > 0 ? (
-            <Text style={styles.statText}>
-              you&apos;ve been <Text style={styles.statNum}>{detail.visit_count}</Text>{' '}
-              {detail.visit_count === 1 ? 'time' : 'times'}
-            </Text>
-          ) : null}
-          {detail.plate_count > 0 ? (
-            <Text style={styles.statText}>
-              <Text style={styles.statNum}>{detail.plate_count}</Text> {detail.plate_count === 1 ? 'plate' : 'plates'}{' '}
-              posted here
-            </Text>
-          ) : null}
-          {stats.late_night ? (
-            <View style={styles.lateTag}>
-              <Text style={styles.lateText}>🌙 late night grubby</Text>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      {place.vibes?.length ? (
-        <View style={styles.statLine} accessibilityLabel={`good for: ${place.vibes.map(vibeLabel).filter(Boolean).join(', ')}`}>
-          {place.vibes.map((v) => {
-            const label = vibeLabel(v);
-            return label ? (
-              <View key={v} style={styles.lateTag}>
-                <Text style={styles.lateText}>{label}</Text>
-              </View>
-            ) : null;
-          })}
-        </View>
-      ) : null}
-
-      <View style={styles.actions}>
-        <Button
-          label={myReview ? 'edit review' : 'write a review'}
-          icon={<Icon ios="square.and.pencil" md="edit" size={16} color={colors.onAccent} />}
-          onPress={() => writeReview(myScore)}
-          style={styles.flex}
-        />
-        <Button
-          label="save"
-          variant="secondary"
-          icon={<Icon ios="text.badge.plus" md="playlist_add" size={16} color={colors.text} />}
-          onPress={() => {
-            buzz.tick();
-            setListOpen(true);
-          }}
-          style={styles.flex}
-        />
-      </View>
-      <View style={styles.together}>
-        <Button
-          label="start a poll"
-          variant="plain"
-          size="sm"
-          icon={<Text>🗳️</Text>}
-          onPress={() => router.push({ pathname: '/poll/new', params: { place: id } })}
-        />
-        <Button
-          label="make a plan"
-          variant="plain"
-          size="sm"
-          icon={<Text>📅</Text>}
-          onPress={() => router.push({ pathname: '/plan/new', params: { place: id } })}
-        />
-      </View>
-      <ErrorLine text={error} />
-
-      {focus && canShowMap ? (
-        <View style={styles.map}>
-          <PlaceMap focus={focus} pin={{ lat: place.lat, lng: place.lng }} preview style={StyleSheet.absoluteFill} />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`open ${place.name} in maps`}
-            onPress={openMaps}
-            style={StyleSheet.absoluteFill}
+      header={
+        <>
+          <StackHeader
+            title={place.name.toLowerCase()}
+            subtitle={subtitle}
+            right={
+              <>
+                <IconButton ios="paperplane" md="send" label="send to foodies" onPress={() => setSendOpen(true)} />
+                <IconButton
+                  ios={stats.want ? 'bookmark.fill' : 'bookmark'}
+                  md="bookmark"
+                  label={stats.want ? 'remove from want to try' : 'want to try'}
+                  active={stats.want}
+                  onPress={toggleWant}
+                />
+              </>
+            }
           />
-          <View style={styles.mapTag} pointerEvents="none">
-            <Icon ios="arrow.up.right" md="north_east" size={12} color={colors.text} />
-            <Text style={styles.mapTagText}>open in maps</Text>
-          </View>
-        </View>
-      ) : (
-        <Button
-          label="open in maps"
-          variant="secondary"
-          icon={<Icon ios="map" md="map" size={16} color={colors.text} />}
-          onPress={openMaps}
-        />
-      )}
 
-      {detail.dishes.length ? (
-        <Section label="what to order">
-          <View style={styles.dishes}>
-            {detail.dishes.map((dish, i) => (
-              <View key={dish.name} style={[styles.dish, i === 0 && styles.dishTop]}>
-                <Text style={[styles.dishText, i === 0 && styles.dishTextTop]}>{dish.name}</Text>
-                {dish.count > 1 ? (
-                  <Text style={[styles.dishCount, i === 0 && styles.dishTextTop]}>×{dish.count}</Text>
-                ) : null}
-              </View>
-            ))}
-          </View>
-        </Section>
-      ) : null}
-
-      {detail.want_foodies.length ? (
-        <Section label="your circle">
-          <Card>
-            <View style={styles.wantRow}>
-              <AvatarStack people={detail.want_foodies} />
-              <Text style={styles.wantText} numberOfLines={2}>
-                {wantLine(detail.want_foodies)}
+          <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.scores}>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={myScore === null ? 'rate this spot' : `your score ${formatScore(myScore)}, change it`}
+              pressedScale={0.96}
+              onPress={() => {
+                buzz.tick();
+                setRateOpen(true);
+              }}
+              style={styles.scoreCol}
+            >
+              {myScore === null ? (
+                <View style={styles.rateCircle}>
+                  <Icon ios="plus" md="add" size={22} color={colors.accent} />
+                </View>
+              ) : (
+                <ScoreBadge score={myScore} size="lg" />
+              )}
+              <Text style={styles.scoreLabel}>{myScore === null ? 'rate it' : 'you'}</Text>
+              <Text style={styles.scoreSub}>{myScore === null ? 'tap to score' : scoreTier(myScore)}</Text>
+            </PressableScale>
+            <View style={styles.scoreCol}>
+              <ScoreBadge score={circleScore} size="lg" />
+              <Text style={styles.scoreLabel}>circle</Text>
+              <Text style={styles.scoreSub}>
+                {stats.circle_count
+                  ? `${stats.circle_count} ${stats.circle_count === 1 ? 'foodie' : 'foodies'}`
+                  : 'no foodies yet'}
               </Text>
             </View>
-          </Card>
-        </Section>
-      ) : null}
+            <View style={styles.scoreCol}>
+              <ScoreBadge score={avgScore} size="lg" />
+              <Text style={styles.scoreLabel}>everyone</Text>
+              <Text style={styles.scoreSub}>
+                {stats.rating_count
+                  ? `${stats.rating_count} ${stats.rating_count === 1 ? 'rating' : 'ratings'}`
+                  : 'not rated yet'}
+              </Text>
+            </View>
+          </Animated.View>
 
-      {othersRated.length ? (
-        <Section
-          label={`ratings · ${othersRated.length}`}
-          action={othersRated.length > RATINGS_SHOWN ? (allRatings ? 'show less' : 'see all') : undefined}
-          onAction={() => setAllRatings((v) => !v)}
-        >
-          <Card>
-            {(allRatings ? othersRated : othersRated.slice(0, RATINGS_SHOWN)).map((r, i) => (
-              <PersonRow
-                key={r.user.id}
-                profile={r.user}
-                first={i === 0}
-                meta={r.foodie ? `foodie · ${scoreTier(r.score)}` : scoreTier(r.score)}
-                right={<ScoreBadge score={r.score} size="sm" />}
-              />
-            ))}
-          </Card>
-        </Section>
-      ) : null}
-
-      {detail.my_visits.length || history.length > 1 ? (
-        <Section label="your visits">
-          {history.length > 1 ? (
-            <View style={styles.history} accessibilityLabel="your score over time">
-              {history.map((h, i) => (
-                <View key={`${h.rated_at}-${i}`} style={styles.historyItem}>
-                  {i > 0 ? <Icon ios="arrow.right" md="arrow_forward" size={11} color={colors.textFaint} /> : null}
-                  <View style={styles.historyPill}>
-                    <Text style={styles.historyScore}>{formatScore(h.score)}</Text>
-                    <Text style={styles.historyDate}>{shortDate(h.rated_at)}</Text>
-                  </View>
+          {detail.visit_count > 0 || detail.plate_count > 0 || stats.late_night ? (
+            <View style={styles.statLine}>
+              {detail.visit_count > 0 ? (
+                <Text style={styles.statText}>
+                  you&apos;ve been <Text style={styles.statNum}>{detail.visit_count}</Text>{' '}
+                  {detail.visit_count === 1 ? 'time' : 'times'}
+                </Text>
+              ) : null}
+              {detail.plate_count > 0 ? (
+                <Text style={styles.statText}>
+                  <Text style={styles.statNum}>{detail.plate_count}</Text> {detail.plate_count === 1 ? 'plate' : 'plates'}{' '}
+                  posted here
+                </Text>
+              ) : null}
+              {stats.late_night ? (
+                <View style={styles.lateTag}>
+                  <Text style={styles.lateText}>🌙 late night grubby</Text>
                 </View>
-              ))}
+              ) : null}
             </View>
           ) : null}
-          {detail.my_visits.length ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.plates}>
-              {detail.my_visits.map((v) => {
-                const uri = plates.get(v.food_path);
-                const small = plates.get(thumbPath(v.food_path)) ?? uri;
-                return (
-                  <PressableScale
-                    key={v.id}
-                    accessibilityRole="imagebutton"
-                    accessibilityLabel={`open your plate from ${shortDate(v.eaten_on)}`}
-                    disabled={!uri}
-                    pressedScale={0.96}
-                    onPress={() => openVisit(v)}
-                    style={styles.plateWrap}
-                  >
-                    <Image
-                      source={small ? signedSource(small) : undefined}
-                      style={styles.plate}
-                      contentFit="cover"
-                      transition={imageFade(160)}
-                      recyclingKey={v.id}
-                    />
-                    <Text style={styles.plateDate}>{shortDate(v.eaten_on)}</Text>
-                  </PressableScale>
-                );
-              })}
-            </ScrollView>
-          ) : null}
-        </Section>
-      ) : null}
 
-      <View
-        onLayout={(e) => {
-          reviewsY.current = e.nativeEvent.layout.y;
-          jumpToReview();
-        }}
-      >
-        <Section
-          label={`reviews${detail.reviews.length ? ` · ${detail.reviews.length}` : ''}`}
-          action={myReview ? undefined : 'write one'}
-          onAction={() => writeReview(myScore)}
-        >
-          {reviews.length > 1 ? (
-            <View style={styles.sortRow}>
-              {(['top', 'new'] as const).map((s) => (
-                <PressableScale
-                  key={s}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: reviewSort === s }}
-                  accessibilityLabel={s === 'top' ? 'most helpful first' : 'newest first'}
-                  hitSlop={8}
-                  onPress={() => {
-                    buzz.tick();
-                    setReviewSort(s);
-                  }}
-                >
-                  <Text style={[styles.sortText, reviewSort === s && styles.sortOn]}>
-                    {s === 'top' ? 'most helpful' : 'newest'}
-                  </Text>
-                </PressableScale>
-              ))}
+          {place.vibes?.length ? (
+            <View style={styles.statLine} accessibilityLabel={`good for: ${place.vibes.map(vibeLabel).filter(Boolean).join(', ')}`}>
+              {place.vibes.map((v) => {
+                const label = vibeLabel(v);
+                return label ? (
+                  <View key={v} style={styles.lateTag}>
+                    <Text style={styles.lateText}>{label}</Text>
+                  </View>
+                ) : null;
+              })}
             </View>
           ) : null}
-          {reviews.length ? (
-            <Card>
-              {reviews.map((r, i) => (
-                <ReviewCard
-                  key={r.id}
-                  first={i === 0}
-                  onEdit={r.mine ? () => writeReview() : undefined}
-                  onHidden={load}
-                  review={{
-                    id: r.id,
-                    userId: r.user_id,
-                    username: r.profile.username,
-                    displayName: r.profile.display_name,
-                    avatarUrl: r.profile.avatar_url,
-                    score: r.score,
-                    body: r.body,
-                    photos: r.photos,
-                    dishes: r.dishes,
-                    vibes: r.vibes,
-                    createdAt: r.created_at,
-                    mine: r.mine,
-                    foodie: r.foodie,
-                  }}
-                />
-              ))}
-            </Card>
+
+          <View style={styles.actions}>
+            <Button
+              label={myReview ? 'edit review' : 'write a review'}
+              icon={<Icon ios="square.and.pencil" md="edit" size={16} color={colors.onAccent} />}
+              onPress={() => writeReview(myScore)}
+              style={styles.flex}
+            />
+            <Button
+              label="save"
+              variant="secondary"
+              icon={<Icon ios="text.badge.plus" md="playlist_add" size={16} color={colors.text} />}
+              onPress={() => {
+                buzz.tick();
+                setListOpen(true);
+              }}
+              style={styles.flex}
+            />
+          </View>
+          <View style={styles.together}>
+            <Button
+              label="start a poll"
+              variant="plain"
+              size="sm"
+              icon={<Text>🗳️</Text>}
+              onPress={() => router.push({ pathname: '/poll/new', params: { place: id } })}
+            />
+            <Button
+              label="make a plan"
+              variant="plain"
+              size="sm"
+              icon={<Text>📅</Text>}
+              onPress={() => router.push({ pathname: '/plan/new', params: { place: id } })}
+            />
+          </View>
+          <ErrorLine text={error} />
+
+          {focus && canShowMap ? (
+            <View style={styles.map}>
+              <PlaceMap focus={focus} pin={{ lat: place.lat, lng: place.lng }} preview style={StyleSheet.absoluteFill} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`open ${place.name} in maps`}
+                onPress={openMaps}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={styles.mapTag} pointerEvents="none">
+                <Icon ios="arrow.up.right" md="north_east" size={12} color={colors.text} />
+                <Text style={styles.mapTagText}>open in maps</Text>
+              </View>
+            </View>
           ) : (
-            <EmptyNote
-              ios="text.bubble"
-              md="rate_review"
-              title="no reviews yet"
-              body="be the first. a review needs a score and at least two photos."
+            <Button
+              label="open in maps"
+              variant="secondary"
+              icon={<Icon ios="map" md="map" size={16} color={colors.text} />}
+              onPress={openMaps}
             />
           )}
-        </Section>
-      </View>
 
+          {detail.dishes.length ? (
+            <Section label="what to order">
+              <View style={styles.dishes}>
+                {detail.dishes.map((dish, i) => (
+                  <View key={dish.name} style={[styles.dish, i === 0 && styles.dishTop]}>
+                    <Text style={[styles.dishText, i === 0 && styles.dishTextTop]}>{dish.name}</Text>
+                    {dish.count > 1 ? (
+                      <Text style={[styles.dishCount, i === 0 && styles.dishTextTop]}>×{dish.count}</Text>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            </Section>
+          ) : null}
+
+          {detail.want_foodies.length ? (
+            <Section label="your circle">
+              <Card>
+                <View style={styles.wantRow}>
+                  <AvatarStack people={detail.want_foodies} />
+                  <Text style={styles.wantText} numberOfLines={2}>
+                    {wantLine(detail.want_foodies)}
+                  </Text>
+                </View>
+              </Card>
+            </Section>
+          ) : null}
+
+          {othersRated.length ? (
+            <Section
+              label={`ratings · ${othersRated.length}`}
+              action={othersRated.length > RATINGS_SHOWN ? (allRatings ? 'show less' : 'see all') : undefined}
+              onAction={() => setAllRatings((v) => !v)}
+            >
+              <Card>
+                {(allRatings ? othersRated : othersRated.slice(0, RATINGS_SHOWN)).map((r, i) => (
+                  <PersonRow
+                    key={r.user.id}
+                    profile={r.user}
+                    first={i === 0}
+                    meta={r.foodie ? `foodie · ${scoreTier(r.score)}` : scoreTier(r.score)}
+                    right={<ScoreBadge score={r.score} size="sm" />}
+                  />
+                ))}
+              </Card>
+            </Section>
+          ) : null}
+
+          {detail.my_visits.length || history.length > 1 ? (
+            <Section label="your visits">
+              {history.length > 1 ? (
+                <View style={styles.history} accessibilityLabel="your score over time">
+                  {history.map((h, i) => (
+                    <View key={`${h.rated_at}-${i}`} style={styles.historyItem}>
+                      {i > 0 ? <Icon ios="arrow.right" md="arrow_forward" size={11} color={colors.textFaint} /> : null}
+                      <View style={styles.historyPill}>
+                        <Text style={styles.historyScore}>{formatScore(h.score)}</Text>
+                        <Text style={styles.historyDate}>{shortDate(h.rated_at)}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {detail.my_visits.length ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.plates}>
+                  {detail.my_visits.map((v) => {
+                    const uri = plates.get(v.food_path);
+                    const small = plates.get(thumbPath(v.food_path)) ?? uri;
+                    return (
+                      <PressableScale
+                        key={v.id}
+                        accessibilityRole="imagebutton"
+                        accessibilityLabel={`open your plate from ${shortDate(v.eaten_on)}`}
+                        disabled={!uri}
+                        pressedScale={0.96}
+                        onPress={() => openVisit(v)}
+                        style={styles.plateWrap}
+                      >
+                        <Image
+                          source={small ? signedSource(small) : undefined}
+                          style={styles.plate}
+                          contentFit="cover"
+                          transition={imageFade(160)}
+                          recyclingKey={v.id}
+                        />
+                        <Text style={styles.plateDate}>{shortDate(v.eaten_on)}</Text>
+                      </PressableScale>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
+            </Section>
+          ) : null}
+
+          <View
+            style={styles.reviewsHead}
+            onLayout={(e) => {
+              reviewsY.current = e.nativeEvent.layout.y;
+              jumpToReview();
+            }}
+          >
+            <SectionTitle
+              label={`reviews${reviews.length ? ` · ${reviews.length}` : ''}`}
+              action={myReview ? undefined : 'write one'}
+              onAction={() => writeReview(myScore)}
+            />
+            {reviews.length > 1 ? (
+              <View style={styles.sortRow}>
+                {(['top', 'new'] as const).map((s) => (
+                  <PressableScale
+                    key={s}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: reviewSort === s }}
+                    accessibilityLabel={s === 'top' ? 'most helpful first' : 'newest first'}
+                    hitSlop={8}
+                    onPress={() => {
+                      buzz.tick();
+                      setReviewSort(s);
+                    }}
+                  >
+                    <Text style={[styles.sortText, reviewSort === s && styles.sortOn]}>
+                      {s === 'top' ? 'most helpful' : 'newest'}
+                    </Text>
+                  </PressableScale>
+                ))}
+              </View>
+            ) : null}
+            {!reviews.length ? (
+              <EmptyNote
+                ios="text.bubble"
+                md="rate_review"
+                title="no reviews yet"
+                body="be the first. a review needs a score and at least two photos."
+              />
+            ) : null}
+          </View>
+        </>
+      }
+    >
       <RateSheet
         open={rateOpen}
         name={place.name}
@@ -626,7 +630,7 @@ export default function PlaceScreen() {
         </>
       ) : null}
       <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
-    </Screen>
+    </ScreenList>
   );
 }
 
@@ -682,6 +686,12 @@ function PlaceSkeleton() {
 }
 
 const useStyles = makeStyles((c) => ({
+  page: {
+    paddingTop: space.sm,
+  },
+  reviewsHead: {
+    gap: space.xs,
+  },
   content: {
     paddingTop: space.sm,
     gap: space.xl,

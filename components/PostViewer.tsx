@@ -24,7 +24,7 @@ import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useSafetySheet } from '@/components/SafetySheet';
 import { useAuth } from '@/contexts/AuthContext';
-import { songPreviewsSupported, useSongFocus } from '@/contexts/SongPreviewContext';
+import { useSongFocus } from '@/contexts/SongPreviewContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { gutter, maxContentWidth, space, type } from '@/constants/theme';
 import { confirmDestructive } from '@/lib/confirm';
@@ -32,8 +32,12 @@ import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { clockTime, plateMeal } from '@/lib/meals';
 import { leavePlateTag } from '@/lib/plates';
+import { prefetchPhotos } from '@/lib/prefetchPhotos';
 import { revealDelta } from '@/lib/reveal';
 import type { Post, PostWithPhotos, ResponseAction } from '@/lib/types';
+
+/** How many plates past the one on screen have their photos loaded ahead. */
+const PLATES_AHEAD = 3;
 
 export function PostViewer({
   posts,
@@ -131,6 +135,14 @@ export function PostViewer({
   const open = !!startId && plates.some((post) => post.id === startId);
   useSongFocus(songOwner, plates.find((post) => post.id === visibleId)?.apple_music_url, open);
 
+  // The next plates' photos load while you look at this one, so they're there when you scroll.
+  useEffect(() => {
+    if (!open) return;
+    const at = plates.findIndex((post) => post.id === visibleId);
+    if (at < 0) return;
+    prefetchPhotos(plates.slice(at + 1, at + 1 + PLATES_AHEAD).flatMap((post) => [post.foodUrl, post.selfieUrl]));
+  }, [open, plates, visibleId]);
+
   const scrollIntoView = useCallback((target: HostInstance) => {
     const viewport = listRef.current?.getNativeScrollRef();
     if (!viewport) return;
@@ -224,7 +236,7 @@ export function PostViewer({
           onScroll={(event) => {
             offsetRef.current = event.nativeEvent.contentOffset.y;
           }}
-          onViewableItemsChanged={songPreviewsSupported ? onViewable : undefined}
+          onViewableItemsChanged={onViewable}
           viewabilityConfig={viewability}
           scrollEventThrottle={16}
           contentContainerStyle={[styles.list, { paddingBottom: Math.max(insets.bottom, 24) + 12 }]}

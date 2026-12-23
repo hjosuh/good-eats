@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Card, EmptyNote, ErrorLine, Section, StackHeader } from '@/components/recs/kit';
+import { markContactsTipSeen } from '@/components/FirstRunCard';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -15,16 +16,18 @@ import { motion, space, type } from '@/constants/theme';
 import { findFriendsInContacts, findableByPhone, setFindableByPhone } from '@/lib/contacts';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
+import { homeRoute, setWelcoming } from '@/lib/invite';
 import { requestFoodie, type MiniProfile } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
 
 type Link = 'foodies' | 'sent' | 'incoming';
 
-/** Finds people from your contacts who are already on Good Eats. */
+/** Finds people from your contacts who are already on Good Eats. Also the last step of sign-up (`welcome`). */
 export default function FindFriendsScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const { user } = useAuth();
+  const welcome = useLocalSearchParams<{ welcome?: string }>().welcome === '1';
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ checked: number; matches: MiniProfile[] } | null>(null);
   const [denied, setDenied] = useState(false);
@@ -51,6 +54,12 @@ export default function FindFriendsScreen() {
     setLinks(next);
   }, [user]);
 
+  function finish(toCircle = false) {
+    buzz.tick();
+    setWelcoming(false);
+    router.replace(toCircle ? '/(tabs)/manage' : homeRoute());
+  }
+
   async function check() {
     if (!user || busy) return;
     buzz.tick();
@@ -62,6 +71,7 @@ export default function FindFriendsScreen() {
         setDenied(true);
         return;
       }
+      if (welcome) markContactsTipSeen(user.id);
       await loadLinks();
       setResult({ checked: found.checked, matches: found.matches });
       buzz.success();
@@ -104,7 +114,14 @@ export default function FindFriendsScreen() {
 
   return (
     <Screen scroll contentStyle={styles.content}>
-      <StackHeader title="find friends" subtitle="see who from your contacts is already on good eats." />
+      {welcome ? (
+        <View style={styles.welcome}>
+          <Text style={styles.welcomeTitle}>find your friends</Text>
+          <Text style={styles.body}>good eats is better together. see who from your contacts is already here.</Text>
+        </View>
+      ) : (
+        <StackHeader title="find friends" subtitle="see who from your contacts is already on good eats." />
+      )}
 
       {Platform.OS === 'web' ? (
         <EmptyNote ios="iphone" md="smartphone" title="open good eats on your phone to check your contacts" />
@@ -131,7 +148,7 @@ export default function FindFriendsScreen() {
           title="none of your contacts are here yet"
           body="invite a friend from the circle tab and you'll see each other's plates."
           action="invite a foodie"
-          onAction={() => router.replace('/(tabs)/manage')}
+          onAction={() => (welcome ? finish(true) : router.replace('/(tabs)/manage'))}
         />
       ) : (
         <Animated.View entering={FadeIn.duration(motion.enter)}>
@@ -182,6 +199,14 @@ export default function FindFriendsScreen() {
 
       <ErrorLine text={error} />
 
+      {welcome ? (
+        <Button
+          label={result ? 'continue' : 'skip for now'}
+          variant={result ? 'primary' : 'secondary'}
+          onPress={() => finish()}
+        />
+      ) : null}
+
       {findable !== null ? (
         <Card style={styles.setting}>
           <View style={styles.settingText}>
@@ -200,6 +225,14 @@ export default function FindFriendsScreen() {
 const useStyles = makeStyles((c) => ({
   content: {
     gap: space.xl,
+  },
+  welcome: {
+    gap: space.sm,
+    paddingTop: space.xl,
+  },
+  welcomeTitle: {
+    ...type.display,
+    color: c.text,
   },
   intro: {
     paddingVertical: space.lg,

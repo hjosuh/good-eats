@@ -17,6 +17,7 @@ import { motion, radii, space, type } from '@/constants/theme';
 import { copyText } from '@/lib/clipboard';
 import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
+import { dropRequest, refreshRequests } from '@/lib/foodieRequests';
 import { buzz } from '@/lib/haptics';
 import { inviteLink, inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
 import { peopleYouMayKnow, removeFoodie, tasteMatches, type Suggestion } from '@/lib/recs';
@@ -79,13 +80,14 @@ export default function CircleScreen() {
   useFocusEffect(
     useCallback(() => {
       load();
+      if (user) refreshRequests(user.id);
       tasteMatches().then(
         (rows) => setMatches(new Map(rows.map((m) => [m.user_id, Math.round(m.match)]))),
         () => undefined
       );
       // Refreshed per visit rather than after each add, so a row you just added stays put showing "requested".
       peopleYouMayKnow(SUGGESTIONS).then(setSuggestions, () => setSuggestions((s) => s ?? []));
-    }, [load])
+    }, [load, user])
   );
 
   // An opened invite link fills in the foodie who sent it.
@@ -180,6 +182,7 @@ export default function CircleScreen() {
     setRows((current) =>
       current.map((r) => (r.id === row.id ? { ...r, status: 'accepted', updated_at: new Date().toISOString() } : r))
     );
+    dropRequest(row.id);
     buzz.success();
     const { error: acceptError } = await supabase
       .from('friendships')
@@ -189,6 +192,7 @@ export default function CircleScreen() {
       setRows((current) => current.map((r) => (r.id === row.id ? row : r)));
       buzz.error();
       setError(acceptError.message.toLowerCase());
+      if (user) refreshRequests(user.id);
       return;
     }
     load();
@@ -198,6 +202,7 @@ export default function CircleScreen() {
     loadRequest.current += 1;
     setError(null);
     setRows((current) => current.filter((r) => r.id !== row.id));
+    dropRequest(row.id);
     buzz.tick();
     const { error: declineError } = await supabase
       .from('friendships')
@@ -208,6 +213,7 @@ export default function CircleScreen() {
       setRows((current) => [...current, row]);
       buzz.error();
       setError(declineError.message.toLowerCase());
+      if (user) refreshRequests(user.id);
       return;
     }
     load();

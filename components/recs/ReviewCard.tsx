@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -37,13 +37,7 @@ export type ReviewCardData = {
 
 const PHOTO_GAP = 3;
 
-export function ReviewCard({
-  review,
-  first,
-  onEdit,
-  onHidden,
-  linkAuthor = true,
-}: {
+type ReviewCardProps = {
   review: ReviewCardData;
   first?: boolean;
   onEdit?: () => void;
@@ -51,7 +45,26 @@ export function ReviewCard({
   onHidden?: () => void;
   /** Off on the author's own profile, where their name would just open the same page again. */
   linkAuthor?: boolean;
-}) {
+};
+
+/** Skips redrawing when nothing in the review changed. Reloads build new objects, so the contents are compared. */
+export const ReviewCard = memo(
+  ReviewCardView,
+  (a, b) =>
+    a.first === b.first &&
+    a.onEdit === b.onEdit &&
+    a.onHidden === b.onHidden &&
+    a.linkAuthor === b.linkAuthor &&
+    (a.review === b.review || JSON.stringify(a.review) === JSON.stringify(b.review))
+);
+
+function ReviewCardView({
+  review,
+  first,
+  onEdit,
+  onHidden,
+  linkAuthor = true,
+}: ReviewCardProps) {
   const styles = useStyles();
   const { colors } = useTheme();
   const column = useContentWidth() - gutter * 2;

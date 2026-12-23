@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -7,6 +7,7 @@ import { PostViewer } from '@/components/PostViewer';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
+import { ScreenList } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
@@ -22,6 +23,12 @@ import type { PostWithPhotos } from '@/lib/types';
 import { signedSource } from '@/lib/imageSource';
 
 type Month = { date: string; posts: PostWithPhotos[] };
+/** What the list draws: a month's title and its photos three to a row, or a whole calendar month. */
+type Row =
+  | { kind: 'month'; key: string; month: Month }
+  | { kind: 'plates'; key: string; plates: (PostWithPhotos | null)[] }
+  | { kind: 'calendar'; key: string; month: Month };
+const NO_ROWS: Row[] = [];
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 function chunkRows<T>(items: T[], size: number): (T | null)[][] {
@@ -34,12 +41,19 @@ function chunkRows<T>(items: T[], size: number): (T | null)[][] {
   return rows;
 }
 
+/** Your plates by month, as a full screen: `header` (who you are) scrolls above them and `footer` below. */
 export function PlateArchive({
+  header,
+  title,
+  footer,
   userId,
   authorName,
   authorAvatar,
   onTotal,
 }: {
+  header: ReactNode;
+  title: ReactNode;
+  footer?: ReactNode;
   userId: string;
   authorName: string;
   authorAvatar?: string | null;
@@ -57,7 +71,7 @@ export function PlateArchive({
   const [selected, setSelected] = useState<string | null>(null);
   const generation = useRef(0);
   const monthsRef = useRef<Month[]>([]);
-  const posts = months.flatMap((month) => month.posts);
+  const posts = useMemo(() => months.flatMap((month) => month.posts), [months]);
   const lastMonth = months.at(-1)?.date;
   const hasOlder = !!(oldest && lastMonth && oldest < lastMonth);
   const today = localDate();
@@ -162,252 +176,106 @@ export function PlateArchive({
     }
   }
 
-  function openPost(id: string) {
+  const openPost = useCallback((id: string) => {
     buzz.tick();
     setSelected(id);
-  }
+  }, []);
 
-  function addPlate(date: string) {
-    buzz.tick();
-    router.push({ pathname: '/capture', params: { date } });
-  }
+  const rows = useMemo(
+    () =>
+      months.flatMap((month): Row[] => {
+        if (mode === 'calendar') return [{ kind: 'calendar', key: month.date, month }];
+        if (!month.posts.length) return [];
+        return [
+          { kind: 'month', key: month.date, month },
+          ...chunkRows(month.posts, 3).map(
+            (plates, i): Row => ({ kind: 'plates', key: `${month.date}-row-${i}`, plates })
+          ),
+        ];
+      }),
+    [months, mode]
+  );
 
   return (
-    <View style={styles.wrap}>
-      <View style={styles.modeBar}>
-        <Segmented
-          options={[
-            { value: 'memories', label: 'memories' },
-            { value: 'calendar', label: 'calendar' },
-          ]}
-          value={mode}
-          onChange={setMode}
-        />
-        {mode === 'calendar' ? <Text style={styles.hint}>tap an empty day to add a meal you missed</Text> : null}
-      </View>
-
-      {firstLoad ? (
-        <ArchiveSkeleton mode={mode} />
-      ) : (
-        months.map((month) => {
-          if (mode === 'memories' && !month.posts.length) return null;
-
-          const byDay = new Map<string, PostWithPhotos[]>();
-          for (const post of month.posts) {
-            const day = byDay.get(post.eaten_on) ?? [];
-            day.push(post);
-            byDay.set(post.eaten_on, day);
-          }
-
-          if (mode === 'memories') {
-            const rows = chunkRows(month.posts, 3);
-            return (
-              <View key={month.date} style={styles.monthSection}>
-                <View style={styles.monthHeader}>
-                  <Text style={styles.monthTitle}>{monthLabel(month.date)}</Text>
-                  <Text style={styles.monthMeta}>
-                    {month.posts.length} {month.posts.length === 1 ? 'plate' : 'plates'}
-                  </Text>
-                </View>
-
-                <View style={styles.memoryRows}>
-                  {rows.map((row, rowIndex) => (
-                    <View key={`${month.date}-row-${rowIndex}`} style={styles.memoryRow}>
-                      {row.map((post, colIndex) => {
-                        if (!post) {
-                          return <View key={`spacer-${colIndex}`} style={styles.tileSpacer} />;
-                        }
-                        const withFoodie = post.user_id !== userId;
-                        const hasAttachments = !!(post.location_name || post.apple_music_url || withFoodie);
-                        return (
-                          <PressableScale
-                            key={post.id}
-                            accessibilityRole="button"
-                            accessibilityLabel={`open ${withFoodie ? `${(post.profiles?.display_name || post.profiles?.username || 'a foodie').toLowerCase()}'s ` : ''}plate from ${post.eaten_on}${post.caption ? `: ${post.caption}` : ''}`}
-                            pressedScale={0.96}
-                            onPress={() => openPost(post.id)}
-                            style={styles.tile}
-                          >
-                            <Image
-                              source={post.foodThumbUrl || post.foodUrl ? signedSource((post.foodThumbUrl || post.foodUrl)!) : null}
-                              style={styles.fill}
-                              contentFit="cover"
-                              transition={imageFade(150)}
-                            />
-                            {post.selfieUrl ? (
-                              <View style={styles.selfieFrame}>
-                                <View style={styles.selfieClip}>
-                                  <Image source={signedSource(post.selfieThumbUrl || post.selfieUrl)} style={styles.fill} contentFit="cover" />
-                                </View>
-                              </View>
-                            ) : null}
-                            <LinearGradient
-                              pointerEvents="none"
-                              colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.68)']}
-                              style={styles.tileGradient}
-                            >
-                              <Text maxFontSizeMultiplier={1.25} style={styles.tileDay}>{Number(post.eaten_on.slice(-2))}</Text>
-                              {hasAttachments ? (
-                                <View style={styles.tilePins}>
-                                  {post.location_name ? (
-                                    <Icon ios="mappin.and.ellipse" md="place" size={11} color="rgba(255,255,255,0.9)" />
-                                  ) : null}
-                                  {post.apple_music_url ? (
-                                    <Icon ios="music.note" md="music_note" size={11} color="rgba(255,255,255,0.9)" />
-                                  ) : null}
-                                  {withFoodie ? (
-                                    <Icon ios="person.2.fill" md="group" size={11} color="rgba(255,255,255,0.9)" />
-                                  ) : null}
-                                </View>
-                              ) : null}
-                            </LinearGradient>
-                          </PressableScale>
-                        );
-                      })}
-                    </View>
-                  ))}
-                </View>
-              </View>
-            );
-          }
-
-          const weeks = chunkRows(calendarDays(month.date), 7);
-
-          return (
-            <View key={month.date} style={styles.calendarMonth}>
-              <View style={styles.monthHeader}>
-                <Text style={styles.monthTitle}>{monthLabel(month.date)}</Text>
-                {month.posts.length > 0 ? (
-                  <Text style={styles.monthMeta}>
-                    {month.posts.length} {month.posts.length === 1 ? 'plate' : 'plates'}
-                  </Text>
-                ) : null}
-              </View>
-
-              <View style={styles.weekdayRow}>
-                {WEEKDAYS.map((day) => (
-                  <Text key={day} style={styles.weekday}>
-                    {day}
-                  </Text>
-                ))}
-              </View>
-
-              <View style={styles.weeksWrap}>
-                {weeks.map((week, weekIndex) => (
-                  <View key={`${month.date}-w-${weekIndex}`} style={styles.weekRow}>
-                    {week.map((date, dayIndex) => {
-                      if (!date) {
-                        return <View key={`blank-${weekIndex}-${dayIndex}`} style={styles.daySlot} />;
-                      }
-
-                      const dayPosts = byDay.get(date) ?? [];
-                      const cover = dayPosts[0];
-                      const dayNum = Number(date.slice(-2));
-                      const isToday = date === today;
-                      const isFuture = date > today;
-
-                      if (!cover) {
-                        if (isFuture) {
-                          return (
-                            <View key={date} style={styles.daySlot}>
-                              <Text maxFontSizeMultiplier={1.25} style={[styles.emptyDayText, styles.futureDayText]}>{dayNum}</Text>
-                            </View>
-                          );
-                        }
-                        return (
-                          <PressableScale
-                            key={date}
-                            accessibilityRole="button"
-                            accessibilityLabel={`add a plate for ${dayLabel(date, today)}`}
-                            pressedScale={0.92}
-                            onPress={() => addPlate(date)}
-                            style={styles.daySlot}
-                          >
-                            <View style={styles.emptyDay}>
-                              <Text maxFontSizeMultiplier={1.25} style={[styles.emptyDayText, isToday && styles.todayEmptyText]}>{dayNum}</Text>
-                              {isToday ? <View style={styles.todayDot} /> : null}
-                            </View>
-                          </PressableScale>
-                        );
-                      }
-
-                      const countText = dayPosts.length > 99 ? '99+' : String(dayPosts.length);
-
-                      return (
-                        <PressableScale
-                          key={date}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${date}, ${dayPosts.length} ${dayPosts.length === 1 ? 'plate' : 'plates'}`}
-                          pressedScale={0.94}
-                          onPress={() => openPost(cover.id)}
-                          style={styles.daySlot}
-                        >
-                          <View style={[styles.dayPhotoFrame, isToday && styles.dayPhotoToday]}>
-                            <Image
-                              source={cover.foodThumbUrl || cover.foodUrl ? signedSource((cover.foodThumbUrl || cover.foodUrl)!) : null}
-                              style={StyleSheet.absoluteFill}
-                              contentFit="cover"
-                              transition={imageFade(150)}
-                            />
-                            <LinearGradient
-                              pointerEvents="none"
-                              colors={['rgba(0,0,0,0.06)', 'rgba(0,0,0,0.42)']}
-                              style={styles.dayScrim}
-                            >
-                              <Text maxFontSizeMultiplier={1.25} style={styles.photoDay}>{dayNum}</Text>
-                            </LinearGradient>
-                          </View>
-                          {dayPosts.length > 1 ? (
-                            <View style={styles.countBadge}>
-                              <Text maxFontSizeMultiplier={1.25} style={styles.countBadgeText}>{countText}</Text>
-                            </View>
-                          ) : null}
-                        </PressableScale>
-                      );
-                    })}
-                  </View>
-                ))}
-              </View>
-            </View>
-          );
-        })
-      )}
-
-      {!firstLoad && !loading && !posts.length && !error ? (
-        <View style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Icon ios="camera.fill" md="photo_camera" color={colors.accent} size={20} />
+    <ScreenList
+      tabbed
+      data={firstLoad ? NO_ROWS : rows}
+      keyExtractor={(row) => row.key}
+      initialNumToRender={mode === 'calendar' ? 2 : 6}
+      renderItem={({ item }) =>
+        item.kind === 'month' ? (
+          <View style={[styles.monthStart, styles.monthRow]}>
+            <MonthHeader month={item.month} />
           </View>
-          <Text style={styles.emptyTitle}>no plates yet</Text>
-          <Text style={styles.meta}>every meal you post becomes a memory here.</Text>
-          <Button
-            label="post a meal"
-            size="sm"
-            onPress={() => router.push('/capture')}
-            style={styles.emptyBtn}
-          />
+        ) : item.kind === 'plates' ? (
+          <PlatesRow plates={item.plates} userId={userId} onOpen={openPost} />
+        ) : (
+          <CalendarMonth month={item.month} today={today} onOpen={openPost} />
+        )
+      }
+      contentStyle={styles.page}
+      gap={space.xl}
+      header={
+        <>
+          {header}
+          <View style={styles.monthSection}>
+            {title}
+            <View style={styles.modeBar}>
+              <Segmented
+                options={[
+                  { value: 'memories', label: 'memories' },
+                  { value: 'calendar', label: 'calendar' },
+                ]}
+                value={mode}
+                onChange={setMode}
+              />
+              {mode === 'calendar' ? <Text style={styles.hint}>tap an empty day to add a meal you missed</Text> : null}
+            </View>
+          </View>
+          {firstLoad ? <ArchiveSkeleton mode={mode} /> : null}
+        </>
+      }
+      footer={
+        <View style={styles.footer}>
+          {!firstLoad && !loading && !posts.length && !error ? (
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIcon}>
+                <Icon ios="camera.fill" md="photo_camera" color={colors.accent} size={20} />
+              </View>
+              <Text style={styles.emptyTitle}>no plates yet</Text>
+              <Text style={styles.meta}>every meal you post becomes a memory here.</Text>
+              <Button
+                label="post a meal"
+                size="sm"
+                onPress={() => router.push('/capture')}
+                style={styles.emptyBtn}
+              />
+            </View>
+          ) : null}
+
+          {error ? (
+            <View style={styles.emptyCard}>
+              <Text accessibilityRole="alert" style={styles.error}>
+                {error}
+              </Text>
+              <Button label="retry plates" size="sm" variant="secondary" onPress={load} />
+            </View>
+          ) : null}
+
+          {!firstLoad && hasOlder ? (
+            <Button
+              label="load older memories"
+              variant="secondary"
+              size="sm"
+              loading={loadingMore}
+              onPress={loadOlder}
+            />
+          ) : null}
+
+          {footer}
         </View>
-      ) : null}
-
-      {error ? (
-        <View style={styles.emptyCard}>
-          <Text accessibilityRole="alert" style={styles.error}>
-            {error}
-          </Text>
-          <Button label="retry plates" size="sm" variant="secondary" onPress={load} />
-        </View>
-      ) : null}
-
-      {!firstLoad && hasOlder ? (
-        <Button
-          label="load older memories"
-          variant="secondary"
-          size="sm"
-          loading={loadingMore}
-          onPress={loadOlder}
-        />
-      ) : null}
-
+      }
+    >
       <PostViewer
         posts={posts}
         startId={selected}
@@ -419,9 +287,206 @@ export function PlateArchive({
         loadingMore={loadingMore}
         error={error}
       />
+    </ScreenList>
+  );
+}
+
+function addPlate(date: string) {
+  buzz.tick();
+  router.push({ pathname: '/capture', params: { date } });
+}
+
+function MonthHeader({ month }: { month: Month }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.monthHeader}>
+      <Text style={styles.monthTitle}>{monthLabel(month.date)}</Text>
+      {month.posts.length ? (
+        <Text style={styles.monthMeta}>
+          {month.posts.length} {month.posts.length === 1 ? 'plate' : 'plates'}
+        </Text>
+      ) : null}
     </View>
   );
 }
+
+/** Three plates side by side, with spacers filling a short last row. */
+const PlatesRow = memo(function PlatesRow({
+  plates,
+  userId,
+  onOpen,
+}: {
+  plates: (PostWithPhotos | null)[];
+  userId: string;
+  onOpen: (id: string) => void;
+}) {
+  const styles = useStyles();
+  return (
+    <View style={styles.memoryRow}>
+      {plates.map((post, colIndex) => {
+        if (!post) {
+          return <View key={`spacer-${colIndex}`} style={styles.tileSpacer} />;
+        }
+        const withFoodie = post.user_id !== userId;
+        const hasAttachments = !!(post.location_name || post.apple_music_url || withFoodie);
+        return (
+          <PressableScale
+            key={post.id}
+            accessibilityRole="button"
+            accessibilityLabel={`open ${withFoodie ? `${(post.profiles?.display_name || post.profiles?.username || 'a foodie').toLowerCase()}'s ` : ''}plate from ${post.eaten_on}${post.caption ? `: ${post.caption}` : ''}`}
+            pressedScale={0.96}
+            onPress={() => onOpen(post.id)}
+            style={styles.tile}
+          >
+            <Image
+              source={post.foodThumbUrl || post.foodUrl ? signedSource((post.foodThumbUrl || post.foodUrl)!) : null}
+              style={styles.fill}
+              contentFit="cover"
+              transition={imageFade(150)}
+            />
+            {post.selfieUrl ? (
+              <View style={styles.selfieFrame}>
+                <View style={styles.selfieClip}>
+                  <Image source={signedSource(post.selfieThumbUrl || post.selfieUrl)} style={styles.fill} contentFit="cover" />
+                </View>
+              </View>
+            ) : null}
+            <LinearGradient
+              pointerEvents="none"
+              colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.68)']}
+              style={styles.tileGradient}
+            >
+              <Text maxFontSizeMultiplier={1.25} style={styles.tileDay}>{Number(post.eaten_on.slice(-2))}</Text>
+              {hasAttachments ? (
+                <View style={styles.tilePins}>
+                  {post.location_name ? (
+                    <Icon ios="mappin.and.ellipse" md="place" size={11} color="rgba(255,255,255,0.9)" />
+                  ) : null}
+                  {post.apple_music_url ? (
+                    <Icon ios="music.note" md="music_note" size={11} color="rgba(255,255,255,0.9)" />
+                  ) : null}
+                  {withFoodie ? (
+                    <Icon ios="person.2.fill" md="group" size={11} color="rgba(255,255,255,0.9)" />
+                  ) : null}
+                </View>
+              ) : null}
+            </LinearGradient>
+          </PressableScale>
+        );
+      })}
+    </View>
+  );
+});
+
+const CalendarMonth = memo(function CalendarMonth({
+  month,
+  today,
+  onOpen,
+}: {
+  month: Month;
+  today: string;
+  onOpen: (id: string) => void;
+}) {
+  const styles = useStyles();
+  const byDay = new Map<string, PostWithPhotos[]>();
+  for (const post of month.posts) {
+    const day = byDay.get(post.eaten_on) ?? [];
+    day.push(post);
+    byDay.set(post.eaten_on, day);
+  }
+  const weeks = chunkRows(calendarDays(month.date), 7);
+
+  return (
+    <View style={[styles.calendarMonth, styles.monthStart]}>
+      <MonthHeader month={month} />
+
+      <View style={styles.weekdayRow}>
+        {WEEKDAYS.map((day) => (
+          <Text key={day} style={styles.weekday}>
+            {day}
+          </Text>
+        ))}
+      </View>
+
+      <View style={styles.weeksWrap}>
+        {weeks.map((week, weekIndex) => (
+          <View key={`${month.date}-w-${weekIndex}`} style={styles.weekRow}>
+            {week.map((date, dayIndex) => {
+              if (!date) {
+                return <View key={`blank-${weekIndex}-${dayIndex}`} style={styles.daySlot} />;
+              }
+
+              const dayPosts = byDay.get(date) ?? [];
+              const cover = dayPosts[0];
+              const dayNum = Number(date.slice(-2));
+              const isToday = date === today;
+              const isFuture = date > today;
+
+              if (!cover) {
+                if (isFuture) {
+                  return (
+                    <View key={date} style={styles.daySlot}>
+                      <Text maxFontSizeMultiplier={1.25} style={[styles.emptyDayText, styles.futureDayText]}>{dayNum}</Text>
+                    </View>
+                  );
+                }
+                return (
+                  <PressableScale
+                    key={date}
+                    accessibilityRole="button"
+                    accessibilityLabel={`add a plate for ${dayLabel(date, today)}`}
+                    pressedScale={0.92}
+                    onPress={() => addPlate(date)}
+                    style={styles.daySlot}
+                  >
+                    <View style={styles.emptyDay}>
+                      <Text maxFontSizeMultiplier={1.25} style={[styles.emptyDayText, isToday && styles.todayEmptyText]}>{dayNum}</Text>
+                      {isToday ? <View style={styles.todayDot} /> : null}
+                    </View>
+                  </PressableScale>
+                );
+              }
+
+              const countText = dayPosts.length > 99 ? '99+' : String(dayPosts.length);
+
+              return (
+                <PressableScale
+                  key={date}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${date}, ${dayPosts.length} ${dayPosts.length === 1 ? 'plate' : 'plates'}`}
+                  pressedScale={0.94}
+                  onPress={() => onOpen(cover.id)}
+                  style={styles.daySlot}
+                >
+                  <View style={[styles.dayPhotoFrame, isToday && styles.dayPhotoToday]}>
+                    <Image
+                      source={cover.foodThumbUrl || cover.foodUrl ? signedSource((cover.foodThumbUrl || cover.foodUrl)!) : null}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
+                      transition={imageFade(150)}
+                    />
+                    <LinearGradient
+                      pointerEvents="none"
+                      colors={['rgba(0,0,0,0.06)', 'rgba(0,0,0,0.42)']}
+                      style={styles.dayScrim}
+                    >
+                      <Text maxFontSizeMultiplier={1.25} style={styles.photoDay}>{dayNum}</Text>
+                    </LinearGradient>
+                  </View>
+                  {dayPosts.length > 1 ? (
+                    <View style={styles.countBadge}>
+                      <Text maxFontSizeMultiplier={1.25} style={styles.countBadgeText}>{countText}</Text>
+                    </View>
+                  ) : null}
+                </PressableScale>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+});
 
 const CALENDAR_SKELETON_WEEKS = chunkRows(Array.from({ length: 35 }, (_, i) => i), 7);
 
@@ -435,7 +500,7 @@ function ArchiveSkeleton({ mode }: { mode: 'memories' | 'calendar' }) {
           <Bone w={112} h={15} />
           <Bone w={48} h={10} />
         </View>
-        <View style={styles.memoryRows}>
+        <View>
           {[0, 1].map((row) => (
             <View key={row} style={styles.memoryRow}>
               {[0, 1, 2].map((col) => (
@@ -474,8 +539,18 @@ function ArchiveSkeleton({ mode }: { mode: 'memories' | 'calendar' }) {
 }
 
 const useStyles = makeStyles((c) => ({
-  wrap: {
+  page: {
+    paddingTop: space.sm,
+  },
+  footer: {
+    paddingTop: space.xl,
     gap: space.xl,
+  },
+  monthStart: {
+    paddingTop: space.xl,
+  },
+  monthRow: {
+    paddingBottom: space.md,
   },
   skeletonHeader: {
     flexDirection: 'row',
@@ -497,7 +572,6 @@ const useStyles = makeStyles((c) => ({
   },
   calendarMonth: {
     gap: space.md,
-    paddingTop: space.xs,
   },
   monthHeader: {
     flexDirection: 'row',
@@ -517,12 +591,10 @@ const useStyles = makeStyles((c) => ({
     fontSize: 12,
     color: c.textFaint,
   },
-  memoryRows: {
-    gap: 3,
-  },
   memoryRow: {
     flexDirection: 'row',
     gap: 3,
+    paddingBottom: 3,
   },
   tile: {
     flex: 1,

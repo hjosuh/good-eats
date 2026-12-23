@@ -567,6 +567,23 @@ export function byCenter<T extends Point>(spots: T[], box: MapBox): T[] {
     .map(({ spot }) => spot);
 }
 
+/** A map box reaching `meters` from a point in each direction. */
+export function boxAround(point: Point, meters: number): MapBox {
+  const lat = meters / 111_320;
+  const lng = lat / Math.max(0.05, Math.cos((point.lat * Math.PI) / 180));
+  return { south: point.lat - lat, north: point.lat + lat, west: point.lng - lng, east: point.lng + lng };
+}
+
+/** The nearest few spots to a point, closest first, leaving out any farther than `meters`. */
+export function closestSpots<T extends Point>(spots: T[], point: Point, count: number, meters: number): T[] {
+  return spots
+    .map((spot) => ({ spot, away: distanceMeters(point, spot) }))
+    .filter(({ away }) => away <= meters)
+    .sort((a, b) => a.away - b.away)
+    .slice(0, count)
+    .map(({ spot }) => spot);
+}
+
 /** Places that sign road distances in miles. */
 const MILE_REGIONS = new Set(['US', 'GB', 'LR', 'MM']);
 const METERS_PER_MILE = 1609.344;

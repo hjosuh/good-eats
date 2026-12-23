@@ -32,20 +32,22 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 /**
- * Where the person is. `open` runs as a screen appears: it asks for permission only the first time and accepts a
+ * Where the person is. `quiet` never asks for permission. `open` runs as a screen appears: it asks for permission only the first time and accepts a
  * recent cached position. `locate` answers a button press: it asks again if it still can and wants a fresh fix.
  */
-export async function userPoint(mode: 'open' | 'locate'): Promise<UserPoint> {
+export async function userPoint(mode: 'quiet' | 'open' | 'locate'): Promise<UserPoint> {
   if (Platform.OS === 'web') return { ok: false, reason: 'unavailable' };
   try {
     let access = await Location.getForegroundPermissionsAsync();
     const mayAsk =
-      access.canAskAgain && (mode === 'locate' || access.status === Location.PermissionStatus.UNDETERMINED);
+      mode !== 'quiet' &&
+      access.canAskAgain &&
+      (mode === 'locate' || access.status === Location.PermissionStatus.UNDETERMINED);
     if (!access.granted && mayAsk) access = await Location.requestForegroundPermissionsAsync();
     if (!access.granted) return { ok: false, reason: access.canAskAgain ? 'denied' : 'blocked' };
 
     const cached = await Location.getLastKnownPositionAsync({ maxAge: RECENT_MS });
-    if (cached && mode === 'open') return { ok: true, point: pointOf(cached) };
+    if (cached && mode !== 'locate') return { ok: true, point: pointOf(cached) };
 
     try {
       const fresh = await within(
@@ -58,5 +60,15 @@ export async function userPoint(mode: 'open' | 'locate'): Promise<UserPoint> {
     }
   } catch {
     return { ok: false, reason: 'unavailable' };
+  }
+}
+
+/** Whether location was never asked for, so one tap can bring up the system prompt. */
+export async function canAskForLocation(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  try {
+    return (await Location.getForegroundPermissionsAsync()).status === Location.PermissionStatus.UNDETERMINED;
+  } catch {
+    return false;
   }
 }

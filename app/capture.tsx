@@ -9,6 +9,7 @@ import { GestureDetector, usePinchGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MealPhoto } from '@/components/MealPhoto';
+import { NearbyChips, useNearbySpots } from '@/components/NearbyChips';
 import { PhotoViewer } from '@/components/PhotoViewer';
 import { PlacePicker } from '@/components/PlacePicker';
 import { SongPicker } from '@/components/SongPicker';
@@ -80,6 +81,8 @@ export default function CaptureScreen() {
   });
   const [pickedMeal, setPickedMeal] = useState<MealSlot | null>(null);
   const [whenOpen, setWhenOpen] = useState(false);
+  // Where you are now says nothing about a meal logged for another day. Starts early, so it's ready by the review.
+  const nearby = useNearbySpots(food !== null && !pickedDay);
   const flash = useSharedValue(0);
   const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }));
   const [zoomRange, setZoomRange] = useState<ZoomRange>(NO_ZOOM);
@@ -344,6 +347,12 @@ export default function CaptureScreen() {
                 onPress={() => setPicker('place')}
                 onClear={() => setPlace(null)}
               />
+              {!place && !pickedDay && !busy ? (
+                <NearbyChips
+                  nearby={nearby}
+                  onPick={({ name, address, lat, lng, ref }) => setPlace({ name, address, lat, lng, ref })}
+                />
+              ) : null}
               <AttachmentRow
                 ios="music.note"
                 md="music_note"
