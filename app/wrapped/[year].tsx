@@ -1,6 +1,6 @@
 // The yearly wrapped: a full-screen story you tap through, one idea a slide, any of which can be shared.
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,7 +14,7 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import { CHROME_BOTTOM, SLIDE_INK, StorySlideView } from '@/components/wrapped/StorySlides';
+import { CHROME_BOTTOM, SLIDE_INK, SLIDE_SETTLED_MS, StorySlideView } from '@/components/wrapped/StorySlides';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useAuth } from '@/contexts/AuthContext';
@@ -50,7 +50,9 @@ export default function WrappedStoryScreen() {
   const [index, setIndex] = useState(0);
   const [holding, setHolding] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [active, setActive] = useState(true);
   const page = useRef<ComponentRef<typeof View>>(null);
+  const shownAt = useRef(0);
   const startAtCard = params.at === 'card';
 
   useEffect(() => {
@@ -77,13 +79,23 @@ export default function WrappedStoryScreen() {
   const ink = slide ? SLIDE_INK[slide] : storyInks.teal;
   const last = index === slides.length - 1;
 
+  useEffect(() => {
+    shownAt.current = Date.now();
+  }, [slide]);
+
+  // Nothing plays while the app is in the background or the phone is locked.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => setActive(state === 'active'));
+    return () => sub.remove();
+  }, []);
+
   const go = useCallback(
     (step: -1 | 1) => setIndex((i) => Math.max(0, Math.min(slides.length - 1, i + step))),
     [slides.length]
   );
   const progress = useStoryTimer({
     index,
-    running: !!slide && !last && !holding && !sharing && !error,
+    running: !!slide && !last && active && !holding && !sharing && !error,
     onDone: () => go(1),
   });
 
@@ -91,6 +103,8 @@ export default function WrappedStoryScreen() {
     setSharing(true);
     setError(null);
     try {
+      const settling = shownAt.current + SLIDE_SETTLED_MS - Date.now();
+      if (settling > 0) await new Promise((resolve) => setTimeout(resolve, settling));
       await shareView(page, 'share your wrapped');
       buzz.success();
     } catch (err) {
@@ -127,6 +141,7 @@ export default function WrappedStoryScreen() {
               delayLongPress={220}
               onLongPress={() => setHolding(true)}
               onPressOut={() => setHolding(false)}
+              disabled={sharing}
               onPress={() => go(-1)}
             />
             <Pressable
@@ -137,6 +152,7 @@ export default function WrappedStoryScreen() {
               delayLongPress={220}
               onLongPress={() => setHolding(true)}
               onPressOut={() => setHolding(false)}
+              disabled={sharing}
               onPress={() => go(1)}
             />
           </View>
@@ -185,7 +201,7 @@ export default function WrappedStoryScreen() {
             </Text>
           ) : null}
           <View style={styles.actions}>
-            {last ? <Pill label="replay" ink={ink} quiet onPress={() => setIndex(0)} /> : null}
+            {last ? <Pill label="replay" ink={ink} quiet disabled={sharing} onPress={() => setIndex(0)} /> : null}
             {Platform.OS !== 'web' ? <Pill label="share" ink={ink} busy={sharing} share onPress={share} /> : null}
           </View>
         </View>
@@ -257,6 +273,7 @@ function Pill({
   ink,
   onPress,
   quiet,
+  disabled,
   busy,
   share,
 }: {
@@ -264,6 +281,7 @@ function Pill({
   ink: StoryInk;
   onPress: () => void;
   quiet?: boolean;
+  disabled?: boolean;
   busy?: boolean;
   share?: boolean;
 }) {
@@ -274,7 +292,7 @@ function Pill({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ busy: !!busy }}
-      disabled={busy}
+      disabled={busy || disabled}
       pressedScale={0.95}
       onPress={() => {
         buzz.tick();

@@ -15,6 +15,8 @@ import type { YearStory } from '@/lib/wrapped';
 /** Room the story's own controls need above and below a slide. */
 const CHROME_TOP = 28;
 export const CHROME_BOTTOM = 76;
+/** By now every slide's entrance has finished (the photo wall's is the longest), so a picture of it is complete. */
+export const SLIDE_SETTLED_MS = 1800;
 
 export const SLIDE_INK: Record<StorySlide, StoryInk> = {
   cover: storyInks.teal,
@@ -476,11 +478,12 @@ function createStyles(ink: StoryInk, width: number) {
     big: { fontFamily: fonts.serifMedium, color: ink.text },
     giant: { fontFamily: fonts.serifMedium, fontSize: giant, lineHeight: giant, letterSpacing: -giant * 0.045, color: ink.text },
     eyebrow: { ...type.eyebrow, color: ink.soft },
-    bars: { flex: 1, justifyContent: 'center', gap: space.sm + 2 },
-    barRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+    // Rows share the height that's left, so all twelve months fit the shortest phones.
+    bars: { flex: 1, minHeight: 0, justifyContent: 'center' },
+    barRow: { flex: 1, maxHeight: 32, flexDirection: 'row', alignItems: 'center', gap: space.md },
     barLabel: { ...type.label, width: 30, color: ink.soft },
-    barTrack: { flex: 1 },
-    bar: { height: 22, borderRadius: radii.sm, backgroundColor: ink.text, opacity: 0.16 },
+    barTrack: { flex: 1, height: '69%' },
+    bar: { height: '100%', borderRadius: radii.sm, backgroundColor: ink.text, opacity: 0.16 },
     barTop: { backgroundColor: ink.pop, opacity: 1 },
     barCount: { ...type.label, minWidth: 26, textAlign: 'right', color: ink.text },
     ranking: { flex: 1, justifyContent: 'center', gap: space.xl },
