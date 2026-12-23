@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Linking, Platform, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
@@ -15,23 +15,33 @@ import { SUPPORT_EMAIL, errorText } from '@/lib/copy';
 // Only "too young" is kept, and only on the phone, so going offline doesn't get around it. The age itself never is.
 const KEY = 'good-eats:too-young:v1';
 
-/** Asks the phone for an age range each time the app starts, once `ready`, and closes the app to anyone under 13. */
-export function AgeGate({ ready, children }: { ready: boolean; children: ReactNode }) {
-  const styles = useStyles();
-  const [tooYoung, setTooYoung] = useState(false);
+export type AgeCheck = 'checking' | 'open' | 'too_young';
+
+/**
+ * Asks the phone for an age range each time the app starts, once `ready`. The app stays usable while "checking", but
+ * nothing should upload or register in the background until it's "open".
+ */
+export function useAgeCheck(ready: boolean): AgeCheck {
+  const [age, setAge] = useState<AgeCheck>('checking');
 
   useEffect(() => {
     if (!ready) return;
     let alive = true;
     (async () => {
       const source = loadAgeSource();
-      if (!source) return;
+      if (!source) {
+        if (alive) setAge('open');
+        return;
+      }
       const before = (await AsyncStorage.getItem(KEY).catch(() => null)) === '1';
-      if (alive && before) setTooYoung(true);
+      if (alive && before) setAge('too_young');
       const verdict = await checkAge(source, Platform.OS);
-      if (verdict === 'unknown') return;
+      if (verdict === 'unknown') {
+        if (alive && !before) setAge('open');
+        return;
+      }
       const now = verdict === 'too_young';
-      if (alive) setTooYoung(now);
+      if (alive) setAge(now ? 'too_young' : 'open');
       await (now ? AsyncStorage.setItem(KEY, '1') : AsyncStorage.removeItem(KEY)).catch(() => undefined);
     })();
     return () => {
@@ -39,20 +49,11 @@ export function AgeGate({ ready, children }: { ready: boolean; children: ReactNo
     };
   }, [ready]);
 
-  // The app stays mounted underneath: navigation breaks if its screens disappear while it redirects.
-  return (
-    <>
-      {children}
-      {tooYoung ? (
-        <View accessibilityViewIsModal style={styles.cover}>
-          <TooYoung />
-        </View>
-      ) : null}
-    </>
-  );
+  return age;
 }
 
-function TooYoung() {
+/** Shown instead of the whole app, so no screen or sheet that was open stays usable above it. */
+export function TooYoung() {
   const styles = useStyles();
   const { user, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
@@ -99,10 +100,6 @@ function TooYoung() {
 }
 
 const useStyles = makeStyles((c) => ({
-  cover: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: c.bg,
-  },
   content: {
     justifyContent: 'space-between',
   },

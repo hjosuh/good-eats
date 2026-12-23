@@ -69,7 +69,9 @@ $$;
 revoke all on function private.reject_blocked_terms() from public, anon, authenticated;
 
 create trigger posts_word_filter before insert or update on public.posts
-  for each row execute function private.reject_blocked_terms('caption', 'dish');
+  for each row execute function private.reject_blocked_terms('caption', 'dish', 'location_name', 'location_address');
+create trigger places_word_filter before insert or update on public.places
+  for each row execute function private.reject_blocked_terms('name', 'address');
 create trigger post_comments_word_filter before insert or update on public.post_comments
   for each row execute function private.reject_blocked_terms('body');
 create trigger place_reviews_word_filter before insert or update on public.place_reviews
@@ -138,6 +140,194 @@ returns boolean language sql stable security definer set search_path = '' as $$
     and exists (select 1 from private.bans x where x.user_id = p_user)
   );
 $$;
+
+-- Foodies only count while neither is banned. This also takes someone banned out of place pages, pushes, taste matches,
+-- shared lists and tagged photos.
+create or replace function public.are_friends(a uuid, b uuid)
+returns boolean language sql stable security definer set search_path to 'public' as $$
+  select exists (
+    select 1
+    from public.friendships f
+    where f.status = 'accepted'
+      and (
+        (f.requester_id = a and f.addressee_id = b)
+        or (f.requester_id = b and f.addressee_id = a)
+      )
+  )
+  and not exists (
+    select 1 from public.user_blocks ub
+    where (ub.blocker_id = a and ub.blocked_id = b) or (ub.blocker_id = b and ub.blocked_id = a)
+  )
+  and not exists (select 1 from private.bans x where x.user_id in (a, b));
+$$;
+
+create or replace function private.circle_of(p_user uuid)
+returns setof uuid language sql stable security definer set search_path to '' as $$
+  select case when f.requester_id = p_user then f.addressee_id else f.requester_id end
+  from public.friendships f
+  where f.status = 'accepted'
+    and (f.requester_id = p_user or f.addressee_id = p_user)
+    and not exists (
+      select 1 from public.user_blocks ub
+      where (ub.blocker_id = f.requester_id and ub.blocked_id = f.addressee_id)
+         or (ub.blocker_id = f.addressee_id and ub.blocked_id = f.requester_id)
+    )
+    and not exists (select 1 from private.bans x where x.user_id in (f.requester_id, f.addressee_id));
+$$;
+
+-- A poll or plan is hidden while whoever made it is banned, and for good from anyone who reported it.
+create or replace function public.in_poll(p_poll uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.poll_members m join public.polls p on p.id = m.poll_id
+    where m.poll_id = p_poll and m.user_id = (select auth.uid())
+      and not exists (select 1 from private.bans x where x.user_id = p.creator_id)
+      and not exists (
+        select 1 from public.content_reports cr
+        where cr.reporter_id = m.user_id and cr.target_type = 'poll' and cr.target_id = p.id
+      )
+  );
+$$;
+
+create or replace function public.in_plan(p_plan uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.plan_members m join public.plans p on p.id = m.plan_id
+    where m.plan_id = p_plan and m.user_id = (select auth.uid())
+      and not exists (select 1 from private.bans x where x.user_id = p.creator_id)
+      and not exists (
+        select 1 from public.content_reports cr
+        where cr.reporter_id = m.user_id and cr.target_type = 'plan' and cr.target_id = p.id
+      )
+  );
+$$;
+
+-- Someone who reported a plan can't be added back to it.
+create or replace function public.invite_to_plan(p_plan uuid, p_members uuid[])
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := (select auth.uid());
+  added uuid[];
+  title text;
+begin
+  if not public.in_plan(p_plan) then
+    raise exception 'you''re not in this plan' using errcode = '42501';
+  end if;
+  if (select count(*) from public.plan_members m where m.plan_id = p_plan) + cardinality(p_members) > 21 then
+    raise exception 'a plan can have up to 20 foodies' using errcode = '23514';
+  end if;
+  with ins as (
+    insert into public.plan_members (plan_id, user_id)
+      select p_plan, x from (select distinct x from unnest(p_members) x) s
+      where s.x <> me and public.are_friends(me, s.x) and not public.is_blocked_with(s.x)
+        and not exists (
+          select 1 from public.content_reports cr
+          where cr.reporter_id = s.x and cr.target_type = 'plan' and cr.target_id = p_plan
+        )
+    on conflict do nothing
+    returning user_id
+  )
+  select array_agg(user_id) into added from ins;
+  select p.title into title from public.plans p where p.id = p_plan;
+  if coalesce(cardinality(added), 0) > 0 then
+    perform private.send_push_to(
+      added, 'plans',
+      coalesce(private.display_name(me), 'a foodie') || ' added you to a plan: ' || lower(title),
+      'are you in? 🍽️',
+      jsonb_build_object('url', '/plan/' || p_plan)
+    );
+  end if;
+end;
+$$;
+
+create or replace function public.find_foodies_by_phone(p_hashes text[])
+returns table (id uuid, username text, display_name text, avatar_url text)
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := (select auth.uid());
+  clean text[];
+begin
+  if me is null then
+    raise exception 'sign in first' using errcode = '42501';
+  end if;
+  clean := array(
+    select distinct lower(h) from unnest(coalesce(p_hashes, '{}')) as h where h ~* '^[0-9a-f]{64}$'
+  );
+  if cardinality(clean) = 0 then
+    return;
+  end if;
+  if cardinality(clean) > 1000 then
+    raise exception 'too many numbers at once' using errcode = 'P0001';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('contact_lookup:' || me::text, 0));
+  if coalesce((
+    select sum(l.checked) from private.contact_lookups l
+    where l.user_id = me and l.created_at > now() - interval '1 day'
+  ), 0) + cardinality(clean) > 3000 then
+    raise exception 'you''ve checked a lot of contacts today. try again tomorrow.' using errcode = 'P0001';
+  end if;
+  insert into private.contact_lookups (user_id, checked) values (me, cardinality(clean));
+
+  return query
+    select p.id, p.username, p.display_name, p.avatar_url
+    from public.profiles p
+    join auth.users u on u.id = p.id
+    where p.id <> me
+      and p.findable_by_phone
+      and not exists (select 1 from private.bans x where x.user_id = p.id)
+      and p.username not like 'eater\_%'
+      and u.phone is not null
+      and encode(sha256(convert_to(regexp_replace(u.phone, '\D', '', 'g'), 'UTF8')), 'hex') = any (clean)
+      and not exists (
+        select 1 from public.user_blocks b
+        where (b.blocker_id = p.id and b.blocked_id = me) or (b.blocker_id = me and b.blocked_id = p.id)
+      )
+    order by lower(coalesce(nullif(btrim(p.display_name), ''), p.username));
+end;
+$$;
+
+create or replace function public.can_view_tagged_photo(p_name text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.posts p
+    join public.post_tags t on t.post_id = p.id
+    where t.user_id = (select auth.uid()) and (p.food_path = p_name or p.selfie_path = p_name)
+      and not exists (select 1 from private.bans x where x.user_id = p.user_id)
+  );
+$$;
+
+-- Deleting a session doesn't cancel the hour-long pass the app already holds, so a banned person's writes are refused
+-- until it runs out, whether they come straight to a table or through a function.
+create function private.reject_banned()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from private.bans x where x.user_id = (select auth.uid())) then
+    raise exception 'this account has been banned from good eats.' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.reject_banned() from public, anon, authenticated;
+do $$
+declare
+  t text;
+begin
+  foreach t in array array[
+    'profiles', 'posts', 'post_comments', 'post_reactions', 'post_tags', 'friendships', 'nudges', 'places',
+    'place_ratings', 'place_reviews', 'review_votes', 'place_lists', 'place_list_items', 'place_list_members',
+    'place_recs', 'polls', 'poll_members', 'poll_votes', 'plans', 'plan_members', 'content_reports', 'push_tokens'
+  ] loop
+    execute format(
+      'create trigger a_reject_banned before insert or update on public.%I for each row execute function private.reject_banned()', t
+    );
+  end loop;
+end;
+$$;
+create policy uploads_not_banned on storage.objects as restrictive for insert to authenticated
+  with check (not public.is_blocked_with((select auth.uid())));
+create policy upload_changes_not_banned on storage.objects as restrictive for update to authenticated
+  using (not public.is_blocked_with((select auth.uid())));
 
 create function public.admin_ban(p_user uuid)
 returns void language plpgsql security definer set search_path = '' as $$

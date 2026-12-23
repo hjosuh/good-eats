@@ -19,7 +19,7 @@ import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { dropRequest, refreshRequests } from '@/lib/foodieRequests';
 import { buzz } from '@/lib/haptics';
-import { appLinks, inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
+import { inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
 import { peopleYouMayKnow, removeFoodie, tasteMatches, type Suggestion } from '@/lib/recs';
 import { mutualLabel } from '@/lib/scores';
 import { searchFilter } from '@/lib/search';
@@ -413,7 +413,7 @@ function InviteCard({ username }: { username: string | null }) {
   }
 
   async function copy() {
-    if (!(await copyText(appLinks()))) {
+    if (!(await copyText(inviteMessage(username)))) {
       share();
       return;
     }

@@ -30,7 +30,7 @@ export function inviteFromUrl(url: string): string | null {
   return USERNAME.test(username) ? username : null;
 }
 
-/** Just the link(s) to get the app, for "copy link". */
+/** Just the link(s) to get the app. */
 export function appLinks(links = GET_APP): string {
   return links.android ? `iphone: ${links.iphone}\nandroid: ${links.android}` : links.iphone;
 }

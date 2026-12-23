@@ -29,6 +29,8 @@ insert into public.posts (id, user_id, eaten_on, food_path, caption) values
 select pg_temp.expect_error($$update public.posts set caption = 'kys' where id = 'f0000000-0000-4000-8000-0000000000e1'$$, 'P0001');
 select pg_temp.expect_error($$update public.profiles set display_name = 'retard' where id = auth.uid()$$, 'P0001');
 select pg_temp.expect_error($$update public.profiles set username = 'big_whore' where id = auth.uid()$$, 'P0001');
+select pg_temp.expect_error($$update public.posts set location_name = 'free porn' where id = 'f0000000-0000-4000-8000-0000000000e1'$$, 'P0001');
+select pg_temp.expect_error($$select public.upsert_place('N987654321', 'free porn', 1, 1)$$, 'P0001');
 select pg_temp.expect_error($$select public.create_plan('gangbang', null, now() + interval '1 day', '{}'::uuid[])$$, 'P0001');
 -- A bad name from Apple or Google never stops the sign-up.
 reset role;
@@ -50,6 +52,10 @@ select pg_temp.as_user('b0000000-0000-4000-8000-000000000002');
 select public.report_content('plan', (select id from t_wf_plan), 'child_safety');
 select pg_temp.assert_true((select count(*) = 0 from public.plans where id = (select id from t_wf_plan)),
   'a reported plan is gone for whoever reported it');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
+select public.invite_to_plan((select id from t_wf_plan), array['b0000000-0000-4000-8000-000000000002']::uuid[]);
+select pg_temp.assert_true((select count(*) = 1 from public.plan_members where plan_id = (select id from t_wf_plan)),
+  'and they can''t be added back');
 reset role;
 insert into public.app_admins (user_id) values ('d0000000-0000-4000-8000-000000000004') on conflict do nothing;
 select pg_temp.as_user('d0000000-0000-4000-8000-000000000004');
@@ -98,6 +104,13 @@ insert into public.posts (user_id, eaten_on, food_path) values
 select pg_temp.assert_true((select count(*) = 1 from public.posts where id = 'f0000000-0000-4000-8000-0000000000e1'), 'ana sees ben''s plate');
 select pg_temp.as_user('d0000000-0000-4000-8000-000000000004');
 select pg_temp.expect_error($$select public.admin_ban('d0000000-0000-4000-8000-000000000004')$$, 'P0001');
+select pg_temp.as_user('b0000000-0000-4000-8000-000000000002');
+create temp table t_ban_plan as select public.create_plan('ben''s dinner', null, now() + interval '1 day',
+  array['a0000000-0000-4000-8000-000000000001']::uuid[]) as id;
+grant select on t_ban_plan to authenticated;
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
+select pg_temp.assert_true((select count(*) = 1 from public.plans where id = (select id from t_ban_plan)), 'ana sees ben''s plan');
+select pg_temp.as_user('d0000000-0000-4000-8000-000000000004');
 select public.admin_ban('b0000000-0000-4000-8000-000000000002');
 select pg_temp.assert_true((select array_agg(username) = array['ben'] from public.admin_bans()), 'the ban is listed');
 select pg_temp.assert_true((select count(*) = 0 from public.admin_reports()
@@ -105,6 +118,17 @@ select pg_temp.assert_true((select count(*) = 0 from public.admin_reports()
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
 select pg_temp.assert_true((select count(*) = 0 from public.posts where user_id = 'b0000000-0000-4000-8000-000000000002'), 'their plates are hidden');
 select pg_temp.assert_true((select count(*) = 0 from public.profiles where username = 'ben'), 'and so is their profile');
+select pg_temp.assert_true((select count(*) = 0 from public.plans where id = (select id from t_ban_plan)), 'and their plans');
+select pg_temp.assert_true(not public.are_friends('a0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002'),
+  'they are nobody''s foodie');
+select pg_temp.assert_true((select count(*) = 0 from public.find_foodies_by_phone(array[encode(sha256('15550000002'), 'hex')])),
+  'they can''t be found by number');
+-- The pass their app still holds doesn't let them write.
+select pg_temp.as_user('b0000000-0000-4000-8000-000000000002');
+select pg_temp.expect_error($$select public.create_plan('still here', null, now() + interval '1 day', '{}'::uuid[])$$, 'P0001');
+select pg_temp.expect_error($$update public.posts set caption = 'still here' where user_id = auth.uid()$$, 'P0001');
+select pg_temp.expect_error($$insert into storage.objects (bucket_id, name) values
+  ('avatars', auth.uid() || '/a0000000-0000-4000-8000-00000000000a.jpg')$$, '42501');
 reset role;
 select pg_temp.assert_true((select banned_until > now() + interval '50 years' from auth.users
   where id = 'b0000000-0000-4000-8000-000000000002'), 'they can''t sign in');
@@ -114,8 +138,10 @@ select pg_temp.as_user('d0000000-0000-4000-8000-000000000004');
 select public.admin_unban('b0000000-0000-4000-8000-000000000002');
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
 select pg_temp.assert_true((select count(*) = 1 from public.posts where id = 'f0000000-0000-4000-8000-0000000000e1'), 'an unban brings it back');
+select pg_temp.assert_true((select count(*) = 1 from public.plans where id = (select id from t_ban_plan)), 'and the plan');
 
 reset role;
+delete from public.plans where id in (select id from t_ban_plan);
 delete from public.content_reports where reported_user_id in ('a0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002');
 delete from public.posts where id = 'f0000000-0000-4000-8000-0000000000e1' or food_path like '%wf-ana-food.jpg';
 delete from storage.objects where name like '%wf-other.jpg';
