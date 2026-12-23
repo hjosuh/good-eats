@@ -290,7 +290,7 @@ for request and accept alerts, adds `plate_preview()` (the app's fallback when `
 makes "just ate" pushes link straight to the plate, and makes reactions removable (the same grant as
 `20261210223341`, so either order works).
 `20261215010200_tags_mentions_activity.sql` adds `post_tags` ("ate with", up to 10 foodies a plate, raised to 18 by
-`20261223220000_tag_up_to_18.sql`, pushed to each), `comment_mentions` (filled by a trigger from `@handles`, pushed only to people who can see the plate),
+`20261223234049_tag_up_to_18.sql`, pushed to each), `comment_mentions` (filled by a trigger from `@handles`, pushed only to people who can see the plate),
 `activity_reads` with the `my_activity()` and `activity_unread()` RPCs behind the activity inbox, Realtime on
 posts, comments and reactions for the live feed, and `find_foodies_by_phone()` for contact matching (SHA-256
 hashes only, 1,000 a call and 3,000 a day, honouring `profiles.findable_by_phone`).
