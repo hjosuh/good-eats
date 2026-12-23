@@ -388,6 +388,12 @@ Featured lists are set with the sparkle button in the header of a public list, b
 - Tutorial — a 9-page swipeable tour (`app/tutorial.tsx`, copy in `lib/tutorial.ts`) covering posting, post to
   unlock, reactions, the circle, rating and review votes, recs and the profile. It opens by itself once per account
   on each phone (from the feed), from the feed's welcome tip, and any time from Settings → help → how to use good eats
+  Each page is a small working drawing (`components/tutorial/`) that plays when you reach it and asks you to try it:
+  snap a plate, unlock a friend's, react, nudge, rate, save a spot, fill a calendar day. With reduced motion on, the
+  drawings skip their movement and the haptics that go with it
+- Haptics — one vocabulary in `lib/haptics.ts` (`buzz.soft`, `tick`, `tap`, `pop`, `knock`, `celebrate`…), with timed
+  patterns in `lib/hapticPatterns.ts`. `Button` gives a soft touch when its handler has none. Settings → touch turns
+  them all off
 - Polls — "where should we eat?": pick 2–4 spots and up to 20 foodies, voting closes in 2 hours to 3 days. Vote,
   change or take back your vote while it's open, see who's still deciding, and turn the winner into a plan or open
   directions. Start one from a spot page or the Circle tab's **plans & polls** section

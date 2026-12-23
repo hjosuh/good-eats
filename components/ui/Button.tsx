@@ -3,6 +3,7 @@ import { ActivityIndicator, Text, View, type PressableProps, type StyleProp, typ
 import { PressableScale } from '@/components/ui/PressableScale';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, radii } from '@/constants/theme';
+import { withTouch } from '@/lib/haptics';
 
 type Variant = 'primary' | 'secondary' | 'plain' | 'danger';
 
@@ -15,7 +16,7 @@ type Props = Omit<PressableProps, 'style'> & {
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ label, variant = 'primary', size = 'md', loading, disabled, icon, style, ...rest }: Props) {
+export function Button({ label, variant = 'primary', size = 'md', loading, disabled, icon, style, onPress, ...rest }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
   const color =
@@ -26,6 +27,7 @@ export function Button({ label, variant = 'primary', size = 'md', loading, disab
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled || loading}
+      onPress={onPress ? (event) => withTouch(() => onPress(event)) : undefined}
       style={[styles.base, size === 'sm' && styles.sm, styles[variant], (disabled || loading) && styles.disabled, style]}
       {...rest}
     >

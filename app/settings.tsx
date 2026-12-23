@@ -20,7 +20,7 @@ import { fonts, motion, radii, space, type } from '@/constants/theme';
 import { versionLine } from '@/lib/appVersion';
 import { AuthCancelled, deleteAccount } from '@/lib/auth';
 import { SUPPORT_EMAIL, errorText } from '@/lib/copy';
-import { buzz } from '@/lib/haptics';
+import { buzz, hapticsSupported, useHapticsSetting } from '@/lib/haptics';
 import { inviteMessage } from '@/lib/invite';
 import { PRIVACY_URL, TERMS_URL, openLegal } from '@/lib/legal';
 import { isAppAdmin } from '@/lib/recs';
@@ -46,6 +46,7 @@ export default function SettingsScreen() {
   const [saved, setSaved] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const { muted, setMuted } = useSongPreview();
+  const [haptics, setHaptics] = useHapticsSetting();
   const nameRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [blocked, setBlocked] = useState<Pick<Profile, 'id' | 'username' | 'display_name' | 'avatar_url'>[] | null>(
@@ -248,6 +249,25 @@ export default function SettingsScreen() {
               </Text>
             </View>
             <Toggle label="song previews" value={!muted} onValueChange={(on) => setMuted(!on)} />
+          </View>
+        </Group>
+      ) : null}
+
+      {hapticsSupported ? (
+        <Group label="touch">
+          <View style={styles.row}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>haptics</Text>
+              <Text style={styles.rowHint}>small taps you can feel when you post, react, rate and nudge.</Text>
+            </View>
+            <Toggle
+              label="haptics"
+              value={haptics}
+              onValueChange={(on) => {
+                setHaptics(on);
+                if (on) buzz.pop();
+              }}
+            />
           </View>
         </Group>
       ) : null}

@@ -286,7 +286,7 @@ export function PostResponses({
   async function quickReact(nextEmoji: string) {
     if (!user || isOwner || savingReaction || loading) return;
     const previous = ownReaction ?? null;
-    buzz.success();
+    buzz.pop();
     setError(null);
     setSavingReaction(true);
     putOwnReaction({

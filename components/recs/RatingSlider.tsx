@@ -25,7 +25,8 @@ export function RatingSlider({ value, onChange }: { value: number; onChange: (ne
   function set(next: number) {
     if (next === last.current) return;
     last.current = next;
-    buzz.tick();
+    if (Number.isInteger(next)) buzz.pop();
+    else buzz.tick();
     onChange(next);
   }
 
