@@ -189,7 +189,7 @@ export default function CaptureScreen() {
         tags: tagged.map((t) => t.id),
       });
       if (outcome === 'queued') buzz.tick();
-      else buzz.success();
+      else buzz.celebrate();
       if (thenPost && outcome === 'posted') {
         if (router.canGoBack()) router.back();
         else router.replace({ pathname: '/post/[id]', params: { id: thenPost } });

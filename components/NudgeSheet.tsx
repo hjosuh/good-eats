@@ -39,7 +39,7 @@ export function NudgeSheet({ foodie, onClose }: { foodie: Profile | null; onClos
     if (!shown) return;
     const sheet = session.current;
     const attempt = ++lastSend.current;
-    buzz.success();
+    buzz.knock();
     setError(null);
     setSent(kind);
     clearTimeout(sentTimer.current);

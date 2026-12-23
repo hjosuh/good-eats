@@ -5,6 +5,9 @@ import { fonts } from '@/constants/theme';
 import { useFoodieRequests } from '@/lib/foodieRequests';
 import { buzz } from '@/lib/haptics';
 
+/** The system bar has no haptics of its own. */
+const tick = { tabPress: () => buzz.tick() };
+
 /** iOS: system tab bar (Liquid Glass on iOS 26+). */
 export function AppTabs() {
   const { colors } = useTheme();
@@ -15,11 +18,11 @@ export function AppTabs() {
       labelStyle={{ fontFamily: fonts.semibold, fontSize: 10 }}
       minimizeBehavior="onScrollDown"
     >
-      <NativeTabs.Trigger name="index">
+      <NativeTabs.Trigger name="index" listeners={tick}>
         <NativeTabs.Trigger.Icon sf={{ default: 'fork.knife', selected: 'fork.knife' }} />
         <NativeTabs.Trigger.Label>feed</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="manage">
+      <NativeTabs.Trigger name="manage" listeners={tick}>
         <NativeTabs.Trigger.Icon sf={{ default: 'person.2', selected: 'person.2.fill' }} />
         <NativeTabs.Trigger.Label>circle</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Badge hidden={!waiting}>{String(waiting)}</NativeTabs.Trigger.Badge>
@@ -38,11 +41,11 @@ export function AppTabs() {
         <NativeTabs.Trigger.Icon sf={{ default: 'camera', selected: 'camera.fill' }} />
         <NativeTabs.Trigger.Label>eats</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="recs">
+      <NativeTabs.Trigger name="recs" listeners={tick}>
         <NativeTabs.Trigger.Icon sf={{ default: 'star', selected: 'star.fill' }} />
         <NativeTabs.Trigger.Label>recs</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="profile">
+      <NativeTabs.Trigger name="profile" listeners={tick}>
         <NativeTabs.Trigger.Icon sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }} />
         <NativeTabs.Trigger.Label>you</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
