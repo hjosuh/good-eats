@@ -88,6 +88,20 @@ export const brand = {
   tealDot: palettes.dark.accent,
 };
 
+/**
+ * The yearly wrapped story's inks. Like the brand colors they're the same in light and dark mode, so a shared slide
+ * always looks the same. `pop` is for the one thing a slide wants you to see.
+ */
+export const storyInks = {
+  teal: { bg: brand.teal, text: brand.onTeal, soft: 'rgba(255, 255, 255, 0.76)', shape: 'rgba(255, 255, 255, 0.07)', pop: '#F0C25A', dark: true },
+  night: { bg: '#0D1412', text: '#F3F5F4', soft: 'rgba(243, 245, 244, 0.68)', shape: 'rgba(243, 245, 244, 0.06)', pop: brand.tealDot, dark: true },
+  tomato: { bg: '#C8432B', text: '#FFFFFF', soft: 'rgba(255, 255, 255, 0.88)', shape: 'rgba(255, 255, 255, 0.09)', pop: '#FFE3A3', dark: true },
+  cream: { bg: '#F3ECDF', text: '#0D1412', soft: 'rgba(13, 20, 18, 0.66)', shape: 'rgba(13, 20, 18, 0.05)', pop: brand.teal, dark: false },
+  butter: { bg: '#F0C25A', text: '#1E1605', soft: 'rgba(30, 22, 5, 0.74)', shape: 'rgba(30, 22, 5, 0.06)', pop: '#8E2A17', dark: false },
+} as const;
+
+export type StoryInk = (typeof storyInks)[keyof typeof storyInks];
+
 export const space = {
   xs: 4,
   sm: 8,

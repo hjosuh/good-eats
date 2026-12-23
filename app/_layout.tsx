@@ -188,6 +188,7 @@ function ThemedApp() {
           <Stack.Screen name="food-map" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="foodies" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="wrapped" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="wrapped/[year]" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
           <Stack.Screen name="tutorial" options={{ animation: 'fade', gestureEnabled: false }} />
           <Stack.Screen name="poll/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="plan/[id]" options={{ animation: 'slide_from_right' }} />
