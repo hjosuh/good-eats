@@ -15,13 +15,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles } from '@/contexts/ThemeContext';
-import { gutter, maxContentWidth } from '@/constants/theme';
+import { gutter, maxContentWidth, space } from '@/constants/theme';
 
 type Props = {
   children: ReactNode;
   scroll?: boolean;
   /** Leaves room for the floating / native tab bar. */
   tabbed?: boolean;
+  /** For routes presented as a card (`presentation: 'modal'`): on iPhone the card already clears the status bar. */
+  sheet?: boolean;
   /** Drop the horizontal gutter, for edge-to-edge content. */
   flush?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
@@ -47,6 +49,7 @@ export function Screen({
   children,
   scroll,
   tabbed,
+  sheet,
   flush,
   contentStyle,
   refreshControl,
@@ -58,10 +61,11 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const tabSpace = useTabBarSpace();
   const bottomPad = tabbed ? tabSpace : Math.max(insets.bottom, 16) + 20;
+  const topPad = sheet && Platform.OS === 'ios' ? space.md : insets.top;
   const pad = [styles.content, !flush && styles.gutter, contentStyle, { paddingBottom: bottomPad }];
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <View style={[styles.root, { paddingTop: topPad, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {scroll ? (
           <ScrollView

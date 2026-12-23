@@ -1,11 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  atTime,
   closesLabel,
   defaultPlanTime,
+  hourOf,
   isOpen,
+  onDay,
   planCountLabel,
   planDay,
+  planWhen,
   pollWinner,
   splitPlans,
   tallyPoll,
@@ -76,4 +80,25 @@ test('default plan time rounds to a quarter hour an hour out', () => {
   const e = defaultPlanTime(new Date(2026, 11, 22, 18, 50));
   assert.equal(e.getHours(), 20);
   assert.equal(e.getMinutes(), 0);
+});
+
+test('picking a day keeps the time, and picking a time keeps the day', () => {
+  const at = new Date(2026, 11, 31, 19, 30);
+  assert.equal(onDay(at, '2027-01-15').getTime(), new Date(2027, 0, 15, 19, 30).getTime());
+  assert.equal(atTime(at, 0, 5).getTime(), new Date(2026, 11, 31, 0, 5).getTime());
+});
+
+test('the 12-hour wheel starts at 12', () => {
+  assert.equal(hourOf(0, false), 0);
+  assert.equal(hourOf(0, true), 12);
+  assert.equal(hourOf(7, true), 19);
+  assert.equal(hourOf(11, false), 11);
+});
+
+test('says when a plan is in words', () => {
+  const now = new Date(2026, 11, 31, 9, 0);
+  const said = (d) => planWhen(d, now, 'en-US').replace(/\s/g, ' ');
+  assert.equal(said(new Date(2026, 11, 31, 19, 0)), 'today · 7:00 pm');
+  assert.equal(said(new Date(2027, 0, 1, 12, 5)), 'tomorrow · 12:05 pm');
+  assert.equal(said(new Date(2027, 0, 15, 19, 0)), 'fri, jan 15 · 7:00 pm');
 });

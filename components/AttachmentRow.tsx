@@ -65,7 +65,7 @@ export function AttachmentRow({
           />
         ) : (
           <View style={[styles.badge, raised && styles.inset, filled && styles.badgeFilled]}>
-            <Icon ios={ios} md={md} size={16} color={filled ? colors.accent : colors.textMuted} />
+            <Icon ios={ios} md={md} size={15} color={filled ? colors.accent : colors.textMuted} />
           </View>
         )}
         <View style={styles.text}>
@@ -86,7 +86,7 @@ export function AttachmentRow({
             </Text>
           )}
         </View>
-        {!filled ? <Icon ios="chevron.right" md="chevron_right" size={13} color={colors.accent} /> : null}
+        {!filled ? <Icon ios="chevron.right" md="chevron_right" size={12} color={colors.textFaint} /> : null}
       </PressableScale>
       {filled ? (
         <PressableScale
@@ -110,7 +110,7 @@ export function AttachmentRow({
 
 const useStyles = makeStyles((c) => ({
   row: {
-    minHeight: 60,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: radii.md,
@@ -127,7 +127,7 @@ const useStyles = makeStyles((c) => ({
   },
   main: {
     flex: 1,
-    minHeight: 60,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
@@ -135,9 +135,9 @@ const useStyles = makeStyles((c) => ({
     paddingRight: space.lg,
   },
   badge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     backgroundColor: c.fill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -146,8 +146,8 @@ const useStyles = makeStyles((c) => ({
     backgroundColor: c.accentSoft,
   },
   art: {
-    width: 36,
-    height: 36,
+    width: 30,
+    height: 30,
     borderRadius: radii.sm - 4,
     backgroundColor: c.fill,
   },
@@ -158,7 +158,7 @@ const useStyles = makeStyles((c) => ({
   placeholder: {
     ...type.body,
     fontSize: 16,
-    color: c.accent,
+    color: c.textMuted,
   },
   title: {
     ...type.name,

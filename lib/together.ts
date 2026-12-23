@@ -96,3 +96,37 @@ export function defaultPlanTime(now = new Date()) {
   d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15);
   return d;
 }
+
+/** Plans can be made this many days ahead; the server's limit is 180, less a day for time zones. */
+export const PLAN_MAX_DAYS = 179;
+/** The time wheel's step. */
+export const MINUTE_STEP = 5;
+
+/** The same clock time on another local day (YYYY-MM-DD). */
+export function onDay(at: Date, day: string) {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d, at.getHours(), at.getMinutes());
+}
+
+/** Another clock time on the same local day. */
+export function atTime(at: Date, hour: number, minute: number) {
+  return new Date(at.getFullYear(), at.getMonth(), at.getDate(), hour, minute);
+}
+
+/** The hour of the day (0–23) for a 12-hour wheel's row, where row 0 reads "12". */
+export function hourOf(row: number, pm: boolean) {
+  return (row % 12) + (pm ? 12 : 0);
+}
+
+/** "today · 7:00 pm", "tomorrow · 7:00 pm", "fri, dec 25 · 7:00 pm". */
+export function planWhen(at: Date | string, now = new Date(), locales: Intl.LocalesArgument = []) {
+  const d = new Date(at);
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const day =
+    d.toDateString() === now.toDateString()
+      ? 'today'
+      : d.toDateString() === tomorrow.toDateString()
+        ? 'tomorrow'
+        : d.toLocaleDateString(locales, { weekday: 'short', month: 'short', day: 'numeric' });
+  return `${day} · ${d.toLocaleTimeString(locales, { hour: 'numeric', minute: '2-digit' })}`.toLowerCase();
+}

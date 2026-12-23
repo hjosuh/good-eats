@@ -78,7 +78,7 @@ const useStyles = makeStyles((c) => ({
   frame: {
     width: '100%',
     aspectRatio: 4 / 5,
-    borderRadius: radii.md,
+    borderRadius: radii.xl,
     overflow: 'hidden',
     backgroundColor: c.fill,
   },

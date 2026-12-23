@@ -85,7 +85,7 @@ const useStyles = makeStyles((c) => ({
   },
   item: {
     flex: 1,
-    height: 38,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
