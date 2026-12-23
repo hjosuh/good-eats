@@ -9,6 +9,7 @@ import { GestureDetector, usePinchGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MealPhoto } from '@/components/MealPhoto';
+import { NearbyChips, useNearbySpots } from '@/components/NearbyChips';
 import { PhotoViewer } from '@/components/PhotoViewer';
 import { PlacePicker } from '@/components/PlacePicker';
 import { SongPicker } from '@/components/SongPicker';
@@ -80,6 +81,8 @@ export default function CaptureScreen() {
   });
   const [pickedMeal, setPickedMeal] = useState<MealSlot | null>(null);
   const [whenOpen, setWhenOpen] = useState(false);
+  // Where you are now says nothing about a meal logged for another day. Starts early, so it's ready by the review.
+  const nearby = useNearbySpots(food !== null && !pickedDay);
   const flash = useSharedValue(0);
   const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }));
   const [zoomRange, setZoomRange] = useState<ZoomRange>(NO_ZOOM);
@@ -278,16 +281,7 @@ export default function CaptureScreen() {
           <View style={styles.metaPill}>
             <Text style={styles.reviewMeta}>{meta}</Text>
           </View>
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="retake photos"
-            pressedScale={0.94}
-            onPress={retake}
-            disabled={busy}
-            style={styles.retakeBtn}
-          >
-            <Text style={styles.retake}>retake</Text>
-          </PressableScale>
+          <Button label="post" size="sm" onPress={publish} loading={busy} accessibilityLabel="post meal" />
         </View>
 
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -353,6 +347,12 @@ export default function CaptureScreen() {
                 onPress={() => setPicker('place')}
                 onClear={() => setPlace(null)}
               />
+              {!place && !pickedDay && !busy ? (
+                <NearbyChips
+                  nearby={nearby}
+                  onPick={({ name, address, lat, lng, ref }) => setPlace({ name, address, lat, lng, ref })}
+                />
+              ) : null}
               <AttachmentRow
                 ios="music.note"
                 md="music_note"
@@ -393,7 +393,13 @@ export default function CaptureScreen() {
             </View>
             <View style={styles.spacer} />
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Button label="post meal" onPress={publish} loading={busy} />
+            <Button
+              label="retake"
+              variant="secondary"
+              onPress={retake}
+              disabled={busy}
+              accessibilityLabel="retake photos"
+            />
           </ScrollView>
         </KeyboardAvoidingView>
 
@@ -848,16 +854,6 @@ const useStyles = makeStyles((c) => ({
   reviewMeta: {
     ...type.meta,
     color: c.textMuted,
-  },
-  retakeBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-  },
-  retake: {
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    color: c.accent,
   },
   captionWrap: {
     borderRadius: radii.md,

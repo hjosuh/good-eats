@@ -1,6 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import { AppState, Platform } from 'react-native';
 import { createClient } from '@supabase/supabase-js';
+import { readSavedSession, sessionStorageKey } from '@/lib/savedSession';
 import { sessionGuardedFetch } from '@/lib/sessionFetch';
 import { authStorage } from '@/lib/storage';
 
@@ -32,8 +33,18 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
 });
 
-supabase.auth.onAuthStateChange((_event, session) => {
-  signedIn = Boolean(session);
+/** The session stored on this phone, whether or not it could be renewed just now. */
+export async function savedSession() {
+  const key = sessionStorageKey(supabaseUrl);
+  return key ? readSavedSession(await authStorage.getItem(key).catch(() => null)) : null;
+}
+
+supabase.auth.onAuthStateChange((event, session) => {
+  if (session || event === 'SIGNED_OUT') signedIn = Boolean(session);
+});
+// With no connection auth-js starts out saying nobody is signed in; the stored session says otherwise.
+savedSession().then((saved) => {
+  if (saved) signedIn = true;
 });
 
 async function recoverAccessToken() {

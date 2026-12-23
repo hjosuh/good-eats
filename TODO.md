@@ -68,6 +68,8 @@
 - [ ] In Play Console's Data safety form, add contacts (hashed phone numbers, optional, not stored) and crash logs (Sentry, linked to the account id).
 - [ ] On a phone, check: delete and edit a plate; remove a foodie and cancel a request; a push for a locked plate says "post to see"; post offline and watch it send when back online; the "n new plates" pill; tag a foodie and see the plate on their calendar; @mention someone; the activity inbox; find friends from contacts; the food map heat map; tag who you ate with from a plate's … menu.
 - [x] Build a year-end "wrapped" from `lib/recap.ts` (`app/wrapped.tsx`, linked from the You tab).
+- [ ] Apply `20261223080000_request_reminders_and_reported_photos.sql` to production before shipping the update that goes with it.
+- [ ] On a phone, check: open the app in airplane mode; leave it open past midnight; tap a nearby spot while posting, then rate it from the feed; find friends right after sign-up; the Circle tab count; the new request push; long spot, profile and list pages scroll smoothly.
 - [x] Cap late plates: a plate logged for a day more than 7 days back no longer unlocks that day's foodie plates.
 
 - [ ] Get testers onto iOS build 19 / Android v12 (16 / v8 and older still have the posting bug; Android v10 also predates the preview audio fix).

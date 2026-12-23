@@ -6,6 +6,11 @@ export function localDate(d = new Date()) {
   return `${y}-${m}-${day}`;
 }
 
+/** Milliseconds until the calendar day changes on this phone. */
+export function msUntilTomorrow(now = new Date()) {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
+}
+
 export type MealSlot = 'breakfast' | 'lunch' | 'snack' | 'dinner' | 'late';
 
 /** `hour` is the clock hour a back-dated plate is filed under; `starts` is when that meal begins. */

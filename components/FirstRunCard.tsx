@@ -15,6 +15,11 @@ import { canPromptForPush, registerForPush } from '@/lib/push';
 import { tutorialSeenKey } from '@/lib/tutorial';
 
 type Tip = 'intro' | 'contacts' | 'push';
+/** Finding friends during sign-up already covers the contacts tip. */
+export function markContactsTipSeen(userId: string) {
+  AsyncStorage.setItem(KEY(userId, 'contacts'), '1').catch(() => undefined);
+}
+
 const KEY = (userId: string, tip: Tip) => `goodeats.tip.${tip}.${userId}`;
 
 /**
@@ -22,7 +27,16 @@ const KEY = (userId: string, tip: Tip) => `goodeats.tip.${tip}.${userId}`;
  * from contacts while their circle is empty, then (only after their first plate) turning on push alerts.
  * Each one goes away for good once it's used or dismissed.
  */
-export function FirstRunCard({ posted, foodies }: { posted: boolean; foodies: number }) {
+export function FirstRunCard({
+  posted,
+  foodies,
+  asked,
+}: {
+  posted: boolean;
+  foodies: number;
+  /** Someone is already waiting on a request, which is shown above and matters more than finding others. */
+  asked: boolean;
+}) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { user } = useAuth();
@@ -58,7 +72,7 @@ export function FirstRunCard({ posted, foodies }: { posted: boolean; foodies: nu
 
   const tip: Tip | null = !dismissed.intro
     ? 'intro'
-    : foodies === 0 && !dismissed.contacts && Platform.OS !== 'web'
+    : foodies === 0 && !asked && !dismissed.contacts && Platform.OS !== 'web'
       ? 'contacts'
       : posted && canAskPush && !dismissed.push
         ? 'push'

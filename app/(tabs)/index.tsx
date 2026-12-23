@@ -13,6 +13,8 @@ import { Screen, useTabBarSpace } from '@/components/ui/Screen';
 import { ActivityBell } from '@/components/ActivityBell';
 import { WaitingPlates } from '@/components/WaitingPlates';
 import { FirstRunCard } from '@/components/FirstRunCard';
+import { HowWasIt } from '@/components/HowWasIt';
+import { RequestsCard } from '@/components/RequestsCard';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { songPreviewsSupported, useSongFocus } from '@/contexts/SongPreviewContext';
@@ -21,9 +23,10 @@ import { gutter, imageFade, motion, radii, space, type } from '@/constants/theme
 import { useSafetySheet } from '@/components/SafetySheet';
 import { buzz } from '@/lib/haptics';
 import { errorText } from '@/lib/copy';
-import { localDate } from '@/lib/meals';
+import { localDate, msUntilTomorrow } from '@/lib/meals';
 import { loadFeedSnapshot, saveFeedSnapshot } from '@/lib/feedCache';
 import { onPlatePosted } from '@/lib/plateQueue';
+import { refreshRequests, useFoodieRequests } from '@/lib/foodieRequests';
 import { signPaths } from '@/lib/photos';
 import { mostVisible } from '@/lib/songPreview';
 import { supabase } from '@/lib/supabase';
@@ -37,6 +40,11 @@ export default function FeedScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const { user, profile } = useAuth();
+  const requests = useFoodieRequests();
+  // The calendar day on screen. The feed starts over when the phone's day moves past it.
+  const [day, setDay] = useState(() => localDate());
+  const dayRef = useRef(day);
+  const [loads, setLoads] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [mine, setMine] = useState<PostWithPhotos[]>([]);
   const [posts, setPosts] = useState<FeedPost[]>([]);
@@ -45,12 +53,14 @@ export default function FeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ id: string; own: boolean; action?: ResponseAction } | null>(null);
+  const viewing = useRef(false);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   // Plates that arrived live since the feed last loaded; tapping the pill shows them.
   const [fresh, setFresh] = useState(0);
   const lastLoad = useRef(0);
   const dirty = useRef(true);
+  const isFocused = useRef(false);
   const [visibleId, setVisibleId] = useState<string | null>(null);
   const songOwner = useId();
   const focused = useIsFocused();
@@ -128,6 +138,8 @@ export default function FeedScreen() {
           ...myPosts.flatMap((p) => [p.food_path, p.selfie_path, thumbPath(p.food_path)]),
           ...feed.flatMap((p) => [p.food_path, p.selfie_path]),
         ]);
+        // Midnight passed while this loaded: it's yesterday's feed now, and today's is on its way.
+        if (date !== dayRef.current) return;
         const mineWithPhotos = myPosts.map((p) => ({
           ...p,
           foodUrl: urls.get(p.food_path) ?? null,
@@ -155,6 +167,7 @@ export default function FeedScreen() {
           });
         }
         fetched.current = true;
+        setLoads((n) => n + 1);
         lastLoad.current = Date.now();
         dirty.current = false;
         setError(null);
@@ -167,40 +180,76 @@ export default function FeedScreen() {
     [user]
   );
 
-  const safety = useSafetySheet(() => load());
+  /** Loads the feed, first clearing yesterday's if the day has changed. An open plate is left alone until it closes. */
+  const refresh = useCallback(async () => {
+    const today = localDate();
+    if (today !== dayRef.current) {
+      dirty.current = true;
+      if (viewing.current) return;
+      dayRef.current = today;
+      setDay(today);
+      setMine([]);
+      setPosts([]);
+      setFresh(0);
+      setCirclePosted(0);
+      setHasMore(false);
+    }
+    if (user) refreshRequests(user.id);
+    await load();
+  }, [load, user]);
+
+  const safety = useSafetySheet(refresh);
 
   // Switching tabs doesn't refetch everything: only when something changed, or the feed is a minute old.
   useFocusEffect(
     useCallback(() => {
-      if (dirty.current || Date.now() - lastLoad.current > STALE_MS) load();
-    }, [load])
+      isFocused.current = true;
+      if (dirty.current || Date.now() - lastLoad.current > STALE_MS) refresh();
+      return () => {
+        isFocused.current = false;
+      };
+    }, [refresh])
   );
 
   // Back from the background, or a plate of yours just went up (perhaps from the offline queue).
   useEffect(() => {
+    let wasAway = false;
     const appState = AppState.addEventListener('change', (state) => {
-      if (state === 'active') dirty.current = true;
+      // A glance at Control Center only makes the app inactive; that's no reason to reload.
+      if (state === 'background') wasAway = true;
+      if (state !== 'active' || !wasAway) return;
+      wasAway = false;
+      dirty.current = true;
+      if (isFocused.current) refresh();
     });
     const posted = onPlatePosted(() => {
       dirty.current = true;
-      load();
+      refresh();
     });
     return () => {
       appState.remove();
       posted();
     };
-  }, [load]);
+  }, [refresh]);
+
+  // Left open past midnight.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      dirty.current = true;
+      if (isFocused.current) refresh();
+    }, msUntilTomorrow() + 1000);
+    return () => clearTimeout(timer);
+  }, [day, refresh]);
 
   // Live: new plates from your circle today. Realtime only delivers rows you're allowed to read, so this
   // stays quiet until you've posted.
   useEffect(() => {
     if (!user) return;
-    const today = localDate();
     const channel = supabase
       .channel(`feed:${user.id}`)
       .on(
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'posts', filter: `eaten_on=eq.${today}` },
+        { event: 'INSERT', schema: 'public', table: 'posts', filter: `eaten_on=eq.${day}` },
         (payload) => {
           const row = payload.new as Partial<Post>;
           if (!row.user_id || row.user_id === user.id) return;
@@ -219,7 +268,7 @@ export default function FeedScreen() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user]);
+  }, [user, day]);
 
   const unlocked = mine.length > 0;
 
@@ -245,6 +294,7 @@ export default function FeedScreen() {
 
   function openViewer(id: string, own: boolean, action?: ResponseAction) {
     buzz.tick();
+    viewing.current = true;
     setViewer({ id, own, action });
   }
 
@@ -253,6 +303,7 @@ export default function FeedScreen() {
   safetyRef.current = safety;
   const openFeedPost = useCallback((p: FeedPost, action?: ResponseAction) => {
     buzz.tick();
+    viewing.current = true;
     setViewer({ id: p.id, own: false, action });
   }, []);
   const moreFeedPost = useCallback(
@@ -267,9 +318,10 @@ export default function FeedScreen() {
   );
 
   function closeViewer() {
+    viewing.current = false;
     setViewer(null);
     // Picks up comments and reactions added in the viewer for the cards' previews.
-    load();
+    refresh();
   }
 
   return (
@@ -301,7 +353,7 @@ export default function FeedScreen() {
           onRefresh={async () => {
             setRefreshing(true);
             dirty.current = true;
-            await load();
+            await refresh();
             setRefreshing(false);
           }}
         />
@@ -313,7 +365,9 @@ export default function FeedScreen() {
       </View>
 
       <WaitingPlates />
-      {loaded ? <FirstRunCard posted={unlocked} foodies={friendCount} /> : null}
+      <RequestsCard onAccepted={refresh} />
+      <HowWasIt reload={loads} />
+      {loaded ? <FirstRunCard posted={unlocked} foodies={friendCount} asked={requests.length > 0} /> : null}
 
       {!loaded ? (
         <FeedSkeleton />
@@ -398,7 +452,7 @@ export default function FeedScreen() {
                 pressedScale={0.95}
                 onPress={() => {
                   buzz.tick();
-                  load();
+                  refresh();
                 }}
                 style={styles.freshPill}
               >
@@ -456,10 +510,7 @@ export default function FeedScreen() {
 
       <PostViewer posts={viewer?.own ? mine : posts} startId={viewer?.id ?? null} startAction={viewer?.action}
         authorName={viewer?.own ? myName : undefined} authorAvatar={profile?.avatar_url}
-        onClose={closeViewer} onChanged={() => load()} onHidden={() => {
-          closeViewer();
-          load();
-        }} />
+        onClose={closeViewer} onChanged={refresh} onHidden={closeViewer} />
       {safety.sheet}
     </Screen>
   );

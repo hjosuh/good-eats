@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { ReviewCard } from '@/components/recs/ReviewCard';
+import { ReviewCard, type ReviewCardData } from '@/components/recs/ReviewCard';
 import {
   Card,
   EmptyNote,
@@ -13,13 +13,14 @@ import {
   PlaceRow,
   PlaceRowsSkeleton,
   Section,
+  SectionTitle,
   Tile,
   TileRow,
 } from '@/components/recs/kit';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Screen } from '@/components/ui/Screen';
+import { ScreenList } from '@/components/ui/Screen';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
@@ -55,6 +56,7 @@ const HUB_STALE_MS = 60_000;
 
 const SEARCH_DEBOUNCE_MS = 300;
 const PEEK = 5;
+const NO_REVIEWS: ReviewCardData[] = [];
 
 type Hub = {
   inbox: PlaceRec[] | null;
@@ -180,12 +182,37 @@ export default function RecsScreen() {
     hub.inbox?.length === 0 &&
     hub.been === 0;
   const wantCount = hub.want?.item_count ?? 0;
+  const fresh = useMemo(
+    () =>
+      hub.fresh?.map(
+        (r): ReviewCardData => ({
+          id: r.id,
+          userId: r.user_id,
+          username: r.username,
+          displayName: r.display_name,
+          avatarUrl: r.avatar_url,
+          score: r.score,
+          body: r.body,
+          photos: r.photos,
+          dishes: r.dishes,
+          createdAt: r.created_at,
+          place: { id: r.place_id, name: r.place_name },
+          mine: r.user_id === user?.id,
+          foodie: r.foodie,
+        })
+      ) ?? NO_REVIEWS,
+    [hub.fresh, user?.id]
+  );
 
   return (
-    <Screen
-      scroll
+    <ScreenList
       tabbed
-      contentStyle={styles.content}
+      data={searching ? NO_REVIEWS : fresh}
+      keyExtractor={(r) => r.id}
+      initialNumToRender={2}
+      renderItem={({ item, index }) => <ReviewCard review={item} first={index === 0} onHidden={load} />}
+      contentStyle={styles.page}
+      gap={space.xl + 4}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -198,168 +225,144 @@ export default function RecsScreen() {
           }}
         />
       }
-    >
-      <View style={styles.topBar}>
-        <Text style={styles.title}>recs</Text>
-        <IconButton ios="map" md="map" label="explore the map" onPress={() => router.push('/explore')} />
-      </View>
-
-      <TextField
-        autoCapitalize="none"
-        autoCorrect={false}
-        value={query}
-        onChangeText={setQuery}
-        placeholder="search spots"
-        returnKeyType="search"
-        clearButtonMode="while-editing"
-        leading={<Icon ios="magnifyingglass" md="search" color={colors.textMuted} size={16} />}
-      />
-
-      {searching ? (
-        <SpotSearch query={query} near={near} />
-      ) : (
+      header={
         <>
-          <ExploreCard />
+          <View style={styles.topBar}>
+            <Text style={styles.title}>recs</Text>
+            <IconButton ios="map" md="map" label="explore the map" onPress={() => router.push('/explore')} />
+          </View>
 
-          {hub.been === null && hub.want === null ? (
-            <Skeleton style={styles.tilesSkeleton}>
-              <Bone w="28%" h={40} r={radii.sm} />
-              <Bone w="28%" h={40} r={radii.sm} />
-              <Bone w="28%" h={40} r={radii.sm} />
-            </Skeleton>
+          <TextField
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={query}
+            onChangeText={setQuery}
+            placeholder="search spots"
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            leading={<Icon ios="magnifyingglass" md="search" color={colors.textMuted} size={16} />}
+          />
+
+          {searching ? (
+            <SpotSearch query={query} near={near} />
           ) : (
-            <TileRow>
-              <Tile
-                first
-                ios="checkmark.seal.fill"
-                md="verified"
-                title="been"
-                meta={hub.been === null ? 'your ranking' : `${hub.been} ${hub.been === 1 ? 'spot' : 'spots'}`}
-                onPress={() => router.push({ pathname: '/list/[id]', params: { id: 'been' } })}
-              />
-              <Tile
-                ios="bookmark.fill"
-                md="bookmark"
-                title="want"
-                meta={`${wantCount} ${wantCount === 1 ? 'spot' : 'spots'}`}
-                onPress={() => router.push({ pathname: '/list/[id]', params: { id: hub.want?.id ?? 'want' } })}
-              />
-              <Tile ios="list.star" md="list" title="lists" meta="all lists" onPress={() => router.push('/lists')} />
-            </TileRow>
-          )}
-          <ErrorLine text={error} />
+            <>
+              <ExploreCard />
 
-          {nothingYet ? (
-            <EmptyNote
-              ios="star.bubble"
-              md="reviews"
-              title="your recs start here"
-              body="search a spot you love and rate it, or post a plate at a named spot. your circle’s picks fill in as they rate too."
-            />
-          ) : null}
-
-          {hub.inbox?.length ? (
-            <Section label="sent to you">
-              <Card>
-                {hub.inbox.map((rec, i) => (
-                  <Animated.View key={rec.id} entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)}>
-                    <InboxRow rec={rec} first={i === 0} onDismiss={() => dismiss(rec)} />
-                  </Animated.View>
-                ))}
-              </Card>
-            </Section>
-          ) : null}
-
-          {hub.loves === null || hub.loves.length ? (
-            <Section label="your circle loves">
-              <Card>
-                {hub.loves === null ? (
-                  <PlaceRowsSkeleton count={3} />
-                ) : (
-                  hub.loves.map((p, i) => (
-                    <PlaceRow key={p.id} place={p} first={i === 0} score={p.circle_score} caption="circle" />
-                  ))
-                )}
-              </Card>
-            </Section>
-          ) : null}
-
-          {hub.trending === null || hub.trending.length ? (
-            <Section label={near ? 'trending near you' : 'trending'}>
-              <Card>
-                {hub.trending === null ? (
-                  <PlaceRowsSkeleton count={3} />
-                ) : (
-                  hub.trending.map((p, i) => <PlaceRow key={p.id} place={p} first={i === 0} />)
-                )}
-              </Card>
-            </Section>
-          ) : null}
-
-          {hub.featured === null || hub.featured.length ? (
-            <Section label="featured lists" action="all lists" onAction={() => router.push('/lists')}>
-              <ListShelf lists={hub.featured} />
-            </Section>
-          ) : null}
-
-          {hub.twins?.length ? (
-            <Section label="taste twins">
-              <Card>
-                {hub.twins.map((m, i) => (
-                  <PersonRow
-                    key={m.user_id}
-                    first={i === 0}
-                    profile={{
-                      id: m.user_id,
-                      username: m.username,
-                      display_name: m.display_name,
-                      avatar_url: m.avatar_url,
-                    }}
-                    meta={`${matchLabel(m.match)} · ${m.overlap} spots in common`}
-                    right={<Text style={styles.match}>{Math.round(m.match)}%</Text>}
-                  />
-                ))}
-              </Card>
-            </Section>
-          ) : null}
-
-          {hub.fresh === null || hub.fresh.length ? (
-            <Section label="fresh reviews">
-              {hub.fresh === null ? (
-                <Card>
-                  <ReviewsSkeleton />
-                </Card>
+              {hub.been === null && hub.want === null ? (
+                <Skeleton style={styles.tilesSkeleton}>
+                  <Bone w="28%" h={40} r={radii.sm} />
+                  <Bone w="28%" h={40} r={radii.sm} />
+                  <Bone w="28%" h={40} r={radii.sm} />
+                </Skeleton>
               ) : (
-                <Card>
-                  {hub.fresh.map((r, i) => (
-                    <ReviewCard
-                      key={r.id}
-                      first={i === 0}
-                      review={{
-                        id: r.id,
-                        userId: r.user_id,
-                        username: r.username,
-                        displayName: r.display_name,
-                        avatarUrl: r.avatar_url,
-                        score: r.score,
-                        body: r.body,
-                        photos: r.photos,
-                        dishes: r.dishes,
-                        createdAt: r.created_at,
-                        place: { id: r.place_id, name: r.place_name },
-                        mine: r.user_id === user?.id,
-                        foodie: r.foodie,
-                      }}
-                      onHidden={load}
-                    />
-                  ))}
-                </Card>
+                <TileRow>
+                  <Tile
+                    first
+                    ios="checkmark.seal.fill"
+                    md="verified"
+                    title="been"
+                    meta={hub.been === null ? 'your ranking' : `${hub.been} ${hub.been === 1 ? 'spot' : 'spots'}`}
+                    onPress={() => router.push({ pathname: '/list/[id]', params: { id: 'been' } })}
+                  />
+                  <Tile
+                    ios="bookmark.fill"
+                    md="bookmark"
+                    title="want"
+                    meta={`${wantCount} ${wantCount === 1 ? 'spot' : 'spots'}`}
+                    onPress={() => router.push({ pathname: '/list/[id]', params: { id: hub.want?.id ?? 'want' } })}
+                  />
+                  <Tile ios="list.star" md="list" title="lists" meta="all lists" onPress={() => router.push('/lists')} />
+                </TileRow>
               )}
-            </Section>
-          ) : null}
+              <ErrorLine text={error} />
+
+              {nothingYet ? (
+                <EmptyNote
+                  ios="star.bubble"
+                  md="reviews"
+                  title="your recs start here"
+                  body="search a spot you love and rate it, or post a plate at a named spot. your circle’s picks fill in as they rate too."
+                />
+              ) : null}
+
+              {hub.inbox?.length ? (
+                <Section label="sent to you">
+                  <Card>
+                    {hub.inbox.map((rec, i) => (
+                      <Animated.View key={rec.id} entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)}>
+                        <InboxRow rec={rec} first={i === 0} onDismiss={() => dismiss(rec)} />
+                      </Animated.View>
+                    ))}
+                  </Card>
+                </Section>
+              ) : null}
+
+              {hub.loves === null || hub.loves.length ? (
+                <Section label="your circle loves">
+                  <Card>
+                    {hub.loves === null ? (
+                      <PlaceRowsSkeleton count={3} />
+                    ) : (
+                      hub.loves.map((p, i) => (
+                        <PlaceRow key={p.id} place={p} first={i === 0} score={p.circle_score} caption="circle" />
+                      ))
+                    )}
+                  </Card>
+                </Section>
+              ) : null}
+
+              {hub.trending === null || hub.trending.length ? (
+                <Section label={near ? 'trending near you' : 'trending'}>
+                  <Card>
+                    {hub.trending === null ? (
+                      <PlaceRowsSkeleton count={3} />
+                    ) : (
+                      hub.trending.map((p, i) => <PlaceRow key={p.id} place={p} first={i === 0} />)
+                    )}
+                  </Card>
+                </Section>
+              ) : null}
+
+              {hub.featured === null || hub.featured.length ? (
+                <Section label="featured lists" action="all lists" onAction={() => router.push('/lists')}>
+                  <ListShelf lists={hub.featured} />
+                </Section>
+              ) : null}
+
+              {hub.twins?.length ? (
+                <Section label="taste twins">
+                  <Card>
+                    {hub.twins.map((m, i) => (
+                      <PersonRow
+                        key={m.user_id}
+                        first={i === 0}
+                        profile={{
+                          id: m.user_id,
+                          username: m.username,
+                          display_name: m.display_name,
+                          avatar_url: m.avatar_url,
+                        }}
+                        meta={`${matchLabel(m.match)} · ${m.overlap} spots in common`}
+                        right={<Text style={styles.match}>{Math.round(m.match)}%</Text>}
+                      />
+                    ))}
+                  </Card>
+                </Section>
+              ) : null}
+
+              {hub.fresh === null ? (
+                <Section label="fresh reviews">
+                  <ReviewsSkeleton />
+                </Section>
+              ) : hub.fresh.length ? (
+                <SectionTitle label="fresh reviews" />
+              ) : null}
+            </>
+          )}
         </>
-      )}
-    </Screen>
+      }
+    />
   );
 }
 
@@ -552,9 +555,8 @@ function ReviewsSkeleton() {
 }
 
 const useStyles = makeStyles((c) => ({
-  content: {
+  page: {
     paddingTop: space.sm,
-    gap: space.xl + 4,
   },
   topBar: {
     flexDirection: 'row',

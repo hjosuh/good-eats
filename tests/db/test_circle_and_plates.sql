@@ -8,7 +8,7 @@ insert into public.friendships (requester_id, addressee_id) values
   ('a0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002');
 reset role;
 select pg_temp.assert_true((select count(*) = 1 from net.calls
-  where body -> 0 ->> 'to' = 'ExponentPushToken[ben]' and body -> 0 ->> 'title' like 'ana lima wants to be foodies%'),
+  where body -> 0 ->> 'to' = 'ExponentPushToken[ben]' and body -> 0 ->> 'title' like 'ana lima %' and body -> 0 ->> 'body' like 'new foodie request%'),
   'a request pushes the addressee');
 
 select pg_temp.as_user('b0000000-0000-4000-8000-000000000002');

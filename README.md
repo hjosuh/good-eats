@@ -309,6 +309,10 @@ members-only RLS, one vote each, only in an open poll) and plans (`plans`, `plan
 the `create_poll`, `close_poll`, `create_plan` and `invite_to_plan` RPCs (friends only, 20 people, rate-limited,
 pushed as kind `plans`), and the admin queue (`admin_reports()`, `admin_resolve()`), which only app admins can call.
 **Apply both before shipping a build from this branch.**
+`20261223080000_request_reminders_and_reported_photos.sql` gives foodie requests a playful push title picked at random
+(`private.notify_foodie_request`), sends one reminder for a request left unanswered for a day (pg_cron, 22:00 UTC, only
+where the extension exists), and lets app admins open a reported plate's photos while the report is open.
+**Apply it before shipping an app update from this branch**; until then admins see no photo on others' reported plates.
 **Apply `20261215010100` and `20261215010200` before shipping a build from this branch**; the app selects their
 columns and calls their functions. The four `20261210…` files from the editorial redesign define different objects
 from these three, so they can be applied before or after them.
@@ -350,10 +354,10 @@ Featured lists are set with the sparkle button in the header of a public list, b
 
 ## Screens
 
-- Auth / onboarding (Apple, Google or phone code, then username claim)
-- Feed — your plates from today, then foodies’ 4:5 meal photos with a selfie inset; tap either photo to swap them (here, in post details and full screen). Locked until you post today. Plates eaten from 10pm to 4am get the “late night grubby” tag; a plate logged late shows “added late” instead of a time
+- Auth / onboarding (Apple, Google or phone code, then username claim, then an optional “find your foodies” step that checks contacts)
+- Feed — your plates from today, then foodies’ 4:5 meal photos with a selfie inset; tap either photo to swap them (here, in post details and full screen). Locked until you post today. Plates eaten from 10pm to 4am get the “late night grubby” tag; a plate logged late shows “added late” instead of a time. Requests waiting on you sit at the top (and count on the Circle tab), a “how was it?” row asks for a score after you post at a spot, and the feed reloads when you come back to the app or the day changes
 - Post details — open a plate with "react · comment" (or long-press its photo; plates without a selfie open on tap), comment, or react with an emoji (😍 😋 🤤 🔥 😂 👏 👎) and an optional selfie (front camera only, no library photos); a reaction can be changed or removed (and you can't react to your own plate), tapping a reaction selfie springs it open in a circle with its emoji, the reaction and comment boxes scroll into view above the keyboard, and the location and song open from the plate; scroll down for the next loaded plate. Tapping someone else's name or photo (the plate's author, a commenter, a reaction, or the name under a reaction selfie, and in the feed the author and comment-preview names) closes the plate and opens their foodie profile. Your own plates (in the feed strip, post details and the calendar) have a **…** menu to edit the caption, location, song or who you ate with, or delete the plate along with its photos, comments and reactions
-- Capture — food → optional selfie → caption, optional location (search or drop a pin on a map) and song (search Apple Music on iOS and Android); post as many times a day as you like. Posting returns to the feed, including when a spot is attached. Open the spot from the plate to rate it. Missed a meal? The review's "log a different day or meal" row (or tapping an empty calendar day) files the plate under another day and meal; see below.
+- Capture — food → optional selfie → caption, optional location (search or drop a pin on a map) and song (search Apple Music on iOS and Android); post as many times a day as you like. Nearby spots show as one-tap chips on the review. Posting returns to the feed, including when a spot is attached. Missed a meal? The review's "log a different day or meal" row (or tapping an empty calendar day) files the plate under another day and meal; see below.
 - Circle — invite a foodie (share sheet or copy link), find foodies (someone who sent you a request shows **accept** in search), requests (accept or decline, cancel ones you sent), remove a foodie (after a confirm; they aren't told), nudge foodies (5 preset nudges, spam away: up to 10 per minute per foodie); each foodie shows your taste match, and tapping one opens their recs profile. At the bottom, **people you may know** suggests up to 12 people to add: foodies of your foodies first ("foodies with maya and 2 more"), then other users so a new account always has someone to add
 - Eats — the center tab opens Capture instead of switching tabs
 - Recs — the hub, top to bottom:

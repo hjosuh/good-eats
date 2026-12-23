@@ -12,6 +12,7 @@ import {
   PlaceRow,
   PlaceRowsSkeleton,
   Section,
+  SectionTitle,
   StackHeader,
   listTitle,
 } from '@/components/recs/kit';
@@ -19,7 +20,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Screen } from '@/components/ui/Screen';
+import { Screen, ScreenList } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
 import { Sheet } from '@/components/ui/Sheet';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
@@ -43,6 +44,8 @@ import {
   personName,
   placeScores,
   ratedPlaces,
+  visitedUnrated,
+  type Visited,
   removeFromList,
   removeMember,
   type ListItem,
@@ -68,6 +71,13 @@ export default function ListScreen() {
   return <PlaceListView id={typeof params.id === 'string' ? params.id : ''} />;
 }
 
+/** The been screen's rows: rated spots, then a label and the spots with a plate but no score. */
+type BeenRow =
+  | { kind: 'rated'; place: Rated['place']; score: number; first: boolean; rank?: number }
+  | { kind: 'label' }
+  | { kind: 'visited'; place: Visited['place']; first: boolean };
+const NO_ROWS: BeenRow[] = [];
+
 /** Every spot someone has rated, best first: their "been" ranking. */
 function BeenList({ userId }: { userId?: string }) {
   const styles = useStyles();
@@ -76,19 +86,28 @@ function BeenList({ userId }: { userId?: string }) {
   const target = userId && UUID.test(userId) ? userId : user?.id;
   const mine = target === user?.id;
   const [rows, setRows] = useState<Rated[] | null>(null);
+  const [visited, setVisited] = useState<Visited[]>([]);
   const [who, setWho] = useState<MiniProfile | null>(null);
   const [sort, setSort] = useState<Sort>('top');
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
+  const seq = useRef(0);
+
   const load = useCallback(async () => {
     if (!target) return;
+    const version = ++seq.current;
     try {
       const [rated, profile] = await Promise.all([ratedPlaces(target), mine ? null : loadProfile(target)]);
+      // Spots with a plate but no score yet still count as been; plates are foodies-only, so this may be empty.
+      const unrated = await visitedUnrated(target, new Set(rated.map((r) => r.place_id)));
+      if (version !== seq.current) return;
       setRows(rated);
+      setVisited(unrated);
       setWho(profile);
       setError(null);
     } catch (err) {
+      if (version !== seq.current) return;
       setRows((prev) => prev ?? []);
       setError(errorText(err, 'could not load these spots.'));
     }
@@ -97,6 +116,9 @@ function BeenList({ userId }: { userId?: string }) {
   useFocusEffect(
     useCallback(() => {
       load();
+      return () => {
+        seq.current += 1;
+      };
     }, [load])
   );
 
@@ -106,13 +128,50 @@ function BeenList({ userId }: { userId?: string }) {
     return [...rows].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   }, [rows, sort]);
 
+  const beenRows = useMemo(
+    (): BeenRow[] => [
+      ...(sorted ?? []).map(
+        (row, i): BeenRow => ({
+          kind: 'rated',
+          place: row.place,
+          score: row.score,
+          first: i === 0,
+          rank: sort === 'top' ? i + 1 : undefined,
+        })
+      ),
+      ...(visited.length ? [{ kind: 'label' } as const] : []),
+      ...visited.map((row, i): BeenRow => ({ kind: 'visited', place: row.place, first: i === 0 })),
+    ],
+    [sorted, visited, sort]
+  );
+
   const title = mine ? 'been' : `${personName(who)}'s spots`;
-  const count = rows?.length ?? 0;
+  const count = (rows?.length ?? 0) + visited.length;
 
   return (
-    <Screen
-      scroll
-      contentStyle={styles.content}
+    <ScreenList
+      data={rows === null ? NO_ROWS : beenRows}
+      keyExtractor={(row) => (row.kind === 'label' ? 'label' : row.kind + row.place.id)}
+      initialNumToRender={12}
+      renderItem={({ item }) =>
+        item.kind === 'label' ? (
+          <View style={styles.rowsLabel}>
+            <SectionTitle label={mine ? 'been, not rated yet' : 'been, not rated'} />
+          </View>
+        ) : item.kind === 'rated' ? (
+          <PlaceRow
+            place={item.place}
+            first={item.first}
+            rank={item.rank}
+            score={item.score}
+            caption={mine ? 'you' : undefined}
+          />
+        ) : (
+          <PlaceRow place={item.place} first={item.first} score={null} note={mine ? 'tap to rate it' : null} />
+        )
+      }
+      contentStyle={styles.page}
+      gap={space.lg}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -124,45 +183,39 @@ function BeenList({ userId }: { userId?: string }) {
           }}
         />
       }
-    >
-      <StackHeader
-        title={rows === null && !mine && !who ? undefined : title}
-        subtitle={rows ? `${count} ${count === 1 ? 'spot' : 'spots'} rated` : null}
-      />
-      {rows && rows.length > 1 ? <Segmented options={SORTS} value={sort} onChange={setSort} /> : null}
-      <ErrorLine text={error} />
-      {sorted === null ? (
-        <Card>
-          <PlaceRowsSkeleton count={6} />
-        </Card>
-      ) : sorted.length ? (
-        <Card>
-          {sorted.map((row, i) => (
-            <PlaceRow
-              key={row.place_id}
-              place={row.place}
-              first={i === 0}
-              rank={sort === 'top' ? i + 1 : undefined}
-              score={row.score}
-              caption={mine ? 'you' : undefined}
+      header={
+        <>
+          <StackHeader
+            title={rows === null && !mine && !who ? undefined : title}
+            subtitle={
+              rows
+                ? `${count} ${count === 1 ? 'spot' : 'spots'}${visited.length ? ` · ${rows.length} rated` : ' rated'}`
+                : null
+            }
+          />
+          {rows && rows.length > 1 ? <Segmented options={SORTS} value={sort} onChange={setSort} /> : null}
+          <ErrorLine text={error} />
+          {sorted === null ? (
+            <Card>
+              <PlaceRowsSkeleton count={6} />
+            </Card>
+          ) : sorted.length || visited.length ? null : (
+            <EmptyNote
+              ios="mappin.and.ellipse"
+              md="location_on"
+              title={mine ? 'no spots rated yet' : 'nothing to see yet'}
+              body={
+                mine
+                  ? 'post a plate at a spot or rate it, and it lands here.'
+                  : 'only their foodies can see where they’ve been.'
+              }
+              action={mine ? 'explore' : undefined}
+              onAction={mine ? () => router.push('/explore') : undefined}
             />
-          ))}
-        </Card>
-      ) : (
-        <EmptyNote
-          ios="mappin.and.ellipse"
-          md="location_on"
-          title={mine ? 'no spots rated yet' : 'nothing to see yet'}
-          body={
-            mine
-              ? 'rate a spot and it lands here, ranked by your score.'
-              : 'only their foodies can see where they’ve been.'
-          }
-          action={mine ? 'explore' : undefined}
-          onAction={mine ? () => router.push('/explore') : undefined}
-        />
-      )}
-    </Screen>
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -342,9 +395,34 @@ function PlaceListView({ id: rawId }: { id: string }) {
     .join(' · ');
 
   return (
-    <Screen
-      scroll
-      contentStyle={styles.content}
+    <ScreenList
+      data={rows}
+      keyExtractor={({ item }) => item.place_id}
+      initialNumToRender={12}
+      renderItem={({ item: { item, place }, index }) => (
+        <PlaceRow
+          place={place}
+          first={index === 0}
+          rank={sort === 'top' ? index + 1 : undefined}
+          note={item.note}
+          right={
+            editing ? (
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel={`remove ${place.name}`}
+                hitSlop={8}
+                pressedScale={0.9}
+                onPress={() => removeItem(item.place_id)}
+                style={styles.remove}
+              >
+                <Icon ios="minus" md="remove" size={14} color={colors.onAccent} />
+              </PressableScale>
+            ) : undefined
+          }
+        />
+      )}
+      contentStyle={styles.page}
+      gap={space.lg}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -356,128 +434,110 @@ function PlaceListView({ id: rawId }: { id: string }) {
           }}
         />
       }
-    >
-      <StackHeader
-        title={listTitle(list)}
-        subtitle={subtitle}
-        right={
-          <>
-            {admin && list.kind === 'custom' && list.visibility === 'public' ? (
-              <IconButton
-                ios={list.featured ? 'sparkles' : 'sparkle'}
-                md="auto_awesome"
-                label={list.featured ? 'unfeature list' : 'feature list'}
-                active={list.featured}
-                onPress={toggleFeatured}
-              />
-            ) : null}
-            {owner && list.kind === 'custom' ? (
-              <IconButton
-                ios="person.badge.plus"
-                md="person_add"
-                label="share with foodies"
-                onPress={() => setPeopleOpen(true)}
-              />
-            ) : null}
-            {owner ? (
-              <IconButton ios="pencil" md="edit" label="edit list" onPress={() => setFormOpen(true)} />
-            ) : null}
-            {!canEdit && user && list.kind === 'custom' ? (
-              <IconButton
-                ios="ellipsis"
-                md="more_horiz"
-                label="report or block"
-                onPress={() =>
-                  safety.open({ type: 'list', id: list.id, userId: list.owner_id, name: personName(list.owner) })
-                }
-              />
-            ) : null}
-          </>
-        }
-      />
-
-      {list.description ? <Text style={styles.description}>{list.description}</Text> : null}
-      {list.featured ? (
-        <View style={styles.featured}>
-          <Icon ios="sparkles" md="auto_awesome" size={12} color={colors.accent} />
-          <Text style={styles.featuredText}>featured by good eats</Text>
-        </View>
-      ) : null}
-
-      {members.length ? (
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel="who this list is shared with"
-          pressedScale={0.985}
-          disabled={!owner}
-          onPress={() => setPeopleOpen(true)}
-          style={styles.members}
-        >
-          <AvatarStack people={[...(list.owner ? [list.owner] : []), ...members]} />
-          <Text style={styles.membersText} numberOfLines={1}>
-            shared with {members.map((m) => (m.id === user?.id ? 'you' : personName(m))).join(', ')}
-          </Text>
-        </PressableScale>
-      ) : null}
-
-      <ErrorLine text={error} />
-
-      <Section
-        label={count ? 'spots' : 'no spots yet'}
-        action={canEdit && count ? (editing ? 'done' : 'edit') : undefined}
-        onAction={() => {
-          buzz.tick();
-          setEditing((e) => !e);
-        }}
-      >
-        {count > 1 ? <Segmented options={SORTS} value={sort} onChange={setSort} /> : null}
-        {count ? (
-          <Card style={count > 1 ? styles.cardGap : undefined}>
-            {rows.map(({ item, place }, i) => (
-              <PlaceRow
-                key={item.place_id}
-                place={place}
-                first={i === 0}
-                rank={sort === 'top' ? i + 1 : undefined}
-                note={item.note}
-                right={
-                  editing ? (
-                    <PressableScale
-                      accessibilityRole="button"
-                      accessibilityLabel={`remove ${place.name}`}
-                      hitSlop={8}
-                      pressedScale={0.9}
-                      onPress={() => removeItem(item.place_id)}
-                      style={styles.remove}
-                    >
-                      <Icon ios="minus" md="remove" size={14} color={colors.onAccent} />
-                    </PressableScale>
-                  ) : undefined
-                }
-              />
-            ))}
-          </Card>
-        ) : (
-          <EmptyNote
-            ios="bookmark"
-            md="bookmark"
-            title={list.kind === 'want' ? 'nothing saved yet' : 'an empty list'}
-            body={
-              canEdit
-                ? 'tap save on any spot to add it here.'
-                : 'check back once they’ve added a few spots.'
+      header={
+        <>
+          <StackHeader
+            title={listTitle(list)}
+            subtitle={subtitle}
+            right={
+              <>
+                {admin && list.kind === 'custom' && list.visibility === 'public' ? (
+                  <IconButton
+                    ios={list.featured ? 'sparkles' : 'sparkle'}
+                    md="auto_awesome"
+                    label={list.featured ? 'unfeature list' : 'feature list'}
+                    active={list.featured}
+                    onPress={toggleFeatured}
+                  />
+                ) : null}
+                {owner && list.kind === 'custom' ? (
+                  <IconButton
+                    ios="person.badge.plus"
+                    md="person_add"
+                    label="share with foodies"
+                    onPress={() => setPeopleOpen(true)}
+                  />
+                ) : null}
+                {owner ? (
+                  <IconButton ios="pencil" md="edit" label="edit list" onPress={() => setFormOpen(true)} />
+                ) : null}
+                {!canEdit && user && list.kind === 'custom' ? (
+                  <IconButton
+                    ios="ellipsis"
+                    md="more_horiz"
+                    label="report or block"
+                    onPress={() =>
+                      safety.open({ type: 'list', id: list.id, userId: list.owner_id, name: personName(list.owner) })
+                    }
+                  />
+                ) : null}
+              </>
             }
-            action={canEdit ? 'explore' : undefined}
-            onAction={canEdit ? () => router.push('/explore') : undefined}
           />
-        )}
-      </Section>
 
-      {owner && list.kind === 'custom' ? (
-        <Button label="delete list" variant="plain" size="sm" onPress={removeList} />
-      ) : null}
-      {member ? <Button label="leave list" variant="plain" size="sm" onPress={leaveList} /> : null}
+          {list.description ? <Text style={styles.description}>{list.description}</Text> : null}
+          {list.featured ? (
+            <View style={styles.featured}>
+              <Icon ios="sparkles" md="auto_awesome" size={12} color={colors.accent} />
+              <Text style={styles.featuredText}>featured by good eats</Text>
+            </View>
+          ) : null}
 
+          {members.length ? (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="who this list is shared with"
+              pressedScale={0.985}
+              disabled={!owner}
+              onPress={() => setPeopleOpen(true)}
+              style={styles.members}
+            >
+              <AvatarStack people={[...(list.owner ? [list.owner] : []), ...members]} />
+              <Text style={styles.membersText} numberOfLines={1}>
+                shared with {members.map((m) => (m.id === user?.id ? 'you' : personName(m))).join(', ')}
+              </Text>
+            </PressableScale>
+          ) : null}
+
+          <ErrorLine text={error} />
+
+          <Section
+            label={count ? 'spots' : 'no spots yet'}
+            action={canEdit && count ? (editing ? 'done' : 'edit') : undefined}
+            onAction={() => {
+              buzz.tick();
+              setEditing((e) => !e);
+            }}
+          >
+            {count > 1 ? <Segmented options={SORTS} value={sort} onChange={setSort} /> : null}
+            {!count ? (
+              <EmptyNote
+                ios="bookmark"
+                md="bookmark"
+                title={list.kind === 'want' ? 'nothing saved yet' : 'an empty list'}
+                body={
+                  canEdit
+                    ? 'tap save on any spot to add it here.'
+                    : 'check back once they’ve added a few spots.'
+                }
+                action={canEdit ? 'explore' : undefined}
+                onAction={canEdit ? () => router.push('/explore') : undefined}
+              />
+            ) : null}
+          </Section>
+        </>
+      }
+      footer={
+        owner || member ? (
+          <View style={styles.footer}>
+            {owner && list.kind === 'custom' ? (
+              <Button label="delete list" variant="plain" size="sm" onPress={removeList} />
+            ) : null}
+            {member ? <Button label="leave list" variant="plain" size="sm" onPress={leaveList} /> : null}
+          </View>
+        ) : null
+      }
+    >
       <ListFormSheet
         open={formOpen}
         list={list}
@@ -494,7 +554,7 @@ function PlaceListView({ id: rawId }: { id: string }) {
         />
       ) : null}
       {safety.sheet}
-    </Screen>
+    </ScreenList>
   );
 }
 
@@ -604,6 +664,16 @@ function PeopleSheet({
 }
 
 const useStyles = makeStyles((c) => ({
+  page: {
+    paddingTop: space.sm,
+  },
+  rowsLabel: {
+    paddingTop: space.lg,
+  },
+  footer: {
+    paddingTop: space.lg,
+    gap: space.lg,
+  },
   content: {
     paddingTop: space.sm,
     gap: space.lg,
@@ -640,9 +710,6 @@ const useStyles = makeStyles((c) => ({
     ...type.meta,
     color: c.textMuted,
     flex: 1,
-  },
-  cardGap: {
-    marginTop: space.md,
   },
   remove: {
     width: 26,
