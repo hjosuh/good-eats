@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import type { PostTag } from '@/lib/types';
 
 /**
- * Sets who you ate with on your own plate: drops the tags you unticked first (so the 10-tag cap counts the new set),
+ * Sets who you ate with on your own plate: drops the tags you unticked first (so the 18-tag cap counts the new set),
  * then adds the new ones, who each get a push. Returns the plate's tags as they now stand.
  */
 export async function setPlateTags(postId: string, current: PostTag[], next: MiniProfile[]): Promise<PostTag[]> {

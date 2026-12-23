@@ -82,6 +82,27 @@ select pg_temp.assert_true((select count(*) = 0 from public.posts where id = 'f1
 -- Contacts: ben finds ana by her hashed number; turning it off hides her; junk is ignored.
 select pg_temp.assert_true((select count(*) = 1 from public.find_foodies_by_phone(array[
   encode(sha256(convert_to('15550000001', 'UTF8')), 'hex'), 'not-a-hash'])), 'contacts find people by hashed number');
+-- Up to 18 foodies on one plate, added together or one at a time.
+reset role;
+insert into auth.users (id) select ('e' || lpad(n::text, 2, '0') || '00000-0000-4000-8000-000000000000')::uuid from generate_series(1, 19) n;
+insert into public.friendships (requester_id, addressee_id, status)
+  select 'a0000000-0000-4000-8000-000000000001', ('e' || lpad(n::text, 2, '0') || '00000-0000-4000-8000-000000000000')::uuid, 'accepted'
+  from generate_series(1, 19) n;
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
+delete from public.post_tags where post_id = 'f1000000-0000-4000-8000-000000000001';
+select pg_temp.expect_error($$insert into public.post_tags (post_id, user_id)
+  select 'f1000000-0000-4000-8000-000000000001', ('e' || lpad(n::text, 2, '0') || '00000-0000-4000-8000-000000000000')::uuid
+  from generate_series(1, 19) n$$, 'P0001');
+insert into public.post_tags (post_id, user_id)
+  select 'f1000000-0000-4000-8000-000000000001', ('e' || lpad(n::text, 2, '0') || '00000-0000-4000-8000-000000000000')::uuid
+  from generate_series(1, 18) n;
+select pg_temp.assert_true((select count(*) = 18 from public.post_tags where post_id = 'f1000000-0000-4000-8000-000000000001'),
+  'a plate holds 18 tags');
+select pg_temp.expect_error($$insert into public.post_tags (post_id, user_id) values
+  ('f1000000-0000-4000-8000-000000000001', 'e1900000-0000-4000-8000-000000000000')$$, 'P0001');
+reset role;
+delete from auth.users where id::text like 'e%-0000-4000-8000-000000000000';
+
 reset role;
 update public.profiles set findable_by_phone = false where id = 'a0000000-0000-4000-8000-000000000001';
 select pg_temp.as_user('b0000000-0000-4000-8000-000000000002');

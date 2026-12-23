@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
+import { SwipeBack } from '@/components/ui/SwipeBack';
 import { fonts, gutter, imageFade, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { signedSource } from '@/lib/imageSource';
@@ -70,82 +71,84 @@ export function PhotoViewer({ photo, onClose }: { photo: ViewerPhoto | null; onC
 
   return (
     <Modal visible={mounted} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="close photo" />
-      </Animated.View>
-
-      <View pointerEvents="box-none" style={styles.overlay}>
-        <Animated.View style={[styles.topBar, { paddingTop: Math.max(insets.top, 14) + 8 }, backdropStyle]}>
-          <View style={styles.author}>
-            {shown.authorName ? <Avatar name={shown.authorName} path={shown.authorAvatar} size={34} /> : null}
-            <View style={styles.authorText}>
-              {shown.authorName ? (
-                <Text style={styles.authorName} numberOfLines={1}>
-                  {shown.authorName.toLowerCase()}
-                </Text>
-              ) : null}
-              {shown.meta ? <Text style={styles.meta}>{shown.meta}</Text> : null}
-            </View>
-          </View>
-
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="close photo"
-            pressedScale={0.9}
-            onPress={onClose}
-            style={styles.closeBtn}
-          >
-            <Icon ios="xmark" md="close" color="#fff" size={16} />
-          </PressableScale>
+      <SwipeBack onBack={onClose}>
+        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="close photo" />
         </Animated.View>
 
-        <View pointerEvents="box-none" style={styles.stageWrap}>
-          <Animated.View style={[styles.frame, { width: frameWidth, height: frameHeight }, stageStyle]}>
+        <View pointerEvents="box-none" style={styles.overlay}>
+          <Animated.View style={[styles.topBar, { paddingTop: Math.max(insets.top, 14) + 8 }, backdropStyle]}>
+            <View style={styles.author}>
+              {shown.authorName ? <Avatar name={shown.authorName} path={shown.authorAvatar} size={34} /> : null}
+              <View style={styles.authorText}>
+                {shown.authorName ? (
+                  <Text style={styles.authorName} numberOfLines={1}>
+                    {shown.authorName.toLowerCase()}
+                  </Text>
+                ) : null}
+                {shown.meta ? <Text style={styles.meta}>{shown.meta}</Text> : null}
+              </View>
+            </View>
+
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="close photo"
+              pressedScale={0.9}
+              onPress={onClose}
+              style={styles.closeBtn}
+            >
+              <Icon ios="xmark" md="close" color="#fff" size={16} />
+            </PressableScale>
+          </Animated.View>
+
+          <View pointerEvents="box-none" style={styles.stageWrap}>
+            <Animated.View style={[styles.frame, { width: frameWidth, height: frameHeight }, stageStyle]}>
+              {shown.selfieUrl ? (
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel="swap photos"
+                  pressedScale={0.99}
+                  onPress={toggleSwap}
+                  style={styles.fill}
+                >
+                  <Image source={signedSource(main)} style={styles.fill} contentFit="cover" transition={swapFade} />
+                </PressableScale>
+              ) : (
+                <Image source={signedSource(main)} style={styles.fill} contentFit="cover" transition={swapFade} />
+              )}
+              {shown.selfieUrl && inset ? (
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel="swap photos"
+                  pressedScale={0.94}
+                  onPress={toggleSwap}
+                  style={styles.pip}
+                >
+                  <View style={styles.pipClip}>
+                    <Image source={signedSource(inset)} style={styles.fill} contentFit="cover" transition={swapFade} />
+                  </View>
+                </PressableScale>
+              ) : null}
+            </Animated.View>
+          </View>
+
+          <Animated.View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) + 14 }, backdropStyle]}>
+            {shown.caption ? <Text style={styles.caption}>{shown.caption}</Text> : null}
             {shown.selfieUrl ? (
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel="swap photos"
-                pressedScale={0.99}
+                accessibilityLabel="switch main and selfie photo"
+                pressedScale={0.95}
                 onPress={toggleSwap}
-                style={styles.fill}
+                style={styles.swapPill}
               >
-                <Image source={signedSource(main)} style={styles.fill} contentFit="cover" transition={swapFade} />
-              </PressableScale>
-            ) : (
-              <Image source={signedSource(main)} style={styles.fill} contentFit="cover" transition={swapFade} />
-            )}
-            {shown.selfieUrl && inset ? (
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel="swap photos"
-                pressedScale={0.94}
-                onPress={toggleSwap}
-                style={styles.pip}
-              >
-                <View style={styles.pipClip}>
-                  <Image source={signedSource(inset)} style={styles.fill} contentFit="cover" transition={swapFade} />
-                </View>
+                <Icon ios="arrow.triangle.2.circlepath" md="cameraswitch" color="rgba(255,255,255,0.85)" size={14} />
+                <Text style={styles.swapText}>{swapped ? 'show food' : 'show selfie'}</Text>
               </PressableScale>
             ) : null}
           </Animated.View>
         </View>
-
-        <Animated.View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) + 14 }, backdropStyle]}>
-          {shown.caption ? <Text style={styles.caption}>{shown.caption}</Text> : null}
-          {shown.selfieUrl ? (
-            <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel="switch main and selfie photo"
-              pressedScale={0.95}
-              onPress={toggleSwap}
-              style={styles.swapPill}
-            >
-              <Icon ios="arrow.triangle.2.circlepath" md="cameraswitch" color="rgba(255,255,255,0.85)" size={14} />
-              <Text style={styles.swapText}>{swapped ? 'show food' : 'show selfie'}</Text>
-            </PressableScale>
-          ) : null}
-        </Animated.View>
-      </View>
+      </SwipeBack>
     </Modal>
   );
 }

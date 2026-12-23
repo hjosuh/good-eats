@@ -22,6 +22,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
+import { SwipeBack } from '@/components/ui/SwipeBack';
 import { useSafetySheet } from '@/components/SafetySheet';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSongFocus } from '@/contexts/SongPreviewContext';
@@ -203,153 +204,155 @@ export function PostViewer({
   const sliced = plates.slice(start);
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={[styles.root, { paddingTop: Math.max(insets.top, 10) }]}
-        behavior="padding"
-      >
-        <View style={styles.topBarWrap}>
-          <View style={styles.topBar}>
-            <Text style={styles.title}>plates</Text>
-            <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel="close plates"
-              pressedScale={0.92}
-              onPress={onClose}
-              style={styles.closeBtn}
-            >
-              <Icon ios="xmark" md="close" color={colors.text} size={17} />
-            </PressableScale>
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <SwipeBack onBack={onClose}>
+        <KeyboardAvoidingView
+          style={[styles.root, { paddingTop: Math.max(insets.top, 10) }]}
+          behavior="padding"
+        >
+          <View style={styles.topBarWrap}>
+            <View style={styles.topBar}>
+              <Text style={styles.title}>plates</Text>
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel="close plates"
+                pressedScale={0.92}
+                onPress={onClose}
+                style={styles.closeBtn}
+              >
+                <Icon ios="xmark" md="close" color={colors.text} size={17} />
+              </PressableScale>
+            </View>
           </View>
-        </View>
 
-        <FlatList
-          ref={listRef}
-          key={startId}
-          data={sliced}
-          keyExtractor={(post) => post.id}
-          initialNumToRender={1}
-          maxToRenderPerBatch={2}
-          windowSize={3}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          onScroll={(event) => {
-            offsetRef.current = event.nativeEvent.contentOffset.y;
-          }}
-          onViewableItemsChanged={onViewable}
-          viewabilityConfig={viewability}
-          scrollEventThrottle={16}
-          contentContainerStyle={[styles.list, { paddingBottom: Math.max(insets.bottom, 24) + 12 }]}
-          renderItem={({ item: post, index }) => {
-            // The caller's name and photo are for its own plates; a plate you were tagged in keeps its author.
-            const useAuthor = !!authorName && (!post.profiles || post.user_id === user?.id);
-            const name = (useAuthor && authorName) || post.profiles?.display_name || post.profiles?.username || 'foodie';
-            const avatar = useAuthor ? authorAvatar : post.profiles?.avatar_url;
-            const date = new Date(`${post.eaten_on}T12:00:00`).toLocaleDateString([], {
-              month: 'short',
-              day: 'numeric',
-              year: 'numeric',
-            });
-            const hasNoteOrMeta = !!(post.caption || post.dish || post.location_name || post.apple_music_url);
-            const theirs = !!user && post.user_id !== user.id;
-            const mine = !!user && post.user_id === user.id;
+          <FlatList
+            ref={listRef}
+            key={startId}
+            data={sliced}
+            keyExtractor={(post) => post.id}
+            initialNumToRender={1}
+            maxToRenderPerBatch={2}
+            windowSize={3}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            onScroll={(event) => {
+              offsetRef.current = event.nativeEvent.contentOffset.y;
+            }}
+            onViewableItemsChanged={onViewable}
+            viewabilityConfig={viewability}
+            scrollEventThrottle={16}
+            contentContainerStyle={[styles.list, { paddingBottom: Math.max(insets.bottom, 24) + 12 }]}
+            renderItem={({ item: post, index }) => {
+              // The caller's name and photo are for its own plates; a plate you were tagged in keeps its author.
+              const useAuthor = !!authorName && (!post.profiles || post.user_id === user?.id);
+              const name = (useAuthor && authorName) || post.profiles?.display_name || post.profiles?.username || 'foodie';
+              const avatar = useAuthor ? authorAvatar : post.profiles?.avatar_url;
+              const date = new Date(`${post.eaten_on}T12:00:00`).toLocaleDateString([], {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              });
+              const hasNoteOrMeta = !!(post.caption || post.dish || post.location_name || post.apple_music_url);
+              const theirs = !!user && post.user_id !== user.id;
+              const mine = !!user && post.user_id === user.id;
 
-            return (
-              <View style={[styles.post, index > 0 && styles.postDivider]}>
-                <View style={styles.author}>
-                  <PressableScale
-                    accessibilityRole={theirs ? 'link' : undefined}
-                    accessibilityLabel={theirs ? `open ${name.toLowerCase()}'s profile` : undefined}
-                    disabled={!theirs}
-                    pressedScale={0.98}
-                    onPress={() => {
-                      buzz.tick();
-                      onClose();
-                      router.push({ pathname: '/foodie/[id]', params: { id: post.user_id } });
-                    }}
-                    style={styles.authorLink}
-                  >
-                    <Avatar name={name} path={avatar} size={36} />
-                    <View style={styles.authorText}>
-                      <Text style={styles.name} numberOfLines={1}>
-                        {name.toLowerCase()}
-                      </Text>
-                      <Text style={styles.meta}>
-                        {plateMeal(post)} · {date.toLowerCase()} ·{' '}
-                        {post.backdated ? 'added late' : clockTime(post.created_at)}
-                      </Text>
+              return (
+                <View style={[styles.post, index > 0 && styles.postDivider]}>
+                  <View style={styles.author}>
+                    <PressableScale
+                      accessibilityRole={theirs ? 'link' : undefined}
+                      accessibilityLabel={theirs ? `open ${name.toLowerCase()}'s profile` : undefined}
+                      disabled={!theirs}
+                      pressedScale={0.98}
+                      onPress={() => {
+                        buzz.tick();
+                        onClose();
+                        router.push({ pathname: '/foodie/[id]', params: { id: post.user_id } });
+                      }}
+                      style={styles.authorLink}
+                    >
+                      <Avatar name={name} path={avatar} size={36} />
+                      <View style={styles.authorText}>
+                        <Text style={styles.name} numberOfLines={1}>
+                          {name.toLowerCase()}
+                        </Text>
+                        <Text style={styles.meta}>
+                          {plateMeal(post)} · {date.toLowerCase()} ·{' '}
+                          {post.backdated ? 'added late' : clockTime(post.created_at)}
+                        </Text>
+                      </View>
+                    </PressableScale>
+                    {theirs ? (
+                      <PressableScale
+                        accessibilityRole="button"
+                        accessibilityLabel={`report or block ${name.toLowerCase()}`}
+                        hitSlop={10}
+                        pressedScale={0.9}
+                        onPress={() => safety.open({ type: 'post', id: post.id, userId: post.user_id, name })}
+                      >
+                        <Icon ios="ellipsis" md="more_horiz" size={18} color={colors.textMuted} />
+                      </PressableScale>
+                    ) : mine ? (
+                      <PressableScale
+                        accessibilityRole="button"
+                        accessibilityLabel="plate options"
+                        hitSlop={10}
+                        pressedScale={0.9}
+                        onPress={() => plateMenu.open(post)}
+                      >
+                        <Icon ios="ellipsis" md="more_horiz" size={18} color={colors.textMuted} />
+                      </PressableScale>
+                    ) : null}
+                  </View>
+
+                  <MealPhoto food={post.foodUrl} selfie={post.selfieUrl} />
+                  {!post.foodUrl ? <Text style={styles.meta}>photo unavailable.</Text> : null}
+
+                  {hasNoteOrMeta || post.tags?.length ? (
+                    <View style={styles.detailsGroup}>
+                      {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
+                      <AteWith
+                        tags={post.tags}
+                        onLeave={onClose}
+                        onRemoveSelf={post.user_id !== user?.id ? () => leaveTag(post) : undefined}
+                      />
+                      <PostMetadata post={post} onLeave={onClose} />
                     </View>
-                  </PressableScale>
-                  {theirs ? (
-                    <PressableScale
-                      accessibilityRole="button"
-                      accessibilityLabel={`report or block ${name.toLowerCase()}`}
-                      hitSlop={10}
-                      pressedScale={0.9}
-                      onPress={() => safety.open({ type: 'post', id: post.id, userId: post.user_id, name })}
-                    >
-                      <Icon ios="ellipsis" md="more_horiz" size={18} color={colors.textMuted} />
-                    </PressableScale>
-                  ) : mine ? (
-                    <PressableScale
-                      accessibilityRole="button"
-                      accessibilityLabel="plate options"
-                      hitSlop={10}
-                      pressedScale={0.9}
-                      onPress={() => plateMenu.open(post)}
-                    >
-                      <Icon ios="ellipsis" md="more_horiz" size={18} color={colors.textMuted} />
-                    </PressableScale>
+                  ) : null}
+
+                  <PostResponses
+                    postId={post.id}
+                    ownerId={post.user_id}
+                    onReveal={reveal}
+                    onLeave={onClose}
+                    startAction={index === 0 ? (startAction ?? undefined) : undefined}
+                  />
+                </View>
+              );
+            }}
+            ListFooterComponent={
+              error || onLoadMore ? (
+                <View style={styles.footer}>
+                  {error ? (
+                    <Text accessibilityRole="alert" style={styles.error}>
+                      {error}
+                    </Text>
+                  ) : null}
+                  {onLoadMore ? (
+                    <Button
+                      label="load older plates"
+                      variant="secondary"
+                      size="sm"
+                      loading={loadingMore}
+                      onPress={onLoadMore}
+                    />
                   ) : null}
                 </View>
-
-                <MealPhoto food={post.foodUrl} selfie={post.selfieUrl} />
-                {!post.foodUrl ? <Text style={styles.meta}>photo unavailable.</Text> : null}
-
-                {hasNoteOrMeta || post.tags?.length ? (
-                  <View style={styles.detailsGroup}>
-                    {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
-                    <AteWith
-                      tags={post.tags}
-                      onLeave={onClose}
-                      onRemoveSelf={post.user_id !== user?.id ? () => leaveTag(post) : undefined}
-                    />
-                    <PostMetadata post={post} onLeave={onClose} />
-                  </View>
-                ) : null}
-
-                <PostResponses
-                  postId={post.id}
-                  ownerId={post.user_id}
-                  onReveal={reveal}
-                  onLeave={onClose}
-                  startAction={index === 0 ? (startAction ?? undefined) : undefined}
-                />
-              </View>
-            );
-          }}
-          ListFooterComponent={
-            error || onLoadMore ? (
-              <View style={styles.footer}>
-                {error ? (
-                  <Text accessibilityRole="alert" style={styles.error}>
-                    {error}
-                  </Text>
-                ) : null}
-                {onLoadMore ? (
-                  <Button
-                    label="load older plates"
-                    variant="secondary"
-                    size="sm"
-                    loading={loadingMore}
-                    onPress={onLoadMore}
-                  />
-                ) : null}
-              </View>
-            ) : undefined
-          }
-        />
-      </KeyboardAvoidingView>
+              ) : undefined
+            }
+          />
+        </KeyboardAvoidingView>
+      </SwipeBack>
       {safety.sheet}
       {plateMenu.sheet}
     </Modal>
