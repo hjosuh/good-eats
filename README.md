@@ -420,7 +420,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
   switch to stop people finding you by your number.
 - Food map — from the You tab: a heat map of where you eat most (MapLibre in a web view on both phones,
   since Apple Maps has no heat layer) and your spots ranked by plates, for this month, this year or all time.
-- Settings — a borderless list: username, display name (edit in place), appearance, push alerts (a sheet with a switch per kind), song previews (sound on or off), blocked foodies, help (replay the tour, invite friends to the TestFlight beta), legal links + delete account (confirm sheet), sign out, app version
+- Settings — a borderless list: username, display name (edit in place), appearance, push alerts (a sheet with a switch per kind), song previews (sound on or off), blocked foodies, help (replay the tour, invite friends to the TestFlight beta), legal links + delete account (confirm sheet), sign out, app version and when the running over-the-air update was published
 
 On startup, auth routing waits for both the saved session and that user's profile before choosing
 home or username onboarding. The launch screen matches the app icon (the white "good eats." wordmark on

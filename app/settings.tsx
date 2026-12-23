@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Platform, Pressable, Share, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -16,6 +17,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { songPreviewsSupported, useSongPreview } from '@/contexts/SongPreviewContext';
 import { makeStyles, useTheme, type ThemePreference } from '@/contexts/ThemeContext';
 import { fonts, motion, radii, space, type } from '@/constants/theme';
+import { versionLine } from '@/lib/appVersion';
 import { AuthCancelled, deleteAccount } from '@/lib/auth';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
@@ -32,7 +34,8 @@ const APPEARANCE: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: 'dark' },
 ];
 
-const VERSION = Constants.expoConfig?.version;
+// Null outside installed builds, such as in development and on the web.
+const VERSION = versionLine(Constants.expoConfig?.version, Updates.createdAt);
 
 export default function SettingsScreen() {
   const styles = useStyles();
@@ -330,7 +333,7 @@ export default function SettingsScreen() {
         >
           <Text style={styles.signOutText}>sign out</Text>
         </Pressable>
-        <Text style={styles.version}>good eats{VERSION ? ` ${VERSION}` : ''}</Text>
+        <Text style={styles.version}>{VERSION}</Text>
       </View>
 
       <Sheet open={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)}>
