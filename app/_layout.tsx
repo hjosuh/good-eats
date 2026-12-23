@@ -31,6 +31,7 @@ import { Newsreader_600SemiBold } from '@expo-google-fonts/newsreader/600SemiBol
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
+import { TooYoung, useAgeCheck } from '@/components/AgeGate';
 import { BrandSplash, SPLASH_FADE_MS } from '@/components/BrandSplash';
 import { PushBridge } from '@/components/PushBridge';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
@@ -77,10 +78,6 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const { session, profile, loading } = useAuth();
   const userId = session?.user.id ?? null;
   useEffect(() => setReportingUser(userId), [userId]);
-  // Plates that couldn't post for want of a connection go up once there is one.
-  useEffect(() => {
-    if (userId) startPlateQueue();
-  }, [userId]);
   const { colors } = useTheme();
   const segments = useSegments();
   const router = useRouter();
@@ -88,13 +85,20 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const [slow, setSlow] = useState(false);
   const [splashGone, setSplashGone] = useState(false);
   const redirected = useRef(false);
+  const age = useAgeCheck(booted);
+  const tooYoung = age === 'too_young';
+  // Plates that couldn't post for want of a connection go up once there is one.
+  useEffect(() => {
+    if (userId && age === 'open') startPlateQueue();
+  }, [userId, age]);
   const target = loading ? null : redirectFor(Boolean(session), profile?.username, segments as string[]);
 
   useEffect(() => {
-    if (!target) return;
+    // Under 13 the screens are gone, so there's nothing to redirect.
+    if (!target || tooYoung) return;
     if (!booted) redirected.current = true;
     router.replace(target);
-  }, [target, booted, router]);
+  }, [target, booted, router, tooYoung]);
 
   useEffect(() => {
     if (booted) return;
@@ -118,10 +122,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   }, [booted]);
 
   let content: React.ReactNode = null;
-  if (!loading) {
+  if (tooYoung) {
+    content = <TooYoung />;
+  } else if (!loading) {
     content = (
       <>
-        {session && !needsOnboarding(profile?.username) ? <PushBridge /> : null}
+        {age === 'open' && session && !needsOnboarding(profile?.username) ? <PushBridge /> : null}
         {children}
       </>
     );

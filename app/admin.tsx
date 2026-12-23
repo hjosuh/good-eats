@@ -10,7 +10,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { imageFade, radii, space, type } from '@/constants/theme';
-import { adminReports, adminResolve, removable, type ReportGroup } from '@/lib/admin';
+import { adminReports, adminResolve, banFoodie, bannedFoodies, unbanFoodie, type Ban, type ReportGroup } from '@/lib/admin';
 import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
@@ -24,13 +24,15 @@ const LABEL: Record<ReportGroup['target_type'], string> = {
   list: 'list',
   reaction: 'reaction',
   profile: 'profile',
+  poll: 'poll',
+  plan: 'plan',
 };
 
 function keyOf(r: ReportGroup) {
   return `${r.target_type}:${r.target_id}:${r.reported_user_id}`;
 }
 
-/** The moderation queue: every open report, with dismiss or remove. Only app admins can load it. */
+/** The moderation queue: every open report, with dismiss, remove or ban, and everyone who is banned. Only app admins can load it. */
 export default function AdminScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -38,11 +40,14 @@ export default function AdminScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [bans, setBans] = useState<Ban[]>([]);
   const [photo, setPhoto] = useState<ViewerPhoto | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setRows(await adminReports());
+      const [reports, banned] = await Promise.all([adminReports(), bannedFoodies()]);
+      setRows(reports);
+      setBans(banned);
       setError(null);
     } catch (err) {
       setRows((cur) => cur ?? []);
@@ -71,6 +76,37 @@ export default function AdminScreen() {
     }
   }
 
+  async function ban(r: ReportGroup) {
+    setBusy(keyOf(r));
+    try {
+      // What was reported goes first: its photos can only be deleted while the report is open.
+      await adminResolve(r, 'remove');
+      await banFoodie(r.reported_user_id);
+      buzz.success();
+    } catch (err) {
+      buzz.error();
+      setError(errorText(err, 'could not ban them.'));
+      setBusy(null);
+      return;
+    }
+    await load();
+    setBusy(null);
+  }
+
+  async function unban(b: Ban) {
+    setBusy(b.user_id);
+    try {
+      await unbanFoodie(b.user_id);
+      buzz.success();
+      setBans((cur) => cur.filter((x) => x.user_id !== b.user_id));
+    } catch (err) {
+      buzz.error();
+      setError(errorText(err, 'could not lift the ban.'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   function open(r: ReportGroup) {
     if (r.photoUrl) {
       // The plate itself may not be yours to open, but its photos are while the report is.
@@ -85,7 +121,8 @@ export default function AdminScreen() {
       router.push({ pathname: '/post/[id]', params: { id: r.target_id } });
     } else if (r.target_type === 'list') {
       router.push({ pathname: '/list/[id]', params: { id: r.target_id } });
-    } else {
+    } else if (r.target_type !== 'poll' && r.target_type !== 'plan') {
+      // Polls and plans open only for the people in them; their text is on the card.
       router.push({ pathname: '/foodie/[id]', params: { id: r.reported_user_id } });
     }
   }
@@ -157,28 +194,70 @@ export default function AdminScreen() {
                   style={styles.flexButton}
                   onPress={() => act(r, 'dismiss')}
                 />
-                {removable(r.target_type) ? (
-                  <Button
-                    label="remove"
-                    size="sm"
-                    variant="danger"
-                    disabled={!!busy}
-                    style={styles.flexButton}
-                    onPress={() =>
-                      confirmDestructive(
-                        `remove this ${LABEL[r.target_type]}?`,
-                        'it’s deleted for everyone and every report on it closes.',
-                        'remove',
-                        () => act(r, 'remove')
-                      )
-                    }
-                  />
-                ) : null}
+                <Button
+                  label={r.target_type === 'profile' ? 'clear' : 'remove'}
+                  size="sm"
+                  variant="danger"
+                  disabled={!!busy}
+                  style={styles.flexButton}
+                  onPress={() =>
+                    r.target_type === 'profile'
+                      ? confirmDestructive(
+                          'clear this profile?',
+                          'their name and photo are deleted and they have to pick a new username.',
+                          'clear',
+                          () => act(r, 'remove')
+                        )
+                      : confirmDestructive(
+                          `remove this ${LABEL[r.target_type]}?`,
+                          'it and its photos are deleted for everyone, and every report on it closes.',
+                          'remove',
+                          () => act(r, 'remove')
+                        )
+                  }
+                />
+                <Button
+                  label="ban"
+                  size="sm"
+                  variant="danger"
+                  disabled={!!busy}
+                  style={styles.flexButton}
+                  onPress={() =>
+                    confirmDestructive(
+                      `ban ${r.reported_name.toLowerCase()}?`,
+                      r.target_type === 'profile'
+                        ? 'this clears their name and photo, signs them out for good and hides everything they posted.'
+                        : `this deletes the ${LABEL[r.target_type]}, signs them out for good and hides everything else they posted.`,
+                      'ban',
+                      () => ban(r)
+                    )
+                  }
+                />
               </View>
             </Card>
           );
         })
       )}
+      {bans.length ? (
+        <View style={styles.bans}>
+          <Text style={styles.muted}>banned</Text>
+          {bans.map((b) => (
+            <View key={b.user_id} style={styles.banRow}>
+              <Text style={[styles.preview, styles.flex]} numberOfLines={1}>
+                {b.name.toLowerCase()} · since {shortDate(b.banned_at.slice(0, 10))}
+              </Text>
+              <Button
+                label="lift ban"
+                size="sm"
+                variant="secondary"
+                disabled={!!busy}
+                loading={busy === b.user_id}
+                onPress={() => unban(b)}
+              />
+            </View>
+          ))}
+        </View>
+      ) : null}
       <PhotoViewer photo={photo} onClose={() => setPhoto(null)} />
     </Screen>
   );
@@ -228,5 +307,14 @@ const useStyles = makeStyles((c) => ({
   },
   flexButton: {
     flex: 1,
+  },
+  bans: {
+    gap: space.sm,
+    marginTop: space.lg,
+  },
+  banRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
   },
 }));

@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import type { Profile } from '@/lib/types';
 
-export type ReportType = 'post' | 'comment' | 'reaction' | 'review' | 'list' | 'profile';
+export type ReportType = 'post' | 'comment' | 'reaction' | 'review' | 'list' | 'profile' | 'poll' | 'plan';
 
 /** What can be reported or blocked. For reactions, `id` is the plate's id and `userId` the reactor. */
 export type SafetyTarget = {
@@ -17,6 +17,7 @@ export const REPORT_REASONS = [
   { value: 'harassment', label: 'bullying or harassment' },
   { value: 'hate', label: 'hate speech or symbols' },
   { value: 'sexual', label: 'nudity or sexual content' },
+  { value: 'child_safety', label: 'puts a child at risk' },
   { value: 'violence', label: 'violence or threats' },
   { value: 'self_harm', label: 'self-harm or suicide' },
   { value: 'other', label: 'something else' },
@@ -31,6 +32,8 @@ export const TARGET_NOUN: Record<ReportType, string> = {
   review: 'review',
   list: 'list',
   profile: 'foodie',
+  poll: 'poll',
+  plan: 'plan',
 };
 
 export async function reportContent(target: SafetyTarget, reason: ReportReason, details?: string) {

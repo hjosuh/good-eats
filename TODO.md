@@ -46,15 +46,21 @@
 
 ## Still to do
 
+### Store blockers (`claude/project-thread-1fcjpf`)
+
+- [x] Apply `20261223184400_word_filter_bans_poll_plan_reports.sql` to production before shipping the update that goes with it, and redeploy `invite` (`--no-verify-jwt`).
+- [ ] On a phone: share an invite and copy the link (both give the TestFlight link); try a blocked word in a caption, comment and display name; report a plan and a poll from a second account; remove a reported review and check its photo link stops working; ban and unban a test account.
+- [ ] The age check needs new builds on both phones, and the first iPhone build with it may need an Apple sign-in to add the Declared Age Range capability. Expo SDK 58 ships Play Age Signals 0.0.4, which answers only in some regions; move to 0.0.6 when Expo does.
+- [ ] On launch day: set both links in `GET_APP` (`lib/invite.ts`) and at the top of the invite function, then redeploy it.
+
 ### Review votes, tutorial and beta invites (`claude/project-thread-yol8xz`)
 
 - [ ] Apply `20261221070000_review_votes.sql`, `20261222080000_helpful_reviews_vibes_dishes_digests.sql` and `20261222080100_polls_plans_moderation.sql` to production in that order (MCP `apply_migration`), then save each under the version `list_migrations` reports.
 - [ ] Check pg_cron is on (Database → Extensions); if it wasn't when the migration ran, enable it and run the two `cron.schedule` calls at the end of `20261222080000` by hand.
 - [ ] Make yourself an app admin (if not already) to see the reports queue in Settings.
 - [ ] On a phone: start a poll from a spot page, vote from a second account, close it, make it a plan, answer going/maybe/can't, invite more; tag vibes on a review and filter the map by one; add a dish to a plate and tap want to try from a friend's; open wrapped; check the reports queue.
-- [ ] Redeploy `send-sms` and set the secret `SMS_ALLOWED_COUNTRY_CODES` (for example `1` for the US and Canada, `1,44` to add the UK) so bots can't run up the SMS bill by texting codes abroad. Also turn on CAPTCHA protection (Authentication → Attack Protection) and check the OTP rate limits.
+- [ ] Redeploy `send-sms` and set the secret `SMS_ALLOWED_COUNTRY_CODES` (for example `1` for the US and Canada, `1,44` to add the UK) so bots can't run up the SMS bill by texting codes abroad. Also check the OTP rate limits. Leave CAPTCHA protection off until the app sends a CAPTCHA token, or phone sign-in may stop working.
 - [ ] Redeploy the `invite` edge function (`supabase functions deploy invite --no-verify-jwt`) so desktop and link previews go to the TestFlight beta.
-- [ ] Swap `GET_APP_URL` in `lib/invite.ts` (and `APP_STORE` in the invite function) back to the App Store once the listing is public.
 - [ ] On a phone: vote on a review, switch, take it back, check the count on another screen; confirm your own review shows no thumbs; walk the tour in light and dark mode on a small phone (SE) and a Pro Max.
 
 ### Audit fixes and features, on top of the editorial redesign (`claude/project-thread-zc4upg`)

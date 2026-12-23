@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  appLinks,
   homeRoute,
   inviteFromUrl,
-  inviteLink,
   inviteMessage,
   isInviteUrl,
   onPendingInvite,
@@ -23,13 +23,6 @@ test('invite links name a valid foodie, and other app links are left alone', () 
   assert.equal(isInviteUrl('https://x.supabase.co/functions/v1/invite?u=josh_1'), false);
 });
 
-test('the shared link points at the invite function', () => {
-  assert.equal(
-    inviteLink('https://x.supabase.co/', 'josh_1'),
-    'https://x.supabase.co/functions/v1/invite?u=josh_1'
-  );
-});
-
 test('a pending invite lands sign-in on the circle once, then home is the feed again', () => {
   let heard = 0;
   const stop = onPendingInvite(() => (heard += 1));
@@ -46,10 +39,16 @@ test('a pending invite lands sign-in on the circle once, then home is the feed a
   takePendingInvite();
 });
 
-test('the invite message sends new people to the TestFlight beta', () => {
-  const message = inviteMessage('josh_1', 'https://x.supabase.co/functions/v1/invite?u=josh_1');
-  assert.match(message, /i'm @josh_1/);
-  assert.match(message, /https:\/\/x\.supabase\.co\/functions\/v1\/invite\?u=josh_1/);
-  assert.match(message, /good eats - for foodies/);
+test('invites carry the link to get the app and who to add, never a server address', () => {
+  const message = inviteMessage('josh_1');
   assert.match(message, /https:\/\/testflight\.apple\.com\/join\/CtNGVHmZ/);
+  assert.match(message, /add me: @josh_1/);
+  assert.doesNotMatch(message, /supabase/);
+  assert.doesNotMatch(inviteMessage(null), /@/);
+});
+
+test('once both stores are set, invites carry a link for each phone', () => {
+  const links = { iphone: 'https://apps.apple.com/app/id1', android: 'https://play.google.com/store/apps/details?id=x' };
+  assert.equal(appLinks(links), `iphone: ${links.iphone}\nandroid: ${links.android}`);
+  assert.equal(appLinks({ ...links, android: null }), links.iphone);
 });

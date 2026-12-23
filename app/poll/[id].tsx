@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AvatarStack, Card, ErrorLine, StackHeader } from '@/components/recs/kit';
+import { useSafetySheet } from '@/components/SafetySheet';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -27,6 +28,12 @@ export default function PollScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // Reporting takes you out of the poll, and blocking whoever made it is a reason to leave the screen too.
+  const safety = useSafetySheet(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/manage');
+  });
 
   const load = useCallback(async () => {
     if (!id || !UUID.test(id)) {
@@ -74,6 +81,8 @@ export default function PollScreen() {
   const me = user.id;
   const open = isOpen(poll.closes_at);
   const mine = poll.creator_id === me;
+  const creator = poll.members.find((m) => m.id === poll.creator_id);
+  const creatorName = creator?.display_name || creator?.username || 'this foodie';
   const tally = tallyPoll(
     poll.options.map((o) => o.id),
     poll.votes
@@ -157,6 +166,19 @@ export default function PollScreen() {
       <StackHeader
         title={poll.question.toLowerCase()}
         subtitle={`${closesLabel(poll.closes_at)} · ${poll.votes.length} of ${poll.members.length} voted`}
+        right={
+          mine ? null : (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="report or block"
+              hitSlop={10}
+              pressedScale={0.9}
+              onPress={() => safety.open({ type: 'poll', id: poll.id, userId: poll.creator_id, name: creatorName })}
+            >
+              <Icon ios="ellipsis" md="more_horiz" size={20} color={colors.text} />
+            </PressableScale>
+          )
+        }
       />
       <ErrorLine text={error} />
 
@@ -254,6 +276,7 @@ export default function PollScreen() {
         {mine && open ? <Button label="close voting" variant="secondary" onPress={close} /> : null}
         <Button label={mine ? 'delete poll' : 'leave poll'} variant="danger" onPress={remove} />
       </View>
+      {safety.sheet}
     </Screen>
   );
 }

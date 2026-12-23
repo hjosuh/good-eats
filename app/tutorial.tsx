@@ -20,7 +20,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, gutter, maxContentWidth, motion, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
-import { GET_APP_URL, homeRoute } from '@/lib/invite';
+import { homeRoute, inviteMessage } from '@/lib/invite';
 import { TUTORIAL_STEPS, tutorialSeenKey, type TutorialArt } from '@/lib/tutorial';
 
 /**
@@ -30,7 +30,7 @@ import { TUTORIAL_STEPS, tutorialSeenKey, type TutorialArt } from '@/lib/tutoria
 export default function TutorialScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const scroller = useRef<Animated.ScrollView>(null);
@@ -63,7 +63,7 @@ export default function TutorialScreen() {
   const invite = async () => {
     buzz.tick();
     try {
-      await Share.share({ message: `come eat with me on good eats - for foodies 🍽️\n${GET_APP_URL}` });
+      await Share.share({ message: inviteMessage(profile?.username) });
     } catch {
       buzz.error();
     }
@@ -133,7 +133,7 @@ export default function TutorialScreen() {
                     onPress={() => finish(() => router.push('/capture'))}
                   />
                   <Button
-                    label="invite friends to the beta"
+                    label="invite friends"
                     variant="secondary"
                     icon={<Icon ios="square.and.arrow.up" md="share" size={16} color={colors.text} />}
                     onPress={invite}

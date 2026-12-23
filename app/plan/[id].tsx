@@ -5,6 +5,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Card, ErrorLine, StackHeader } from '@/components/recs/kit';
 import { TagFoodiesSheet } from '@/components/TagFoodiesSheet';
 import { Avatar } from '@/components/ui/Avatar';
+import { useSafetySheet } from '@/components/SafetySheet';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -55,6 +56,12 @@ export default function PlanScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [inviting, setInviting] = useState(false);
 
+  // Reporting takes you out of the plan, and blocking whoever made it is a reason to leave the screen too.
+  const safety = useSafetySheet(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/manage');
+  });
+
   const load = useCallback(async () => {
     if (!id || !UUID.test(id)) {
       setPlan(null);
@@ -104,6 +111,8 @@ export default function PlanScreen() {
 
   const me = user.id;
   const mine = plan.creator_id === me;
+  const creator = plan.members.find((m) => m.id === plan.creator_id);
+  const creatorName = creator?.display_name || creator?.username || 'this foodie';
   const myStatus = plan.members.find((m) => m.id === me)?.status ?? 'invited';
   const spot = plan.place;
 
@@ -164,7 +173,23 @@ export default function PlanScreen() {
         />
       }
     >
-      <StackHeader title={plan.title.toLowerCase()} subtitle={whenLabel(plan.starts_at)} />
+      <StackHeader
+        title={plan.title.toLowerCase()}
+        subtitle={whenLabel(plan.starts_at)}
+        right={
+          mine ? null : (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="report or block"
+              hitSlop={10}
+              pressedScale={0.9}
+              onPress={() => safety.open({ type: 'plan', id: plan.id, userId: plan.creator_id, name: creatorName })}
+            >
+              <Icon ios="ellipsis" md="more_horiz" size={20} color={colors.text} />
+            </PressableScale>
+          )
+        }
+      />
       <ErrorLine text={error} />
 
       {spot ? (
@@ -310,6 +335,7 @@ export default function PlanScreen() {
         onClose={() => setInviting(false)}
         onDone={(picked) => invite(picked.map((p) => p.id))}
       />
+      {safety.sheet}
     </Screen>
   );
 }
