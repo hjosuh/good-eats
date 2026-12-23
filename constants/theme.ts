@@ -97,27 +97,24 @@ export const storyInks = {
   night: { bg: '#0D1412', text: '#F3F5F4', soft: 'rgba(243, 245, 244, 0.68)', shape: 'rgba(243, 245, 244, 0.06)', pop: brand.tealDot, dark: true },
   tomato: { bg: '#C8432B', text: '#FFFFFF', soft: 'rgba(255, 255, 255, 0.88)', shape: 'rgba(255, 255, 255, 0.09)', pop: '#FFE3A3', dark: true },
   cream: { bg: '#F3ECDF', text: '#0D1412', soft: 'rgba(13, 20, 18, 0.66)', shape: 'rgba(13, 20, 18, 0.05)', pop: brand.teal, dark: false },
+  /** Words on top of a photo. The background only shows when there isn't one. */
+  photo: { bg: '#0D1412', text: '#FFFFFF', soft: 'rgba(255, 255, 255, 0.86)', shape: 'rgba(255, 255, 255, 0.16)', pop: '#F0C25A', dark: true },
   butter: { bg: '#F0C25A', text: '#1E1605', soft: 'rgba(30, 22, 5, 0.74)', shape: 'rgba(30, 22, 5, 0.06)', pop: '#8E2A17', dark: false },
 } as const;
 
-/** What the wrapped slides are made of: paper, wood, dough, chalk. Fixed in light and dark mode, like the inks. */
+/** Paper for the wrapped cards, and what darkens a photo so words can sit on it. Fixed in light and dark mode, like the inks. */
 export const storyProps = {
   paper: '#FFFBF1',
   paperInk: '#1E1A14',
   paperSoft: 'rgba(30, 26, 20, 0.62)',
   paperRule: 'rgba(30, 26, 20, 0.22)',
-  wood: '#B97A45',
-  woodDark: '#8F5A2F',
-  woodGrain: 'rgba(80, 44, 18, 0.16)',
-  dough: '#EBCB93',
-  crust: '#CF8A3A',
-  crustScore: 'rgba(255, 244, 220, 0.75)',
-  chalkboard: '#25312D',
-  chalk: '#F4F1E6',
-  chalkSoft: 'rgba(244, 241, 230, 0.66)',
-  /** The well of the drawn plate, to paint over what's been eaten. */
-  plateWell: '#F8F5EE',
   shadow: '#1B0E05',
+  /** Over a blurred photo. */
+  veil: 'rgba(13, 20, 18, 0.56)',
+  /** The fade over a sharp one. */
+  clear: 'rgba(13, 20, 18, 0)',
+  shadeMiddle: 'rgba(13, 20, 18, 0.52)',
+  shade: 'rgba(13, 20, 18, 0.88)',
 };
 
 export type StoryInk = (typeof storyInks)[keyof typeof storyInks];

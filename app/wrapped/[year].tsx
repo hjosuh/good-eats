@@ -89,7 +89,10 @@ export default function WrappedStoryScreen() {
     loadYearStory(userId, recapPeriod('year', `${year}-01-01`))
       .then((loaded) => {
         if (!alive) return;
-        prefetchPhotos([loaded.cover, ...loaded.stack.map((photo) => photo.url), ...loaded.monthPhotos, ...loaded.spotPhotos]);
+        // In the order they come up.
+        const { cover, stack, months, meals, spots, taste, people } = loaded;
+        const photos = [cover, ...stack.slice(0, 6), ...months, ...Object.values(meals), ...spots, taste, ...people, ...stack];
+        prefetchPhotos([...photos.map((photo) => photo?.url), ...[...months, ...spots, cover].map((photo) => photo?.small)]);
         setStory(loaded);
         if (startAtCard) setIndex(slidesOf(loaded).length - 1);
       })
@@ -306,7 +309,7 @@ export default function WrappedStoryScreen() {
                 </PressableScale>
               ))}
             </View>
-          ) : slide && SLIDE_HINT[slide] && !open ? (
+          ) : SLIDE_HINT[slide] && !open && (slide !== 'plates' || story?.stack.length) ? (
             <Text style={[styles.hint, { color: ink.soft }]}>{SLIDE_HINT[slide]}</Text>
           ) : (
             <View style={styles.hintSpace} />

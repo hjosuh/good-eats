@@ -1,11 +1,7 @@
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { Image } from 'expo-image';
-import { Cloth, Dish, Fit, Food, lifted, PhotoPlate, Tableware, TornEdge } from '@/components/wrapped/art';
+import { Fit, lifted, Photo, Shade, TornEdge } from '@/components/wrapped/art';
 import { fonts, storyInks, storyProps, type } from '@/constants/theme';
-import type { FoodArt } from '@/lib/foodArt';
-import { signedSource } from '@/lib/imageSource';
-import { shortDate } from '@/lib/meals';
 import { traitLean } from '@/lib/recap';
 import type { YearStory } from '@/lib/wrapped';
 
@@ -13,12 +9,12 @@ import type { YearStory } from '@/lib/wrapped';
 export const CARD_DESIGNS = [
   { value: 'receipt', label: 'receipt' },
   { value: 'menu', label: 'menu' },
-  { value: 'placemat', label: 'place mat' },
+  { value: 'photo', label: 'photo' },
   { value: 'bento', label: 'bento' },
 ] as const;
 export type CardDesign = (typeof CARD_DESIGNS)[number]['value'];
 
-type CardProps = { story: YearStory; year: string; name: string; art: FoodArt };
+type CardProps = { story: YearStory; year: string; name: string };
 
 /** Every design is drawn at this size, then scaled to the phone. */
 const WIDTH = 340;
@@ -134,8 +130,8 @@ function Barcode({ seed }: { seed: string }) {
   );
 }
 
-function Menu({ story, year, name, art }: CardProps) {
-  const { recap } = story;
+function Menu({ story, year, name }: CardProps) {
+  const { recap, cover } = story;
   const best = highlights(story);
   const facts: [string, string][] = [
     ['plates', times(recap.plates)],
@@ -179,7 +175,7 @@ function Menu({ story, year, name, art }: CardProps) {
           </View>
         ) : null}
         <View style={styles.menuFoot}>
-          <Food art={art} size={78} />
+          {cover ? <Photo photo={cover} ink={storyInks.teal} style={styles.menuPhoto} /> : null}
           <View style={styles.flex}>
             <T style={styles.menuSmall}>{best.order ? `the usual: ${best.order}` : best.meal ? `best at ${best.meal}` : `${recap.days} days`}</T>
             <T style={styles.menuPersonality}>{recap.personality?.title ?? 'bon appétit'}</T>
@@ -190,7 +186,8 @@ function Menu({ story, year, name, art }: CardProps) {
   );
 }
 
-function PlaceMat({ story, year, name, art }: CardProps) {
+/** Your best plate, edge to edge, with the year written over it. */
+function PhotoCard({ story, year, name }: CardProps) {
   const { recap, cover } = story;
   const best = highlights(story);
   const facts: [string, string | null][] = [
@@ -202,54 +199,44 @@ function PlaceMat({ story, year, name, art }: CardProps) {
     ['meal', best.meal],
   ];
   return (
-    <View style={[styles.mat, lifted]}>
-      <Cloth ink={storyInks.teal} width={WIDTH} height={HEIGHT} />
-      <View style={styles.matStitch} />
-      <T style={styles.matTitle}>{name ? `${name}’s ${year}` : year}</T>
-      <View style={styles.matSetting}>
-        <Tableware kind="fork" size={200} style={{ position: 'absolute', left: -62 }} />
-        <Tableware kind="knife" size={200} style={{ position: 'absolute', right: -62 }} />
-        {cover ? <PhotoPlate url={cover} size={234} /> : <Dish art={art} size={234} />}
+    <View style={[styles.poster, lifted]}>
+      <Photo photo={cover} ink={storyInks.photo} style={[styles.posterPhoto, !cover && styles.posterPlain]}>
+        {cover ? <Shade from="top" height="22%" /> : null}
+        {cover ? <Shade height="80%" /> : null}
+      </Photo>
+      <View style={styles.posterTop}>
+        <T style={styles.posterBrand}>good eats.</T>
+        <T style={styles.posterName}>{name ? `${name}’s ${year}` : year}</T>
       </View>
-      <View style={styles.matNapkin}>
-        <T style={styles.matPersonality}>{recap.personality?.title ?? `${times(recap.plates)} plates`}</T>
-        <T style={styles.matNumbers}>
-          {times(recap.plates)} plates · {times(recap.spots)} spots · {times(recap.newSpots)} new
-        </T>
-        <View style={styles.matFacts}>
-          {facts
-            .filter((fact): fact is [string, string] => !!fact[1])
-            .slice(0, 6)
-            .map(([label, value]) => (
-              <View key={label} style={styles.matFact} accessible accessibilityLabel={`${label}, ${value}`}>
-                <T style={styles.matLabel}>{label}</T>
-                <T style={styles.matValue}>{value}</T>
-              </View>
-            ))}
-        </View>
+      <T style={styles.posterPersonality} lines={2}>
+        {recap.personality?.title ?? `${times(recap.plates)} ${recap.plates === 1 ? 'plate' : 'plates'}`}
+      </T>
+      <T style={styles.posterNumbers}>
+        {times(recap.plates)} plates · {times(recap.spots)} spots · {times(recap.newSpots)} new
+      </T>
+      <View style={styles.posterFacts}>
+        {facts
+          .filter((fact): fact is [string, string] => !!fact[1])
+          .map(([label, value]) => (
+            <View key={label} style={styles.posterFact} accessible accessibilityLabel={`${label}, ${value}`}>
+              <T style={styles.posterLabel}>{label}</T>
+              <T style={styles.posterValue}>{value}</T>
+            </View>
+          ))}
       </View>
-      <T style={styles.matBrand}>good eats.</T>
     </View>
   );
 }
 
-function Bento({ story, year, name, art }: CardProps) {
+function Bento({ story, year, name }: CardProps) {
   const { recap, cover, stack } = story;
   const best = highlights(story);
-  const second = stack.find((photo) => photo.url !== cover);
+  const [second, third] = stack.filter((photo) => photo.url !== cover?.url).reverse();
   const leans = recap.traits.map(traitLean).sort((a, b) => b.percent - a.percent).slice(0, 2);
   return (
     <View style={[styles.box, lifted]}>
       <View style={[styles.boxRow, { height: 196 }]}>
-        <View style={[styles.cell, { flex: 1.55 }]}>
-          {cover ? (
-            <Image source={signedSource(cover)} style={StyleSheet.absoluteFill} contentFit="cover" />
-          ) : (
-            <View style={[styles.fillCenter, { backgroundColor: storyInks.butter.bg }]}>
-              <Food art={art} size={150} />
-            </View>
-          )}
-        </View>
+        <Photo photo={cover} ink={storyInks.photo} word={best.cuisine ?? best.meal ?? year} style={[styles.cell, { flex: 1.55 }]} />
         <View style={[styles.cell, styles.pad, { flex: 1, backgroundColor: storyInks.tomato.bg }]}>
           <T style={styles.boxBig}>{times(recap.plates)}</T>
           <T style={styles.boxLabelLight}>{recap.plates === 1 ? 'plate' : 'plates'}</T>
@@ -259,9 +246,10 @@ function Bento({ story, year, name, art }: CardProps) {
         </View>
       </View>
       <View style={[styles.boxRow, { height: 92 }]}>
+        {third ? <Photo photo={third} small ink={storyInks.photo} style={[styles.cell, { width: 92 }]} /> : null}
         <View style={[styles.cell, styles.pad, { flex: 1, backgroundColor: storyInks.butter.bg, justifyContent: 'center' }]}>
-          <T style={styles.boxLabel}>{name ? `${name} is` : `your ${year}`}</T>
-          <T style={styles.boxTitle}>{recap.personality?.title ?? 'good eats'}</T>
+          <T style={styles.boxLabel}>{name && recap.personality ? `${name} is` : `${name ? `${name}’s` : 'your'} ${year}`}</T>
+          <T style={[styles.boxTitle, !!third && styles.boxTitleTight]}>{recap.personality?.title ?? 'just getting started'}</T>
           {leans.length ? <T style={styles.boxLabel}>{leans.map((lean) => `${lean.percent}% ${lean.side}`).join(' · ')}</T> : null}
         </View>
       </View>
@@ -286,18 +274,10 @@ function Bento({ story, year, name, art }: CardProps) {
           ) : null}
         </View>
         <View style={{ flex: 1, gap: 7 }}>
-          <View style={[styles.cell, styles.flex, { backgroundColor: storyInks.cream.bg }]}>
-            {second ? (
-              <Image source={signedSource(second.url)} style={StyleSheet.absoluteFill} contentFit="cover" />
-            ) : (
-              <View style={styles.fillCenter}>
-                <Food art={art} size={76} />
-              </View>
-            )}
-          </View>
+          <Photo photo={second} ink={storyInks.photo} word={times(recap.days) + (recap.days === 1 ? ' day' : ' days')} style={[styles.cell, styles.flex]} />
           <View style={[styles.cell, styles.pad, { backgroundColor: storyInks.teal.bg }]}>
             <T style={styles.boxLabelLight}>{best.foodies.length ? 'ate with' : best.cuisine ? 'craving' : 'days'}</T>
-            <T style={styles.boxItemLight}>{best.foodies[0] ?? best.cuisine ?? shortDays(story)}</T>
+            <T style={styles.boxItemLight}>{best.foodies[0] ?? best.cuisine ?? times(recap.days)}</T>
           </View>
         </View>
       </View>
@@ -309,16 +289,14 @@ function Bento({ story, year, name, art }: CardProps) {
   );
 }
 
-const shortDays = ({ recap, stack }: YearStory) => (stack[0] ? `since ${shortDate(stack[0].day)}` : times(recap.days));
-
 const CARDS: Record<CardDesign, (props: CardProps) => ReactNode> = {
   receipt: Receipt,
   menu: Menu,
-  placemat: PlaceMat,
+  photo: PhotoCard,
   bento: Bento,
 };
 
-const teal = storyInks.teal;
+const { teal, photo } = storyInks;
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
@@ -326,7 +304,6 @@ const styles = StyleSheet.create({
   whole: { flexShrink: 0 },
   center: { alignItems: 'center' },
   middle: { textAlign: 'center' },
-  fillCenter: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   leader: { flex: 1, minWidth: 8 },
 
@@ -364,20 +341,21 @@ const styles = StyleSheet.create({
   menuDots: { borderBottomWidth: 1.5, borderStyle: 'dotted', borderColor: storyProps.paperSoft },
   menuLine: { fontFamily: fonts.serifMedium, fontSize: 16.5, lineHeight: 22, textAlign: 'center', color: storyProps.paperInk },
   menuFoot: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  menuPhoto: { width: 92, height: 92, borderRadius: 6 },
   menuPersonality: { fontFamily: fonts.serifMedium, fontSize: 27, lineHeight: 32, letterSpacing: -0.7, color: storyInks.tomato.bg },
 
-  mat: { width: WIDTH, height: HEIGHT, borderRadius: 14, overflow: 'hidden', backgroundColor: teal.bg, alignItems: 'center', paddingTop: 20 },
-  matStitch: { position: 'absolute', top: 8, left: 8, right: 8, bottom: 8, borderRadius: 9, borderWidth: 1.5, borderStyle: 'dashed', borderColor: teal.soft },
-  matTitle: { fontFamily: fonts.serifMedium, fontSize: 36, lineHeight: 42, letterSpacing: -1, paddingHorizontal: 20, color: teal.text },
-  matSetting: { width: WIDTH, height: 246, alignItems: 'center', justifyContent: 'center' },
-  matNapkin: { width: WIDTH - 40, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 4, backgroundColor: storyProps.paper },
-  matPersonality: { fontFamily: fonts.serifMedium, fontSize: 31, lineHeight: 36, letterSpacing: -0.9, textAlign: 'center', color: storyInks.tomato.bg },
-  matNumbers: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, textAlign: 'center', color: storyProps.paperInk },
-  matFacts: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 9, paddingTop: 9, rowGap: 8, borderTopWidth: 1, borderTopColor: storyProps.paperRule },
-  matFact: { width: '50%', paddingRight: 8 },
-  matLabel: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: storyProps.paperSoft },
-  matValue: { fontFamily: fonts.serifMedium, fontSize: 17, lineHeight: 21, color: storyProps.paperInk },
-  matBrand: { position: 'absolute', bottom: 17, fontFamily: fonts.heavy, fontSize: 16, letterSpacing: -0.6, color: teal.text },
+  poster: { width: WIDTH, height: HEIGHT, padding: 20, borderRadius: 24, justifyContent: 'flex-end', backgroundColor: photo.bg },
+  posterPhoto: { ...StyleSheet.absoluteFill, borderRadius: 24 },
+  posterPlain: { backgroundColor: teal.bg },
+  posterTop: { position: 'absolute', top: 18, left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
+  posterBrand: { fontFamily: fonts.heavy, fontSize: 18, letterSpacing: -0.7, color: photo.text },
+  posterName: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 14, color: photo.text },
+  posterPersonality: { fontFamily: fonts.serifMedium, fontSize: 44, lineHeight: 47, letterSpacing: -1.6, color: photo.text },
+  posterNumbers: { marginTop: 6, fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19, color: photo.pop },
+  posterFacts: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, rowGap: 9, borderTopWidth: 1, borderTopColor: photo.shape },
+  posterFact: { width: '50%', paddingRight: 8 },
+  posterLabel: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, color: photo.soft },
+  posterValue: { fontFamily: fonts.serifMedium, fontSize: 18, lineHeight: 22, letterSpacing: -0.2, color: photo.text },
 
   box: { width: WIDTH, height: HEIGHT, padding: 10, gap: 7, borderRadius: 24, backgroundColor: storyInks.night.bg },
   boxRow: { flexDirection: 'row', gap: 7 },
@@ -388,6 +366,7 @@ const styles = StyleSheet.create({
   boxLabel: { fontFamily: fonts.semibold, fontSize: 12.5, lineHeight: 17, color: storyInks.butter.soft },
   boxLabelLight: { fontFamily: fonts.semibold, fontSize: 12.5, lineHeight: 17, color: storyInks.tomato.soft },
   boxTitle: { fontFamily: fonts.serifMedium, fontSize: 32, lineHeight: 37, letterSpacing: -1, color: storyInks.butter.text },
+  boxTitleTight: { fontSize: 26, lineHeight: 31, letterSpacing: -0.8 },
   boxItem: { fontFamily: fonts.serifMedium, fontSize: 17, lineHeight: 23, letterSpacing: -0.2, color: storyProps.paperInk },
   boxItemLight: { fontFamily: fonts.serifMedium, fontSize: 20, lineHeight: 25, letterSpacing: -0.3, color: teal.text },
   boxFoot: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 8, paddingVertical: 2 },

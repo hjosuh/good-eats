@@ -1,186 +1,120 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Image, type ImageSource } from 'expo-image';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { decorative } from '@/components/tutorial/motion';
-import { storyProps, type StoryInk } from '@/constants/theme';
-import type { FoodArt } from '@/lib/foodArt';
+import { fonts, imageFade, storyInks, storyProps, type StoryInk } from '@/constants/theme';
 import { signedSource } from '@/lib/imageSource';
+import type { StoryPhoto } from '@/lib/wrapped';
 
-const FOOD: Record<FoodArt, ImageSource> = {
-  burger: require('@/assets/wrapped/burger.webp'),
-  coffee: require('@/assets/wrapped/coffee.webp'),
-  croissant: require('@/assets/wrapped/croissant.webp'),
-  curry: require('@/assets/wrapped/curry.webp'),
-  donut: require('@/assets/wrapped/donut.webp'),
-  dumplings: require('@/assets/wrapped/dumplings.webp'),
-  eggs: require('@/assets/wrapped/eggs.webp'),
-  fish: require('@/assets/wrapped/fish.webp'),
-  kebab: require('@/assets/wrapped/kebab.webp'),
-  korean: require('@/assets/wrapped/korean.webp'),
-  pasta: require('@/assets/wrapped/pasta.webp'),
-  pho: require('@/assets/wrapped/pho.webp'),
-  pizza: require('@/assets/wrapped/pizza.webp'),
-  ramen: require('@/assets/wrapped/ramen.webp'),
-  salad: require('@/assets/wrapped/salad.webp'),
-  sushi: require('@/assets/wrapped/sushi.webp'),
-  taco: require('@/assets/wrapped/taco.webp'),
-};
-
-const TABLEWARE = {
-  plate: require('@/assets/wrapped/plate.webp'),
-  cloche: require('@/assets/wrapped/cloche.webp'),
-  fork: require('@/assets/wrapped/fork.webp'),
-  knife: require('@/assets/wrapped/knife.webp'),
-  cookieLeft: require('@/assets/wrapped/cookie-left.webp'),
-  cookieRight: require('@/assets/wrapped/cookie-right.webp'),
-} satisfies Record<string, ImageSource>;
-
-/** Drawings that bring their own bowl, with the bowl's color for what's left when it's empty. */
-const BOWLS: Partial<Record<FoodArt, string>> = { curry: '#E3B26A', korean: '#3B3431', pho: '#F6F3EA', ramen: '#B7322A' };
-
-/** The drawn plate's well, as a share of the whole drawing, and how far its middle sits above the drawing's. */
-const WELL = 0.66;
-const LIFT = 1 / 60;
-
-export function Tableware({ kind, size, style }: { kind: keyof typeof TABLEWARE; size: number; style?: StyleProp<ViewStyle> }) {
+/**
+ * Someone's own photo, filling whatever shape `style` gives it. Without one it's a plain block of color, with `word`
+ * set large on it if there's something to say.
+ */
+export function Photo({
+  photo,
+  small,
+  ink,
+  word,
+  style,
+  children,
+}: {
+  photo: StoryPhoto | null | undefined;
+  /** Use the small copy, for anything about a third of the screen wide or less. */
+  small?: boolean;
+  ink: StoryInk;
+  word?: string;
+  style?: StyleProp<ViewStyle>;
+  children?: ReactNode;
+}) {
   return (
-    <View {...decorative} pointerEvents="none" style={[{ width: size, height: size }, style]}>
-      <Image source={TABLEWARE[kind]} style={StyleSheet.absoluteFill} contentFit="contain" />
+    <View style={[styles.clip, { backgroundColor: photo ? storyInks.photo.bg : ink.shape }, style]}>
+      {photo ? (
+        <Image
+          {...decorative}
+          source={signedSource(small ? photo.small : photo.url)}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          transition={imageFade(160)}
+        />
+      ) : word ? (
+        <View {...decorative} style={styles.wordRoom}>
+          <Text allowFontScaling={false} numberOfLines={2} adjustsFontSizeToFit style={[styles.word, { color: ink.text }]}>
+            {word}
+          </Text>
+        </View>
+      ) : null}
+      {children}
     </View>
   );
 }
 
-/** Something round on the drawn plate: a photo, a face, a drawing. */
-export function Plated({ size, fill = WELL, children }: { size: number; fill?: number; children?: ReactNode }) {
-  const inner = size * fill;
+/** Fills the slide with a photo: sharp and darkened at the edges for words, or blurred into a color of its own. */
+export function Backdrop({ photo, blurred }: { photo: StoryPhoto | null | undefined; blurred?: boolean }) {
+  if (!photo) return null;
   return (
-    <View style={{ width: size, height: size }}>
-      <Tableware kind="plate" size={size} style={StyleSheet.absoluteFill} />
-      <View
-        style={{
-          position: 'absolute',
-          left: (size - inner) / 2,
-          top: (size - inner) / 2 - size * LIFT,
-          width: inner,
-          height: inner,
-          borderRadius: inner / 2,
-          overflow: 'hidden',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        {children}
-      </View>
+    <View {...decorative} pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clip]}>
+      {blurred ? (
+        <>
+          {/* Grown a little, so the blur's soft edge stays out of sight. */}
+          <Image source={signedSource(photo.small)} style={styles.blurred} contentFit="cover" blurRadius={24} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: storyProps.veil }]} />
+        </>
+      ) : (
+        <>
+          <Image source={signedSource(photo.url)} style={StyleSheet.absoluteFill} contentFit="cover" />
+          <Shade from="top" height="24%" />
+          <Shade height="58%" />
+        </>
+      )}
     </View>
   );
 }
 
-/** Someone's own photo, served on a plate. */
-export function PhotoPlate({ url, size }: { url: string; size: number }) {
+/** Darkens one end of a photo so words can sit on it. */
+export function Shade({ from = 'bottom', height }: { from?: 'top' | 'bottom'; height: `${number}%` }) {
+  // Dark enough by halfway for small words on a white plate.
+  const colors = [storyProps.clear, storyProps.shadeMiddle, storyProps.shade] as const;
   return (
-    <Plated size={size} fill={0.72}>
-      <Image {...decorative} source={signedSource(url)} style={StyleSheet.absoluteFill} contentFit="cover" />
-    </Plated>
+    <LinearGradient
+      pointerEvents="none"
+      colors={from === 'bottom' ? colors : [colors[2], colors[1], colors[0]]}
+      locations={from === 'bottom' ? [0, 0.42, 1] : [0, 0.58, 1]}
+      style={[styles.shade, { height }, from === 'bottom' ? styles.atBottom : styles.atTop]}
+    />
   );
 }
 
 /** Where each bite lands, clockwise from the top right, until nothing is left. */
 const BITES: [x: number, y: number, r: number][] = [
-  [0.82, 0.2, 0.22],
-  [0.86, 0.55, 0.24],
-  [0.6, 0.84, 0.26],
-  [0.2, 0.78, 0.26],
-  [0.16, 0.38, 0.25],
-  [0.46, 0.2, 0.25],
+  [0.94, 0.08, 0.28],
+  [1, 0.5, 0.27],
+  [0.9, 0.92, 0.3],
+  [0.4, 1, 0.3],
+  [0.05, 0.74, 0.32],
+  [0.12, 0.2, 0.36],
 ];
 export const BITES_TO_FINISH = BITES.length + 1;
 
-/** A drawn dish with `bites` taken out of it. Everything but the noodle, rice and curry bowls sits on a plate. */
-export function Dish({ art, size, bites = 0 }: { art: FoodArt; size: number; bites?: number }) {
-  const bowl = BOWLS[art];
-  const inner = bowl ? size * 0.8 : size * WELL;
-  const crumb = bowl ?? storyProps.plateWell;
-  const eaten = (
-    <>
-      {BITES.slice(0, bites).map(([x, y, r], i) => (
-        <View key={i}>
-          {[0, 1, 2, 3, 4].map((tooth) => {
-            // Teeth marks run along the side of the bite that faces the middle.
-            const toMiddle = Math.atan2(0.5 - y, 0.5 - x) + (tooth - 2) * 0.62;
-            const d = inner * r * 0.62;
-            return (
-              <View
-                key={tooth}
-                style={[
-                  styles.bite,
-                  {
-                    backgroundColor: crumb,
-                    width: d,
-                    height: d,
-                    borderRadius: d / 2,
-                    left: inner * (x + Math.cos(toMiddle) * r * 0.86) - d / 2,
-                    top: inner * (y + Math.sin(toMiddle) * r * 0.86) - d / 2,
-                  },
-                ]}
-              />
-            );
-          })}
-          <View
-            style={[
-              styles.bite,
-              {
-                backgroundColor: crumb,
-                width: inner * r * 2,
-                height: inner * r * 2,
-                borderRadius: inner * r,
-                left: inner * (x - r),
-                top: inner * (y - r),
-              },
-            ]}
-          />
-        </View>
-      ))}
-      {bites >= BITES_TO_FINISH ? <View style={[StyleSheet.absoluteFill, { backgroundColor: crumb }]} /> : null}
-    </>
+/** Bites out of the photo this is laid over, `size` wide, painted in the color behind it. They run past its edges, so none of the edge is left. */
+export function Bites({ size, bites, color }: { size: number; bites: number; color: string }) {
+  const round = (key: string | number, x: number, y: number, r: number) => (
+    <View
+      key={key}
+      style={{ position: 'absolute', left: size * (x - r), top: size * (y - r), width: size * r * 2, height: size * r * 2, borderRadius: size * r, backgroundColor: color }}
+    />
   );
-  if (!bowl) {
-    return (
-      <Plated size={size}>
-        <Image {...decorative} source={FOOD[art]} style={styles.full} contentFit="contain" />
-        <View style={StyleSheet.absoluteFill}>{eaten}</View>
-      </Plated>
-    );
-  }
-  const at = (size - inner) / 2;
   return (
-    <View style={{ width: size, height: size }}>
-      <Image {...decorative} source={FOOD[art]} style={StyleSheet.absoluteFill} contentFit="contain" />
-      <View style={{ position: 'absolute', left: at, top: at, width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden' }}>
-        {eaten}
-      </View>
-    </View>
-  );
-}
-
-/** Just the food, with no plate under it. */
-export function Food({ art, size }: { art: FoodArt; size: number }) {
-  return <Image {...decorative} source={FOOD[art]} style={{ width: size, height: size }} contentFit="contain" />;
-}
-
-/** A gingham or striped tablecloth, woven from the ink's faint shape color. Fills its parent. */
-export function Cloth({ ink, width, height, stripes }: { ink: StoryInk; width: number; height: number; stripes?: boolean }) {
-  const cell = 30;
-  const count = (length: number) => Math.ceil(length / (cell * 2));
-  return (
-    <View {...decorative} pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clip]}>
-      {Array.from({ length: count(width) }, (_, i) => (
-        <View key={`v${i}`} style={{ position: 'absolute', top: 0, bottom: 0, left: i * cell * 2, width: cell, backgroundColor: ink.shape }} />
-      ))}
-      {stripes
-        ? null
-        : Array.from({ length: count(height) }, (_, i) => (
-            <View key={`h${i}`} style={{ position: 'absolute', left: 0, right: 0, top: i * cell * 2, height: cell, backgroundColor: ink.shape }} />
-          ))}
+    <View {...decorative} pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {BITES.slice(0, bites).flatMap(([x, y, r], i) => [
+        round(i, x, y, r),
+        // Teeth marks run along the side of the bite that faces the middle.
+        ...[-2, -1, 0, 1, 2].map((tooth) => {
+          const toMiddle = Math.atan2(0.5 - y, 0.5 - x) + tooth * 0.5;
+          return round(`${i}-${tooth}`, x + Math.cos(toMiddle) * r * 0.86, y + Math.sin(toMiddle) * r * 0.86, r * 0.27);
+        }),
+      ])}
+      {bites >= BITES_TO_FINISH ? <View style={[styles.eaten, { backgroundColor: color }]} /> : null}
     </View>
   );
 }
@@ -239,7 +173,12 @@ export const lifted = {
 } as const;
 
 const styles = StyleSheet.create({
-  full: { width: '100%', height: '100%' },
   clip: { overflow: 'hidden' },
-  bite: { position: 'absolute' },
+  wordRoom: { ...StyleSheet.absoluteFill, padding: 12, alignItems: 'center', justifyContent: 'center' },
+  word: { fontFamily: fonts.serifMedium, fontSize: 34, lineHeight: 38, letterSpacing: -0.9, textAlign: 'center' },
+  blurred: { position: 'absolute', top: -40, bottom: -40, left: -40, right: -40 },
+  eaten: { position: 'absolute', top: -2, bottom: -2, left: -2, right: -2 },
+  shade: { position: 'absolute', left: 0, right: 0 },
+  atTop: { top: 0 },
+  atBottom: { bottom: 0 },
 });

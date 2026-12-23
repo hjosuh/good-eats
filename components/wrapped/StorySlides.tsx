@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Image } from 'expo-image';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   FadeIn,
   FadeInDown,
   interpolate,
@@ -17,17 +17,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Bump, Burst, Land } from '@/components/tutorial/motion';
 import { Avatar } from '@/components/ui/Avatar';
+import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useContentWidth } from '@/components/ui/Screen';
-import { BITES_TO_FINISH, Cloth, Dish, lifted, PhotoPlate, Plated, Tableware } from '@/components/wrapped/art';
+import { Backdrop, Bites, BITES_TO_FINISH, lifted, Photo, Shade } from '@/components/wrapped/art';
 import { FinalCard, type CardDesign } from '@/components/wrapped/FinalCards';
 import { fonts, gutter, maxContentWidth, radii, space, storyInks, storyProps, type, type StoryInk } from '@/constants/theme';
-import { foodArt, mealArt, type FoodArt } from '@/lib/foodArt';
 import { buzz } from '@/lib/haptics';
-import { signedSource } from '@/lib/imageSource';
 import { shortDate } from '@/lib/meals';
 import { traitLean, type StorySlide } from '@/lib/recap';
-import { spotKind } from '@/lib/spotKind';
 import type { StoryPhoto, YearStory } from '@/lib/wrapped';
 
 /** Room the story's own controls need above and below a slide. */
@@ -39,32 +37,32 @@ export const CARD_CHROME_BOTTOM = 128;
 export const SLIDE_SETTLED_MS = 1800;
 
 export const SLIDE_INK: Record<StorySlide, StoryInk> = {
-  cover: storyInks.teal,
+  cover: storyInks.photo,
   plates: storyInks.tomato,
   months: storyInks.cream,
   meal: storyInks.teal,
-  spots: storyInks.night,
+  spots: storyInks.photo,
   taste: storyInks.butter,
   people: storyInks.cream,
-  loved: storyInks.tomato,
+  loved: storyInks.photo,
   photos: storyInks.night,
-  personality: storyInks.butter,
+  personality: storyInks.tomato,
   traits: storyInks.teal,
-  card: storyInks.cream,
+  card: storyInks.photo,
 };
 
 /** What each slide asks you to try, until you have. Slides without one have nothing hidden. */
 export const SLIDE_HINT: Partial<Record<StorySlide, string>> = {
   cover: 'tap to lift the lid',
-  plates: 'drag the plates around',
+  plates: 'drag your plates around',
   months: 'tap a month',
   meal: 'take a guess',
   spots: 'tap a spot',
   taste: 'tap to take a bite',
-  people: 'tap a seat',
-  loved: 'tap to show it some love',
+  people: 'tap a foodie',
+  loved: 'tap the heart',
   photos: 'swipe through your plates',
-  personality: 'crack it open',
+  personality: 'tap to open it up',
 };
 
 /** Slides that hold something back until it's touched. They wait for that instead of moving on by themselves. */
@@ -75,7 +73,7 @@ export type SlideProps = {
   year: string;
   soFar: boolean;
   name: string;
-  /** The slide's own surprise is out: the lid is off, the guess is made, the cookie is cracked. */
+  /** The slide's own surprise is out: the lid is off, the guess is made, the photo is pulled apart. */
   revealed: boolean;
   /** Tells the story this slide was touched, which reveals it and gives it more time on screen. */
   onTouch: () => void;
@@ -93,35 +91,26 @@ const rise = (step: number) => FadeInDown.delay(140 + step * 130).duration(480);
 
 /** One full-screen page of the yearly wrapped. Everything in it is part of the picture when the slide is shared. */
 export function StorySlideView({ slide, ...props }: SlideProps & { slide: StorySlide }) {
-  const ink = SLIDE_INK[slide];
-  const styles = useInkStyles(ink);
-  const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
   const Body = BODIES[slide];
+  return <Body {...props} />;
+}
+
+/** A slide's color, whatever fills the screen behind it, and the brand line over its content. */
+function Page({ name, year, framed, back, children }: Pick<SlideProps, 'year' | 'framed'> & { name: StorySlide; back?: ReactNode; children?: ReactNode }) {
+  const styles = useInkStyles(SLIDE_INK[name]);
+  const insets = useSafeAreaInsets();
   return (
     <View style={styles.root}>
-      {CLOTH[slide] ? <Cloth ink={ink} width={width} height={height} stripes={CLOTH[slide] === 'stripes'} /> : null}
-      <View
-        style={[styles.page, { paddingTop: insets.top + CHROME_TOP, paddingBottom: slideBottom(slide, insets.bottom, props.framed) }]}
-      >
+      {back}
+      <View style={[styles.page, { paddingTop: insets.top + CHROME_TOP, paddingBottom: slideBottom(name, insets.bottom, framed) }]}>
         <Text style={styles.brand}>
-          good eats<Text style={styles.pop}>.</Text> <Text style={styles.brandYear}>{props.year} wrapped</Text>
+          good eats<Text style={styles.pop}>.</Text> <Text style={styles.brandYear}>{year} wrapped</Text>
         </Text>
-        <Body {...props} />
+        <View style={styles.fill}>{children}</View>
       </View>
     </View>
   );
 }
-
-const CLOTH: Partial<Record<StorySlide, 'gingham' | 'stripes'>> = {
-  cover: 'gingham',
-  plates: 'gingham',
-  meal: 'stripes',
-  taste: 'gingham',
-  loved: 'stripes',
-  personality: 'stripes',
-  card: 'gingham',
-};
 
 function slideBottom(slide: StorySlide, inset: number, framed: boolean) {
   if (framed) return Math.max(inset, 12) + space.lg;
@@ -136,87 +125,84 @@ function useSlideRoom(slide: StorySlide, framed: boolean) {
   return { width, height: height - insets.top - CHROME_TOP - 36 - slideBottom(slide, insets.bottom, framed) };
 }
 
-/** Dinner is served: the year's best plate, under a lid. */
-function Cover({ story: { cover, recap }, year, soFar, name, revealed, onTouch }: SlideProps) {
+/** The year's best plate, under a lid that slides up off the screen. */
+function Cover(slide: SlideProps) {
+  const { story, year, soFar, name, revealed, onTouch } = slide;
   const styles = useInkStyles(SLIDE_INK.cover);
-  const { width } = useWindowDimensions();
-  const room = useSlideRoom('cover', false);
-  const size = Math.min(width * 0.86, room.height - 200, 420);
+  const { height } = useWindowDimensions();
   const lid = useSharedValue(revealed ? 1 : 0);
   useEffect(() => {
-    lid.value = revealed ? withTiming(1, { duration: 620 }) : 0;
+    lid.value = revealed ? withTiming(1, { duration: 620, easing: Easing.inOut(Easing.cubic) }) : 0;
   }, [revealed, lid]);
-  const lifting = useAnimatedStyle(() => ({
-    opacity: interpolate(lid.value, [0, 0.55, 1], [1, 1, 0]),
-    transform: [
-      { translateX: lid.value * size * 0.75 },
-      { translateY: lid.value * -size * 0.7 },
-      { rotate: `${lid.value * 24}deg` },
-      { scale: 1 + lid.value * 0.22 },
-    ],
-  }));
-  const setting = size * 0.62;
+  const lifting = useAnimatedStyle(() => ({ transform: [{ translateY: -lid.value * height }] }));
+  const settling = useAnimatedStyle(() => ({ transform: [{ scale: 1.14 - lid.value * 0.14 }] }));
+  const words = (
+    <>
+      <Text style={styles.lead}>
+        {name ? `${name}, ` : ''}
+        {soFar ? 'your year so far is served' : 'your year is served'}
+      </Text>
+      <Text style={styles.giant} numberOfLines={1} adjustsFontSizeToFit>
+        {year}
+      </Text>
+    </>
+  );
   return (
-    <View style={styles.fill}>
-      <View style={styles.middle}>
-        <Tableware kind="fork" size={setting} style={{ position: 'absolute', left: -setting * 0.4 }} />
-        <Tableware kind="knife" size={setting} style={{ position: 'absolute', right: -setting * 0.4 }} />
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel={revealed ? 'your plate' : 'lift the lid'}
-          pressedScale={0.97}
-          onPress={() => {
-            if (!revealed) buzz.celebrate();
-            else buzz.soft();
-            onTouch();
-          }}
-        >
-          <Bump run={revealed ? 1 : 0}>
-            {cover ? <PhotoPlate url={cover} size={size} /> : <Dish art={favoriteArt(recap)} size={size} />}
-          </Bump>
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, lifting]}>
-            <Tableware kind="cloche" size={size} />
+    <Page
+      {...slide}
+      name="cover"
+      back={
+        <>
+          <Animated.View style={[StyleSheet.absoluteFill, settling]}>
+            {story.cover ? <Backdrop photo={story.cover} /> : <View style={[styles.flex, { backgroundColor: storyInks.tomato.bg }]} />}
           </Animated.View>
-        </PressableScale>
-      </View>
-      <View>
-        <Animated.Text entering={rise(0)} style={styles.lead}>
-          {name ? `${name}, ` : ''}
-          {soFar ? 'your year so far is served' : 'your year is served'}
-        </Animated.Text>
-        <Animated.Text entering={rise(1)} style={styles.giant} numberOfLines={1} adjustsFontSizeToFit>
-          {year}
-        </Animated.Text>
-      </View>
-    </View>
+          <Animated.View pointerEvents="none" style={[props.lid, lifted, lifting]}>
+            <View style={props.handle} />
+          </Animated.View>
+        </>
+      }
+    >
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={revealed ? 'your top plate' : 'lift the lid'}
+        disabled={revealed}
+        pressedScale={0.99}
+        onPress={() => {
+          buzz.celebrate();
+          onTouch();
+        }}
+        style={styles.flex}
+      >
+        <Animated.View style={[styles.lidWords, lifting]}>{words}</Animated.View>
+        {revealed ? (
+          <Animated.View entering={rise(3)} style={styles.atBottom}>
+            {words}
+          </Animated.View>
+        ) : null}
+      </PressableScale>
+    </Page>
   );
 }
 
-function favoriteArt(recap: YearStory['recap']): FoodArt {
-  const [top] = recap.topCuisines;
-  return foodArt(top ? top.name : recap.topDish ? spotKind({ name: recap.topDish.name }).label : null);
-}
-
-/** Where the plates start, as shares of the slide's room, with their size as a share of its width. */
-const SEATS: [x: number, y: number, size: number][] = [
-  [0.1, 0.1, 0.42],
-  [0.68, 0.08, 0.36],
-  [0.98, 0.3, 0.38],
-  [0.0, 0.72, 0.38],
-  [0.44, 0.87, 0.4],
-  [0.95, 0.76, 0.42],
+/** Where the prints start, as shares of the slide's room, with their size as a share of its width and their tilt. */
+const SEATS: [x: number, y: number, size: number, tilt: number][] = [
+  [0.14, 0.12, 0.42, -7],
+  [0.72, 0.1, 0.37, 5],
+  [0.96, 0.34, 0.36, 9],
+  [0.03, 0.74, 0.38, 6],
+  [0.47, 0.88, 0.4, -4],
+  [0.94, 0.77, 0.42, -8],
 ];
 
-/** The table, covered in this year's plates. Each one can be dragged. */
-function Plates({ story: { recap, stack }, onTouch, onDrag }: SlideProps) {
+/** This year's plates, scattered around how many there were. Each one can be dragged. */
+function Plates(slide: SlideProps) {
+  const { recap, stack } = slide.story;
   const styles = useInkStyles(SLIDE_INK.plates);
   const shown = useCountUp(recap.plates);
   const room = useSlideRoom('plates', false);
-  const art = favoriteArt(recap);
-  // At least three on the table; drawings fill in for someone with only a plate or two.
-  const seats = stack.length > 3 ? SEATS.slice(0, stack.length) : [SEATS[0], SEATS[2], SEATS[4]];
+  const seats = stack.length > 3 ? SEATS.slice(0, stack.length) : [SEATS[0], SEATS[5], SEATS[1]].slice(0, stack.length);
   return (
-    <View style={styles.fill}>
+    <Page {...slide} name="plates">
       <View pointerEvents="none" style={styles.center}>
         <Text style={styles.giant} numberOfLines={1} adjustsFontSizeToFit accessibilityLabel={`${recap.plates}`}>
           {shown.toLocaleString()}
@@ -230,25 +216,35 @@ function Plates({ story: { recap, stack }, onTouch, onDrag }: SlideProps) {
         </Animated.Text>
       </View>
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-        {seats.map(([x, y, share], i) => {
-          const size = Math.min(room.width * share, room.height * 0.27);
-          const photo = stack[i];
+        {seats.map(([x, y, share, tilt], i) => {
+          const size = Math.min(room.width * share, room.height * (room.height < 440 ? 0.2 : 0.27));
           return (
-            <View key={i} pointerEvents="box-none" style={{ position: 'absolute', left: x * room.width - size / 2, top: Math.min(y * room.height - size / 2 + 24, room.height - size - 8) }}>
+            <View
+              key={i}
+              pointerEvents="box-none"
+              style={{
+                position: 'absolute',
+                left: x * room.width - size / 2,
+                top: Math.min(y * room.height - size / 2 + 24, room.height - size - 14),
+                transform: [{ rotate: `${tilt}deg` }],
+              }}
+            >
               <Land delay={260 + i * 110} dy={-90} from={0.7}>
-                <Draggable onTouch={onTouch} onDrag={onDrag}>
-                  {photo ? <PhotoPlate url={photo.url} size={size} /> : <Dish art={i % 2 ? 'pizza' : art} size={size} />}
+                <Draggable onTouch={slide.onTouch} onDrag={slide.onDrag}>
+                  <View style={[props.tile, lifted]}>
+                    <Photo photo={stack[i]} ink={SLIDE_INK.plates} style={{ width: size, height: size, borderRadius: radii.xl }} />
+                  </View>
                 </Draggable>
               </Land>
             </View>
           );
         })}
       </View>
-    </View>
+    </Page>
   );
 }
 
-/** Something on the table you can pick up and put down anywhere. */
+/** Something on the slide you can pick up and put down anywhere. */
 function Draggable({ children, onTouch, onDrag }: { children: ReactNode } & Pick<SlideProps, 'onTouch' | 'onDrag'>) {
   const x = useSharedValue(0);
   const y = useSharedValue(0);
@@ -272,7 +268,7 @@ function Draggable({ children, onTouch, onDrag }: { children: ReactNode } & Pick
       y.value = fromY.value + e.translationY;
     },
     onDeactivate: (e) => {
-      // It slides on a little, the way a plate does on a cloth.
+      // It slides on a little, the way a print does on a table.
       x.value = withSpring(x.value + e.velocityX * 0.06, { damping: 16 });
       y.value = withSpring(y.value + e.velocityY * 0.06, { damping: 16 });
       up.value = withSpring(0);
@@ -295,27 +291,31 @@ function Draggable({ children, onTouch, onDrag }: { children: ReactNode } & Pick
   );
 }
 
-/** Months as loaves: the more plates, the longer the bread. */
-function Months({ story: { recap, monthPhotos }, onTouch }: SlideProps) {
+/** Months as strips cut from a photo of each: the more plates, the longer the strip. */
+function Months(slide: SlideProps) {
+  const { recap, months } = slide.story;
   const styles = useInkStyles(SLIDE_INK.months);
+  const room = useSlideRoom('months', false);
   const most = Math.max(...recap.months.map((month) => month.count));
   const top = recap.months.findIndex((month) => month.count === most);
   const [picked, setPicked] = useState(top);
   const month = recap.months[picked];
-  const photo = monthPhotos[picked];
+  const photo = months[picked];
+  const ink = photo ? storyInks.photo : storyInks.teal;
   return (
-    <View style={styles.fill}>
-      <View style={styles.monthTop}>
-        <View style={styles.flex}>
-          <Text style={styles.headline}>
-            <Text style={styles.pop}>{month.name}</Text>
-            {picked === top ? '\nwas your hungriest month' : `\n${plural(month.count, 'plate')}`}
-          </Text>
-        </View>
-        <Land key={picked} dy={-24}>
-          {photo ? <PhotoPlate url={photo} size={104} /> : <Dish art={favoriteArt(recap)} size={104} />}
-        </Land>
-      </View>
+    <Page {...slide} name="months">
+      <Photo
+        key={picked}
+        photo={photo}
+        ink={ink}
+        style={[styles.hero, { height: room.height * (recap.months.length > 8 ? 0.36 : 0.44) }, !photo && { backgroundColor: ink.bg }]}
+      >
+        {photo ? <Shade height="70%" /> : null}
+        <Text style={[styles.headline, styles.onHero, { color: ink.text }]}>
+          <Text style={{ color: ink.pop }}>{month.name}</Text>
+          {picked === top ? '\nwas your hungriest month' : `\n${plural(month.count, 'plate')}`}
+        </Text>
+      </Photo>
       <View style={styles.bars}>
         {recap.months.map((entry, i) => (
           <Animated.View key={entry.name} entering={FadeIn.delay(200 + i * 60).duration(300)} style={styles.barSlot}>
@@ -327,45 +327,47 @@ function Months({ story: { recap, monthPhotos }, onTouch }: SlideProps) {
               onPress={() => {
                 buzz.tick();
                 setPicked(i);
-                onTouch();
+                slide.onTouch();
               }}
               style={styles.barRow}
             >
               <Text style={[styles.barLabel, i === picked && styles.barPicked]}>{entry.name.slice(0, 3)}</Text>
               <View style={styles.barTrack}>
-                <Loaf share={entry.count / most} baked={i === picked} />
+                <Photo
+                  photo={months[i]}
+                  small
+                  ink={SLIDE_INK.months}
+                  style={[
+                    styles.bar,
+                    { width: `${Math.max(12, (entry.count / most) * 100)}%` },
+                    !months[i] && { backgroundColor: storyInks.teal.bg },
+                    i !== picked && styles.barResting,
+                  ]}
+                />
               </View>
               <Text style={styles.barCount}>{entry.count}</Text>
             </PressableScale>
           </Animated.View>
         ))}
       </View>
-    </View>
+    </Page>
   );
 }
 
-function Loaf({ share, baked }: { share: number; baked: boolean }) {
-  const cuts = Math.max(1, Math.round(share * 7));
-  return (
-    <View style={[props.loaf, { width: `${Math.max(12, share * 100)}%` }, baked && props.loafBaked]}>
-      {Array.from({ length: cuts }, (_, i) => (
-        <View key={i} style={[props.cut, !baked && props.cutPale]} />
-      ))}
-    </View>
-  );
-}
-
-/** Guess which meal you ate most before it tells you. */
-function Meal({ story: { recap }, revealed, onTouch }: SlideProps) {
+/** Guess which meal you ate most before it tells you. Your own plates are the clues. */
+function Meal(slide: SlideProps) {
+  const { story, revealed, onTouch } = slide;
+  const { recap, meals } = story;
   const styles = useInkStyles(SLIDE_INK.meal);
   const room = useSlideRoom('meal', false);
   const [guess, setGuess] = useState<string | null>(null);
   const top = recap.topMeal;
   if (!top) return null;
-  const size = Math.min((room.width - space.lg) / 2, (room.height - 150) / 2 - 26);
   if (!revealed) {
+    const width = (room.width - space.md) / 2;
+    const height = Math.min(width * 1.25, (room.height - 110) / 2);
     return (
-      <View style={styles.fill}>
+      <Page {...slide} name="meal">
         <Animated.Text entering={rise(0)} style={styles.headline}>
           which meal did you post the most?
         </Animated.Text>
@@ -375,33 +377,30 @@ function Meal({ story: { recap }, revealed, onTouch }: SlideProps) {
               <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel={mealName(meal)}
-                pressedScale={0.92}
+                pressedScale={0.95}
                 onPress={() => {
                   setGuess(meal);
                   if (meal === top.meal) buzz.celebrate();
                   else buzz.tap();
                   onTouch();
                 }}
-                style={{ width: size, alignItems: 'center' }}
               >
-                <Dish art={mealArt(meal)} size={size} />
-                <Text style={styles.choiceLabel}>{mealName(meal)}</Text>
+                <Photo photo={meals[meal]} ink={storyInks.photo} style={{ width, height, borderRadius: radii.xl }}>
+                  {meals[meal] ? <Shade height="50%" /> : null}
+                  <Text style={styles.choiceLabel}>{mealName(meal)}</Text>
+                </Photo>
               </PressableScale>
             </Land>
           ))}
         </View>
-      </View>
+      </Page>
     );
   }
-  const plate = Math.min(room.width * 0.86, room.height - 230);
   const right = guess === top.meal;
   return (
-    <View style={styles.fill}>
+    <Page {...slide} name="meal" back={<Backdrop photo={meals[top.meal]} />}>
       <View style={styles.middle}>
-        <Land dy={0} from={0.5}>
-          <Dish art={mealArt(top.meal)} size={plate} />
-        </Land>
-        <Burst run={right ? 1 : 0} emoji={['🎉', '✨', '🍽️', '🎉', '✨', '🍽️']} reach={plate * 0.6} />
+        <Burst run={right ? 1 : 0} emoji={['🎉', '✨', '🎉', '✨', '🎉', '✨']} reach={room.width * 0.5} />
       </View>
       <View style={styles.words}>
         <Text style={styles.lead}>{guess ? (right ? 'you know yourself. it’s' : 'close, but it’s') : 'your meal of the year'}</Text>
@@ -411,83 +410,78 @@ function Meal({ story: { recap }, revealed, onTouch }: SlideProps) {
           {recap.topWeekday ? `, and you eat biggest on ${recap.topWeekday.day}` : ''}.
         </Animated.Text>
       </View>
-    </View>
+    </Page>
   );
 }
 
-/** The house specials, in chalk. */
-function Spots({ story: { recap, spotPhotos }, onTouch }: SlideProps) {
+/** Where you ate most, with a plate from each. */
+function Spots(slide: SlideProps) {
+  const { recap, spots } = slide.story;
   const styles = useInkStyles(SLIDE_INK.spots);
-  const short = useWindowDimensions().height < 620;
-  const shown = short ? recap.topSpots.slice(0, 3) : recap.topSpots;
+  const room = useSlideRoom('spots', false);
+  const shown = room.height < 440 ? recap.topSpots.slice(0, 3) : recap.topSpots;
   const [picked, setPicked] = useState(0);
-  const spot = shown[picked];
-  const photo = spotPhotos[picked];
+  const photo = spots[picked];
   return (
-    <View style={styles.fill}>
-      <Animated.View entering={rise(0)} style={[props.board, lifted]}>
-        <Text style={props.boardTitle}>{shown.length === 1 ? 'your spot' : 'your top spots'}</Text>
-        <View style={props.boardRule} />
-        <View style={styles.boardRows}>
-          {shown.map((item, i) => (
-            <Animated.View key={item.key} entering={rise(1 + shown.length - i)}>
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel={`${i + 1}, ${item.name.toLowerCase()}, ${plural(item.count, 'plate')}`}
-                accessibilityState={{ selected: i === picked }}
-                pressedScale={0.98}
-                onPress={() => {
-                  buzz.tick();
-                  setPicked(i);
-                  onTouch();
-                }}
-                style={props.boardRow}
-              >
-                <Text style={[props.boardName, i === picked && props.boardPicked]} numberOfLines={1}>
-                  {item.name.toLowerCase()}
-                </Text>
-                <View style={props.boardDots} />
-                <Text style={[props.boardCount, i === picked && props.boardPicked]}>{item.count}</Text>
-              </PressableScale>
-            </Animated.View>
-          ))}
-        </View>
-        {recap.newSpots ? (
-          <Text style={props.boardNote}>
-            {recap.newSpots === recap.spots && recap.spots > 1 ? 'every one of them new this year' : `${plural(recap.newSpots, 'new spot')} this year`}
-          </Text>
-        ) : null}
-        <View pointerEvents="none" style={props.boardPlate}>
-          <Land key={picked} dy={30} from={0.7}>
-            {photo ? (
-              <PhotoPlate url={photo} size={short ? 110 : 150} />
-            ) : (
-              <Dish art={foodArt(spotKind({ name: spot.name }).label)} size={short ? 110 : 150} />
-            )}
-          </Land>
-        </View>
-      </Animated.View>
-    </View>
+    <Page {...slide} name="spots" back={photo ? <Backdrop key={picked} photo={photo} blurred /> : null}>
+      <Animated.Text entering={rise(0)} style={styles.headline}>
+        {shown.length === 1 ? 'your spot' : 'your top spots'}
+      </Animated.Text>
+      {photo ? (
+        <Land key={picked} dy={16} from={0.96}>
+          <Photo photo={photo} ink={SLIDE_INK.spots} style={[styles.hero, { height: room.height * 0.4 }]} />
+        </Land>
+      ) : null}
+      <View style={styles.rows}>
+        {shown.map((spot, i) => (
+          <Animated.View key={spot.key} entering={rise(1 + shown.length - i)}>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={`${i + 1}, ${spot.name.toLowerCase()}, ${plural(spot.count, 'plate')}`}
+              accessibilityState={{ selected: i === picked }}
+              pressedScale={0.98}
+              onPress={() => {
+                buzz.tick();
+                setPicked(i);
+                slide.onTouch();
+              }}
+              style={styles.row}
+            >
+              <Text style={[styles.rowName, i === picked && styles.pop]} numberOfLines={1}>
+                {spot.name.toLowerCase()}
+              </Text>
+              <Text style={[styles.rowCount, i === picked && styles.pop]}>{spot.count}</Text>
+            </PressableScale>
+          </Animated.View>
+        ))}
+      </View>
+      {recap.newSpots ? (
+        <Text style={styles.note}>
+          {recap.newSpots === recap.spots && recap.spots > 1 ? 'every one of them new this year' : `${plural(recap.newSpots, 'new spot')} this year`}
+        </Text>
+      ) : null}
+    </Page>
   );
 }
 
 /** Your favorite food, there to be eaten. */
-function Taste({ story: { recap }, onTouch }: SlideProps) {
-  const styles = useInkStyles(SLIDE_INK.taste);
+function Taste(slide: SlideProps) {
+  const { recap, taste } = slide.story;
+  const ink = SLIDE_INK.taste;
+  const styles = useInkStyles(ink);
   const room = useSlideRoom('taste', false);
   const [bites, setBites] = useState(0);
   const [first, ...rest] = recap.topCuisines;
   const dish = recap.topDish;
-  const art = favoriteArt(recap);
-  const size = Math.min(room.width, room.height - 220);
+  const size = Math.min(room.width, room.height - 200);
   const done = bites >= BITES_TO_FINISH;
   return (
-    <View style={styles.fill}>
+    <Page {...slide} name="taste">
       <View style={styles.middle}>
         <PressableScale
           accessibilityRole="button"
           accessibilityLabel={done ? 'have seconds' : 'take a bite'}
-          pressedScale={0.96}
+          pressedScale={0.97}
           onPress={() => {
             if (done) {
               buzz.success();
@@ -496,15 +490,19 @@ function Taste({ story: { recap }, onTouch }: SlideProps) {
               buzz.pop();
               setBites(bites + 1);
             }
-            onTouch();
+            slide.onTouch();
           }}
         >
-          <Bump run={bites}>
-            <Dish art={art} size={size} bites={bites} />
-          </Bump>
+          <Photo
+            photo={taste}
+            ink={storyInks.tomato}
+            word={(first ?? dish)?.name.toLowerCase()}
+            style={[{ width: size, height: size, borderRadius: 28 }, !taste && { backgroundColor: storyInks.tomato.bg }]}
+          />
+          <Bites size={size} bites={bites} color={ink.bg} />
           {done ? (
-            <View pointerEvents="none" style={styles.overDish}>
-              <Text style={styles.clean}>seconds?</Text>
+            <View style={styles.overPhoto}>
+              <Text style={styles.headline}>seconds?</Text>
             </View>
           ) : null}
         </PressableScale>
@@ -513,7 +511,7 @@ function Taste({ story: { recap }, onTouch }: SlideProps) {
         <Animated.Text entering={rise(0)} style={styles.lead}>
           {first ? 'you kept craving' : 'your go-to order'}
         </Animated.Text>
-        <BigWords ink={SLIDE_INK.taste} step={1} pop text={(first ?? dish)?.name.toLowerCase() ?? ''} />
+        <BigWords ink={ink} step={1} pop text={(first ?? dish)?.name.toLowerCase() ?? ''} />
         {rest.length || dish ? (
           <Animated.Text entering={rise(3)} style={styles.note}>
             {rest.length ? `then ${rest.slice(0, 3).map((cuisine) => cuisine.name).join(', ')}.` : ''}
@@ -522,151 +520,152 @@ function Taste({ story: { recap }, onTouch }: SlideProps) {
           </Animated.Text>
         ) : null}
       </View>
-    </View>
+    </Page>
   );
 }
 
-/** Everyone you ate with, around one table. */
-function People({ story: { recap, faces }, onTouch }: SlideProps) {
+/** Everyone you ate with, and a plate you had together. */
+function People(slide: SlideProps) {
+  const { recap, faces, people } = slide.story;
   const styles = useInkStyles(SLIDE_INK.people);
   const room = useSlideRoom('people', false);
   const guests = recap.topCompanions;
   const [picked, setPicked] = useState(0);
-  const size = Math.min(room.width, room.height - 110);
-  const seat = size * 0.29;
-  const ring = size / 2 - seat * 0.52;
   const guest = guests[picked];
+  const photo = people[picked];
+  const ink = photo ? storyInks.photo : storyInks.teal;
+  const face = Math.min(64, (room.width - space.md * (guests.length - 1)) / guests.length);
   return (
-    <View style={styles.fill}>
+    <Page {...slide} name="people">
       <Animated.Text entering={rise(0)} style={styles.headline}>
         {guests.length === 1 ? 'your foodie of the year' : 'you saved them a seat'}
       </Animated.Text>
-      <View style={styles.middle}>
-        <Animated.View entering={rise(1)} style={{ width: size, height: size }}>
-          <View style={[props.table, lifted, { width: size, height: size, borderRadius: size / 2 }]}>
-            {[0.86, 0.62, 0.38].map((share) => (
-              <View key={share} style={[props.grain, { width: size * share, height: size * share, borderRadius: size }]} />
-            ))}
-            <View style={{ width: size * 0.42, alignItems: 'center' }}>
-              <Text style={props.tableName} numberOfLines={2} adjustsFontSizeToFit>
-                {guest.name}
-              </Text>
-              <Text style={props.tableCount}>{plural(guest.count, 'meal')}</Text>
-            </View>
+      <Animated.View entering={rise(1)} style={styles.flex}>
+        <Photo key={picked} photo={photo} ink={ink} style={[styles.hero, styles.flex, !photo && { backgroundColor: ink.bg }]}>
+          {photo ? <Shade height="50%" /> : null}
+          <View style={styles.onHero}>
+            <Text style={[styles.headline, { color: ink.text }]} numberOfLines={1}>
+              {guest.name}
+            </Text>
+            <Text style={[styles.note, { color: ink.soft }]}>{plural(guest.count, 'meal')} together</Text>
           </View>
-          {guests.map((person, i) => {
-            const angle = (i / guests.length) * Math.PI * 2 - Math.PI / 2;
-            return (
-              <View
-                key={person.name}
-                style={{
-                  position: 'absolute',
-                  left: size / 2 + Math.cos(angle) * ring - seat / 2,
-                  top: size / 2 + Math.sin(angle) * ring - seat / 2,
-                }}
-              >
-                <Land delay={320 + i * 100} from={0.6}>
-                  <PressableScale
-                    accessibilityRole="button"
-                    accessibilityLabel={`${person.name}, ${plural(person.count, 'meal')} together`}
-                    accessibilityState={{ selected: i === picked }}
-                    pressedScale={0.9}
-                    onPress={() => {
-                      buzz.pop();
-                      setPicked(i);
-                      onTouch();
-                    }}
-                    style={i !== picked && styles.resting}
-                  >
-                    <Plated size={seat}>
-                      <Avatar name={person.name} path={faces[person.name]} size={seat * 0.64} />
-                    </Plated>
-                  </PressableScale>
-                </Land>
-              </View>
-            );
-          })}
-        </Animated.View>
+        </Photo>
+      </Animated.View>
+      <View style={styles.faces}>
+        {guests.map((person, i) => (
+          <Land key={person.name} delay={320 + i * 100} from={0.6}>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={`${person.name}, ${plural(person.count, 'meal')} together`}
+              accessibilityState={{ selected: i === picked }}
+              pressedScale={0.9}
+              onPress={() => {
+                buzz.pop();
+                setPicked(i);
+                slide.onTouch();
+              }}
+              style={[styles.face, i === picked && styles.facePicked]}
+            >
+              <Avatar name={person.name} path={faces[person.name]} size={face - 8} />
+            </PressableScale>
+          </Land>
+        ))}
       </View>
-    </View>
+    </Page>
   );
 }
 
-function Loved({ story: { loved }, onTouch }: SlideProps) {
+/** The plate your foodies liked most, with room to like it yourself. */
+function Loved(slide: SlideProps) {
+  const { loved } = slide.story;
   const styles = useInkStyles(SLIDE_INK.loved);
   const room = useSlideRoom('loved', false);
   const [run, setRun] = useState(0);
   if (!loved) return null;
-  const width = Math.min(room.width - 16, (room.height - 90) * 0.76);
   return (
-    <View style={styles.fill}>
+    <Page {...slide} name="loved" back={<Backdrop photo={loved} />}>
       <Animated.Text entering={rise(0)} style={styles.headline}>
         your most loved plate
       </Animated.Text>
       <View style={styles.middle}>
-        <Animated.View entering={rise(1)}>
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="show this plate some love"
-            pressedScale={0.97}
-            onPress={() => {
-              buzz.pop();
-              setRun(run + 1);
-              onTouch();
-            }}
-            style={props.tilted}
-          >
-            <Print photo={loved} width={width} note={plural(loved.responses, 'reaction or comment', 'reactions & comments')} />
-          </PressableScale>
-        </Animated.View>
-        <Burst run={run} emoji={['❤️', '😍', '🔥', '😋', '❤️', '🤤', '🔥', '😍']} reach={width * 0.7} />
+        <Burst run={run} emoji={['❤️', '😍', '🔥', '😋', '❤️', '🤤', '🔥', '😍']} reach={room.width * 0.5} />
       </View>
-    </View>
+      <Animated.View entering={rise(1)} style={styles.lovedRow}>
+        <View style={styles.flex}>
+          <Text style={styles.headline} numberOfLines={2}>
+            {loved.caption?.toLowerCase() ?? shortDate(loved.day)}
+          </Text>
+          <Text style={styles.note}>
+            {loved.caption ? `${shortDate(loved.day)} · ` : ''}
+            {plural(loved.responses, 'reaction or comment', 'reactions & comments')}
+          </Text>
+        </View>
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel="show this plate some love"
+          pressedScale={0.86}
+          onPress={() => {
+            buzz.pop();
+            setRun(run + 1);
+            slide.onTouch();
+          }}
+          style={styles.heart}
+        >
+          <Bump run={run}>
+            <Icon ios="heart.fill" md="favorite" size={26} color={storyInks.tomato.bg} />
+          </Bump>
+        </PressableScale>
+      </Animated.View>
+    </Page>
   );
 }
 
-/** A photo print with its caption on the white border. */
-function Print({ photo, width, note }: { photo: StoryPhoto; width: number; note?: string }) {
+/** A photo with its caption in the corner. */
+function Print({ photo, width, height }: { photo: StoryPhoto; width: number; height: number }) {
   return (
-    <View style={[props.print, lifted, { width }]}>
-      <Image source={signedSource(photo.url)} style={{ width: '100%', aspectRatio: 1 }} contentFit="cover" />
-      <View style={props.printText}>
-        <Text style={props.printTitle} numberOfLines={1}>
-          {photo.caption?.toLowerCase() ?? shortDate(photo.day)}
-        </Text>
-        <Text style={props.printNote} numberOfLines={1}>
-          {[photo.caption ? shortDate(photo.day) : null, note].filter(Boolean).join(' · ') || ' '}
-        </Text>
-      </View>
+    <View style={[props.tile, lifted]}>
+      <Photo photo={photo} ink={SLIDE_INK.photos} style={{ width, height, borderRadius: radii.xl }}>
+        <Shade height="40%" />
+        <View style={props.caption}>
+          <Text style={props.captionTitle} numberOfLines={1}>
+            {photo.caption?.toLowerCase() ?? shortDate(photo.day)}
+          </Text>
+          {photo.caption ? <Text style={props.captionNote}>{shortDate(photo.day)}</Text> : null}
+        </View>
+      </Photo>
     </View>
   );
 }
 
-/** A stack of prints. Swipe the top one off and it goes to the bottom. */
-function Photos({ story: { stack }, onTouch, onDrag }: SlideProps) {
+/** A stack of photos. Swipe the top one off and it goes to the bottom. */
+function Photos(slide: SlideProps) {
+  const { stack } = slide.story;
   const styles = useInkStyles(SLIDE_INK.photos);
   const room = useSlideRoom('photos', false);
   const [gone, setGone] = useState(0);
-  const width = Math.min(room.width - 36, (room.height - 100) * 0.76);
+  const width = Math.min(room.width - 24, (room.height - 90) * 0.76);
+  const height = width * 1.27;
   const toss = () => {
     setGone(gone + 1);
-    onTouch();
+    slide.onTouch();
   };
   return (
-    <View style={styles.fill}>
+    <Page {...slide} name="photos">
       <Animated.Text entering={rise(0)} style={styles.headline}>
         your year, plate by plate
       </Animated.Text>
       <Animated.View entering={rise(1)} style={styles.middle}>
-        <View style={{ width, height: width * 1.27 }}>
+        <View style={{ width, height }}>
           {[2, 1, 0].map((depth) => {
             const at = gone + depth;
             const photo = stack[at % stack.length];
-            return <Tossable key={at} photo={photo} width={width} depth={depth} onToss={toss} onTouch={onTouch} onDrag={onDrag} />;
+            return (
+              <Tossable key={at} photo={photo} width={width} height={height} depth={depth} onToss={toss} onTouch={slide.onTouch} onDrag={slide.onDrag} />
+            );
           })}
         </View>
       </Animated.View>
-    </View>
+    </Page>
   );
 }
 
@@ -675,11 +674,12 @@ const TILTS = [-2.5, 3.5, -5];
 function Tossable({
   photo,
   width,
+  height,
   depth,
   onToss,
   onTouch,
   onDrag,
-}: { photo: StoryPhoto; width: number; depth: number; onToss: () => void } & Pick<SlideProps, 'onTouch' | 'onDrag'>) {
+}: { photo: StoryPhoto; width: number; height: number; depth: number; onToss: () => void } & Pick<SlideProps, 'onTouch' | 'onDrag'>) {
   const x = useSharedValue(0);
   const y = useSharedValue(0);
   const place = useSharedValue(depth);
@@ -736,91 +736,94 @@ function Tossable({
         onAccessibilityAction={onToss}
       >
         <View pointerEvents="none">
-          <Print photo={photo} width={width} />
+          <Print photo={photo} width={width} height={height} />
         </View>
       </Animated.View>
     </GestureDetector>
   );
 }
 
-/** A fortune cookie with your food personality inside. */
-function Personality({ story: { recap }, year, revealed, onTouch }: SlideProps) {
+/** A plate that pulls apart down the middle, with your food personality inside. */
+function Personality(slide: SlideProps) {
+  const { story, year, revealed, onTouch } = slide;
+  const { recap, cover, stack } = story;
   const styles = useInkStyles(SLIDE_INK.personality);
   const room = useSlideRoom('personality', false);
-  const size = Math.min(room.width * 0.92, room.height * 0.55);
+  const width = Math.min(room.width * 0.86, (room.height - 90) * 0.8);
+  const height = width * 1.2;
   const open = useSharedValue(revealed ? 1 : 0);
   const wobble = useSharedValue(0);
   const still = useReducedMotion();
   useEffect(() => {
-    open.value = revealed ? withSpring(1, { damping: 12, stiffness: 120 }) : 0;
+    open.value = revealed ? withSpring(1, { damping: 13, stiffness: 110 }) : 0;
   }, [revealed, open]);
   useEffect(() => {
     if (revealed || still) return;
-    // A little shake now and then says it can be cracked.
+    // A little shake now and then says it can be opened.
     const shake = () => {
-      wobble.value = withSequence(...[5, -5, 3, -3, 0].map((to) => withTiming(to, { duration: 80 })));
+      wobble.value = withSequence(...[2.5, -2.5, 1.5, -1.5, 0].map((to) => withTiming(to, { duration: 80 })));
     };
     const timer = setInterval(shake, 1900);
     return () => clearInterval(timer);
   }, [revealed, still, wobble]);
   const shaking = useAnimatedStyle(() => ({ transform: [{ rotate: `${wobble.value}deg` }] }));
-  const left = useAnimatedStyle(() => ({
-    transform: [{ translateX: -open.value * size * 0.2 }, { translateY: open.value * size * 0.06 }, { rotate: `${-open.value * 20}deg` }],
-  }));
-  const right = useAnimatedStyle(() => ({
-    transform: [{ translateX: open.value * size * 0.2 }, { translateY: open.value * size * 0.06 }, { rotate: `${open.value * 20}deg` }],
-  }));
+  const left = useAnimatedStyle(() => ({ transform: [{ translateX: -open.value * width * 0.16 }, { rotate: `${-open.value * 9}deg` }] }));
+  const right = useAnimatedStyle(() => ({ transform: [{ translateX: open.value * width * 0.16 }, { rotate: `${open.value * 9}deg` }] }));
   if (!recap.personality) return null;
   const { title, line, words } = recap.personality;
+  // Not the plate that opened the story, when there's another.
+  const photo = stack.findLast((item) => item.url !== cover?.url) ?? cover;
+  const half = (side: 'left' | 'right') => (
+    <Animated.View style={[props.half, { [side]: 0, width: width / 2 }, side === 'left' ? left : right]}>
+      <Photo
+        photo={photo}
+        ink={storyInks.teal}
+        style={[{ position: 'absolute', [side]: 0, width, height, borderRadius: 28 }, !photo && { backgroundColor: storyInks.teal.bg }]}
+      />
+    </Animated.View>
+  );
   return (
-    <View style={styles.fill}>
+    <Page {...slide} name="personality">
       <Animated.Text entering={rise(0)} style={[styles.headline, styles.centered]}>
         your {year} food personality
       </Animated.Text>
       <View style={styles.middle}>
         <PressableScale
           accessibilityRole="button"
-          accessibilityLabel={revealed ? title : 'crack the fortune cookie'}
+          accessibilityLabel={revealed ? title : 'open your food personality'}
           disabled={revealed}
-          pressedScale={0.94}
+          pressedScale={0.96}
           onPress={() => {
             buzz.knock();
             onTouch();
           }}
         >
-          <Animated.View style={[{ width: size, height: size * 0.86 }, shaking]}>
-            <Animated.View style={[StyleSheet.absoluteFill, left]}>
-              <Tableware kind="cookieLeft" size={size} />
-            </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, right]}>
-              <Tableware kind="cookieRight" size={size} />
-            </Animated.View>
+          <Animated.View style={[{ width, height }, shaking]}>
+            {half('left')}
+            {half('right')}
           </Animated.View>
         </PressableScale>
         {revealed ? (
-          <Land delay={120} dy={-size * 0.35} from={0.4} style={{ marginTop: -size * 0.3 }}>
-            <View style={[props.fortune, lifted, { width: room.width }]}>
-              <Text style={props.fortuneTitle} numberOfLines={1} adjustsFontSizeToFit>
-                {title}
-              </Text>
-              <Text style={props.fortuneLine}>{line}</Text>
-              <View style={props.fortuneWords}>
-                {words.map((word) => (
-                  <Text key={word} style={props.fortuneWord}>
-                    {word}
-                  </Text>
-                ))}
+          <View pointerEvents="none" style={styles.overPhoto}>
+            <Land delay={120} dy={0} from={0.4}>
+              <View style={[props.slip, lifted, { width: room.width }]}>
+                <Text style={props.slipTitle} numberOfLines={1} adjustsFontSizeToFit>
+                  {title}
+                </Text>
+                <Text style={props.slipLine}>{line}</Text>
+                <Text style={props.slipWords}>{words.join(' · ')}</Text>
               </View>
-            </View>
-          </Land>
+            </Land>
+          </View>
         ) : null}
       </View>
-    </View>
+    </Page>
   );
 }
 
 /** What the personality is made of: where they fall on each scale, and what it means at a table. */
-function Traits({ story: { recap } }: SlideProps) {
+function Traits(slide: SlideProps) {
+  const { recap } = slide.story;
   const styles = useInkStyles(SLIDE_INK.traits);
   const short = useWindowDimensions().height < 620;
   if (!recap.personality) return null;
@@ -831,7 +834,7 @@ function Traits({ story: { recap } }: SlideProps) {
     ['eats best with', match],
   ];
   return (
-    <View style={styles.fill}>
+    <Page {...slide} name="traits">
       <Animated.Text entering={rise(0)} style={[styles.headline, short && styles.headlineShort]}>
         what makes you <Text style={styles.pop}>{title}</Text>
       </Animated.Text>
@@ -852,7 +855,7 @@ function Traits({ story: { recap } }: SlideProps) {
           </View>
         ))}
       </Animated.View>
-    </View>
+    </Page>
   );
 }
 
@@ -889,15 +892,18 @@ function TraitScale({ trait, ink, delay }: { trait: YearStory['recap']['traits']
 }
 
 /** The closing card, in the design picked from the row under it. */
-function ClosingCard({ story, year, name, card, framed }: SlideProps) {
+function ClosingCard(slide: SlideProps) {
+  const { story, year, name, card, framed } = slide;
   const styles = useInkStyles(SLIDE_INK.card);
   const room = useSlideRoom('card', framed);
   return (
-    <View style={[styles.fill, styles.middle]}>
-      <Land key={card} dy={26} from={0.94}>
-        <FinalCard design={card} story={story} year={year} name={name} art={favoriteArt(story.recap)} room={{ width: room.width, height: room.height - 20 }} />
-      </Land>
-    </View>
+    <Page {...slide} name="card" back={<Backdrop photo={story.cover} blurred />}>
+      <View style={styles.middle}>
+        <Land key={card} dy={26} from={0.94}>
+          <FinalCard design={card} story={story} year={year} name={name} room={{ width: room.width, height: room.height - 20 }} />
+        </Land>
+      </View>
+    </Page>
   );
 }
 
@@ -982,7 +988,12 @@ function createStyles(ink: StoryInk, width: number) {
     factShort: { fontSize: 16, lineHeight: 20 },
     big: { fontFamily: fonts.serifMedium, color: ink.text },
     giant: { fontFamily: fonts.serifMedium, fontSize: giant, lineHeight: giant * 0.98, letterSpacing: -giant * 0.045, color: ink.text },
-    monthTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 112 },
+    atBottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+    // Just under the middle of the lid, which stops short of the bottom.
+    lidWords: { flex: 1, justifyContent: 'center' },
+    /** A big photo across the slide. */
+    hero: { width: '100%', borderRadius: radii.xl },
+    onHero: { position: 'absolute', left: space.lg, right: space.lg, bottom: space.lg },
     // Rows share the height that's left, so all twelve months fit the shortest phones.
     bars: { flex: 1, minHeight: 0, justifyContent: 'center' },
     barSlot: { flex: 1, maxHeight: 38 },
@@ -990,13 +1001,21 @@ function createStyles(ink: StoryInk, width: number) {
     barLabel: { ...type.label, width: 30, color: ink.soft },
     barPicked: { color: ink.text },
     barTrack: { flex: 1, height: '72%' },
+    bar: { height: '100%', borderRadius: radii.sm },
+    barResting: { opacity: 0.55 },
     barCount: { ...type.label, minWidth: 26, textAlign: 'right', color: ink.text },
-    choices: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.lg, alignContent: 'center', justifyContent: 'center' },
-    choiceLabel: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 24, color: ink.text },
-    boardRows: { flex: 1, justifyContent: 'space-evenly' },
-    overDish: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-    clean: { fontFamily: fonts.serifItalic, fontSize: 30, color: storyProps.paperInk },
-    resting: { opacity: 0.82, transform: [{ scale: 0.86 }] },
+    choices: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.md, alignContent: 'center', justifyContent: 'center' },
+    choiceLabel: { position: 'absolute', left: space.lg, right: space.sm, bottom: space.md, fontFamily: fonts.serifMedium, fontSize: 24, lineHeight: 28, letterSpacing: -0.5, color: ink.text },
+    rows: { flex: 1, minHeight: 0, justifyContent: 'space-evenly' },
+    row: { flexDirection: 'row', alignItems: 'baseline', gap: space.lg },
+    rowName: { flex: 1, fontFamily: fonts.serifMedium, fontSize: 23, lineHeight: 28, letterSpacing: -0.3, color: ink.text },
+    rowCount: { fontFamily: fonts.serifMedium, fontSize: 23, lineHeight: 28, color: ink.text },
+    faces: { flexDirection: 'row', justifyContent: 'center', gap: space.md },
+    face: { padding: 2, borderRadius: radii.pill, borderWidth: 2, borderColor: 'transparent' },
+    facePicked: { borderColor: ink.pop },
+    lovedRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
+    heart: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', backgroundColor: ink.text },
+    overPhoto: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
     traits: { flex: 1, justifyContent: 'space-evenly' },
     traitsShort: { justifyContent: 'space-between' },
     trait: { gap: 6 },
@@ -1015,58 +1034,29 @@ function createStyles(ink: StoryInk, width: number) {
 
 /** The things on the slides that look the same whatever the slide's ink. */
 const props = StyleSheet.create({
-  loaf: {
-    height: '100%',
-    borderRadius: radii.pill,
-    backgroundColor: storyProps.dough,
-    flexDirection: 'row',
+  lid: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '76%',
+    borderBottomLeftRadius: 36,
+    borderBottomRightRadius: 36,
+    backgroundColor: storyInks.teal.bg,
+    justifyContent: 'flex-end',
     alignItems: 'center',
-    justifyContent: 'space-evenly',
-    overflow: 'hidden',
+    paddingBottom: space.md,
   },
-  loafBaked: { backgroundColor: storyProps.crust },
-  cut: { width: 3, height: '62%', borderRadius: 2, backgroundColor: storyProps.crustScore, transform: [{ rotate: '28deg' }] },
-  cutPale: { backgroundColor: storyProps.crust, opacity: 0.4 },
-  board: {
-    flex: 1,
-    padding: space.xl,
-    paddingBottom: 96,
-    marginBottom: space.lg,
-    borderRadius: radii.md,
-    borderWidth: 10,
-    borderColor: storyProps.wood,
-    backgroundColor: storyProps.chalkboard,
-  },
-  boardTitle: { fontFamily: fonts.serifItalic, fontSize: 32, lineHeight: 38, textAlign: 'center', color: storyProps.chalk },
-  boardRule: { alignSelf: 'center', width: 64, height: 2, marginTop: space.sm, borderRadius: 1, backgroundColor: storyProps.chalkSoft },
-  boardRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
-  boardName: { flexShrink: 1, fontFamily: fonts.serifMedium, fontSize: 23, lineHeight: 30, letterSpacing: -0.3, color: storyProps.chalk },
-  boardPicked: { color: storyInks.teal.pop },
-  boardDots: { flex: 1, minWidth: 16, height: 1, borderBottomWidth: 2, borderStyle: 'dotted', borderColor: storyProps.chalkSoft },
-  boardCount: { fontFamily: fonts.serifMedium, fontSize: 23, lineHeight: 30, color: storyProps.chalk },
-  boardNote: { position: 'absolute', left: space.xl, bottom: space.xl, width: '48%', fontFamily: fonts.serifItalic, fontSize: 18, lineHeight: 23, color: storyProps.chalkSoft },
-  boardPlate: { position: 'absolute', right: -14, bottom: -24 },
-  table: { alignItems: 'center', justifyContent: 'center', backgroundColor: storyProps.wood, borderWidth: 6, borderColor: storyProps.woodDark },
-  grain: { position: 'absolute', borderWidth: 2, borderColor: storyProps.woodGrain },
-  tableName: { fontFamily: fonts.serifMedium, fontSize: 27, lineHeight: 31, letterSpacing: -0.5, textAlign: 'center', color: storyProps.paper },
-  tableCount: { ...type.meta, textAlign: 'center', color: storyProps.paper },
-  tilted: { transform: [{ rotate: '-2.5deg' }] },
-  print: { padding: 12, borderRadius: 4, backgroundColor: storyProps.paper },
-  printText: { paddingTop: 10, paddingBottom: 4 },
-  printTitle: { fontFamily: fonts.serifItalic, fontSize: 23, lineHeight: 28, color: storyProps.paperInk },
-  printNote: { ...type.meta, color: storyProps.paperSoft },
+  handle: { width: 44, height: 5, borderRadius: 3, backgroundColor: storyInks.teal.soft },
+  // The photo clips itself, so what casts the shadow has to be around it.
+  tile: { borderRadius: radii.xl, backgroundColor: storyInks.photo.bg },
+  caption: { position: 'absolute', left: space.lg, right: space.lg, bottom: space.md },
+  captionTitle: { fontFamily: fonts.serifMedium, fontSize: 25, lineHeight: 30, letterSpacing: -0.5, color: storyInks.photo.text },
+  captionNote: { ...type.meta, color: storyInks.photo.soft },
   stacked: { position: 'absolute', top: 0, left: 0 },
-  fortune: { paddingVertical: space.lg, paddingHorizontal: space.lg, borderRadius: 3, backgroundColor: storyProps.paper, alignItems: 'center', gap: space.xs },
-  fortuneTitle: { fontFamily: fonts.serifMedium, fontSize: 42, lineHeight: 48, letterSpacing: -1.2, color: storyInks.butter.pop },
-  fortuneLine: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, textAlign: 'center', color: storyProps.paperInk },
-  fortuneWords: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: space.sm },
-  fortuneWord: {
-    ...type.label,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radii.pill,
-    overflow: 'hidden',
-    color: storyProps.paperInk,
-    backgroundColor: storyInks.butter.bg,
-  },
+  half: { position: 'absolute', top: 0, bottom: 0, overflow: 'hidden' },
+  slip: { paddingVertical: space.xl, paddingHorizontal: space.lg, borderRadius: radii.xl, backgroundColor: storyProps.paper, alignItems: 'center', gap: space.xs },
+  slipTitle: { fontFamily: fonts.serifMedium, fontSize: 42, lineHeight: 48, letterSpacing: -1.2, color: storyInks.tomato.bg },
+  slipLine: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, textAlign: 'center', color: storyProps.paperInk },
+  slipWords: { ...type.label, marginTop: space.xs, textAlign: 'center', color: storyProps.paperSoft },
 });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  freshPicker,
   buildRecap,
   buildYearRecap,
   periodLabel,
@@ -225,4 +226,14 @@ test('shuffled keeps every item and leaves the original alone', () => {
   assert.deepEqual([...mixed].sort(), items);
   assert.notDeepEqual(mixed, items);
   assert.deepEqual(items, [1, 2, 3, 4, 5]);
+});
+
+test('photos are only repeated when there is nothing else to show', () => {
+  const pick = freshPicker([1, 2, 3, 4]);
+  const even = (n) => n % 2 === 0;
+  assert.equal(pick(even), 4);
+  assert.equal(pick(() => true), 3);
+  assert.equal(pick(even), 2);
+  assert.equal(pick(even), 4);
+  assert.equal(pick((n) => n > 9), undefined);
 });

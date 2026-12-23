@@ -7,6 +7,7 @@ import { UNNAMED_PIN } from '@/lib/places';
 import {
   buildRecap,
   buildYearRecap,
+  freshPicker,
   postedPeriods,
   spread,
   type Recap,
@@ -21,9 +22,9 @@ const MAX_ROWS = 10000;
 const FIELDS =
   'id, eaten_on, local_hour, created_at, place_id, location_name, location_lat, location_lng, food_path, dish, apple_music_url';
 const EXTRAS = 'post_reactions(count), post_comments(count), place:places!posts_place_id_fkey(cuisine)';
-/** Who you ate with, with their photo for a seat at the table. */
+/** Who you ate with, with their profile photo. */
 const TAGS = 'tags:post_tags(profiles:profiles!post_tags_user_id_fkey(username, display_name, avatar_url))';
-/** Photos in the story's stack. They're shown large, so these are the full ones. */
+/** Photos in the story's stack. */
 const STACK = 8;
 
 type Tag = { profiles: { username: string; display_name: string | null; avatar_url: string | null } | null };
@@ -137,63 +138,101 @@ export async function loadRecap(userId: string, period: RecapPeriod): Promise<{ 
   return { recap, photo };
 }
 
-export type StoryPhoto = { url: string; day: string; caption: string | null };
+export type StoryPhoto = {
+  url: string;
+  /** The small copy, or the full photo for plates from before there were small ones. */
+  small: string;
+  day: string;
+  caption: string | null;
+};
 
 export type YearStory = {
   recap: YearRecap;
+  /** The most loved plate, else the latest one. It opens the story and is on the closing cards. */
+  cover: StoryPhoto | null;
   loved: (StoryPhoto & { responses: number }) | null;
-  /** Full photos from across the year, oldest first. */
+  /** Photos from across the year, oldest first. */
   stack: StoryPhoto[];
-  /** One small photo for each of `recap.months` and `recap.topSpots`, in their order. */
-  monthPhotos: (string | null)[];
-  spotPhotos: (string | null)[];
-  /** The photo on the closing cards: the most loved plate, else the latest one. */
-  cover: string | null;
+  /** One for each of `recap.months`, `recap.topSpots` and `recap.topCompanions`, in their order. */
+  months: (StoryPhoto | null)[];
+  spots: (StoryPhoto | null)[];
+  people: (StoryPhoto | null)[];
+  /** One for each meal in `recap.mealChoices` you've posted. */
+  meals: Record<string, StoryPhoto | null>;
+  /** A plate of your favorite cuisine, else of your go-to order. */
+  taste: StoryPhoto | null;
   /** Avatar paths of the foodies you ate with, by the name the recap uses. */
   faces: Record<string, string | null>;
   /** Apple Music links of the songs you posted plates with, each once. */
   songs: string[];
 };
 
+const same = (a: string | null | undefined, b: string | undefined) => !!b && a?.trim().toLowerCase() === b.toLowerCase();
+
 /** A year as the full-screen story. */
 export async function loadYearStory(userId: string, period: RecapPeriod): Promise<YearStory> {
   const { rows, plates, earlierSpots } = await loadPlates(userId, period);
   const recap = buildYearRecap(plates, period, earlierSpots, localDate());
-  const lovedRow = rows.find((row) => row.id === recap.mostLoved?.id);
-  const coverRow = lovedRow ?? rows[rows.length - 1];
-  const stackRows = spread(rows, STACK);
-  // The latest plate stands for its month and its spot.
+  const coverRow = rows.find((row) => row.id === recap.mostLoved?.id) ?? rows[rows.length - 1];
+  const cuisine = recap.topCuisines[0]?.name;
+
+  const pick = freshPicker(rows);
+  if (coverRow) pick((row) => row === coverRow);
+  // The slides with one big photo choose first, while there's the most to choose from.
+  const tasteRow = pick((row) => (cuisine ? same(row.place?.cuisine, cuisine) : same(row.dish, recap.topDish?.name)));
+  const mealRows = recap.mealChoices.map((meal) => pick((row) => plateMeal(row) === meal));
+  const spotRows = recap.topSpots.map(({ key }) => pick((row) => spotKey(row) === key));
+  const peopleRows = recap.topCompanions.map(({ name }) => pick((row) => (row.tags ?? []).some((tag) => same(tagName(tag), name))));
   const monthRows = postedPeriods(rows.map((row) => row.eaten_on), 'month')
     .reverse()
-    .map(({ period: month }) => rows.findLast((row) => row.eaten_on >= month.start && row.eaten_on < month.end));
-  const spotRows = recap.topSpots.map(({ key }) => rows.findLast((row) => spotKey(row) === key));
-  const small = [...monthRows, ...spotRows].flatMap((row) => (row ? [row.food_path] : []));
+    .map(({ period: month }) => pick((row) => row.eaten_on >= month.start && row.eaten_on < month.end));
+  const stackRows = spread(rows, STACK);
 
-  // The numbers are the story; if photos can't be signed, the drawings stand in for them.
-  const urls = await signPaths([coverRow?.food_path, ...stackRows.map((row) => row.food_path), ...small.map(thumbPath)])
-    .then(async (signed) => {
-      // Plates from before thumbnails only have the full photo.
-      const full = await signPaths(small.filter((path) => !signed.has(thumbPath(path))));
-      return new Map([...signed, ...full]);
-    })
-    .catch((err) => {
-      reportError(err, { where: 'wrapped photos' });
-      return new Map<string, string>();
-    });
-  const thumb = (row: Row | undefined) => (row && (urls.get(thumbPath(row.food_path)) ?? urls.get(row.food_path))) || null;
+  const shown = new Set([coverRow, tasteRow, ...mealRows, ...spotRows, ...peopleRows, ...monthRows, ...stackRows]);
+  const paths = [...shown].flatMap((row) => (row ? [row.food_path, thumbPath(row.food_path)] : []));
+  // The numbers are the story; if photos can't be signed, it's told in plain color.
+  const urls = await signPaths(paths).catch((err) => {
+    reportError(err, { where: 'wrapped photos' });
+    return new Map<string, string>();
+  });
   const photo = (row: Row | undefined): StoryPhoto | null => {
     const url = row && urls.get(row.food_path);
-    return url ? { url, day: row.eaten_on, caption: row.dish?.trim() || row.location_name?.trim() || null } : null;
+    if (!url) return null;
+    return {
+      url,
+      small: urls.get(thumbPath(row.food_path)) ?? url,
+      day: row.eaten_on,
+      caption: row.dish?.trim() || row.location_name?.trim() || null,
+    };
   };
-  const loved = photo(lovedRow);
+  const cover = photo(coverRow);
   return {
     recap,
-    loved: loved && recap.mostLoved ? { ...loved, responses: recap.mostLoved.responses } : null,
+    cover,
+    loved: cover && recap.mostLoved ? { ...cover, responses: recap.mostLoved.responses } : null,
     stack: stackRows.flatMap((row) => photo(row) ?? []),
-    monthPhotos: monthRows.map(thumb),
-    spotPhotos: spotRows.map(thumb),
-    cover: photo(coverRow)?.url ?? null,
+    months: monthRows.map(photo),
+    spots: spotRows.map(photo),
+    people: peopleRows.map(photo),
+    meals: Object.fromEntries(recap.mealChoices.map((meal, i) => [meal, photo(mealRows[i])])),
+    taste: photo(tasteRow),
     faces: Object.fromEntries(rows.flatMap((row) => row.tags ?? []).map((tag) => [tagName(tag), tag.profiles?.avatar_url ?? null])),
     songs: [...new Set(rows.flatMap((row) => row.apple_music_url ?? []))],
   };
+}
+
+/** The latest plate of a period, for the story's poster. */
+export async function loadPosterPhoto(userId: string, period: RecapPeriod): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('posts')
+    .select('food_path')
+    .eq('user_id', userId)
+    .gte('eaten_on', period.start)
+    .lt('eaten_on', period.end)
+    .order('eaten_on', { ascending: false })
+    .order('id', { ascending: true })
+    .limit(1);
+  if (error) throw error;
+  const path = data?.[0]?.food_path;
+  return path ? (await signPaths([path])).get(path) ?? null : null;
 }

@@ -400,3 +400,16 @@ export function shuffled<T>(items: T[], random: () => number = Math.random): T[]
   }
   return out;
 }
+
+/**
+ * Picks the latest item that fits, preferring one that hasn't been picked yet, so a story shows as many different
+ * photos as there are and only repeats when it has to.
+ */
+export function freshPicker<T>(items: T[]) {
+  const used = new Set<T>();
+  return (fits: (item: T) => boolean): T | undefined => {
+    const picked = items.findLast((item) => fits(item) && !used.has(item)) ?? items.findLast(fits);
+    if (picked !== undefined) used.add(picked);
+    return picked;
+  };
+}

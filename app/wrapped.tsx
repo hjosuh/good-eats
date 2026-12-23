@@ -1,25 +1,28 @@
 // Good Eats wrapped: play the year as a full-screen story, or open any month you posted in as a card to share.
-import { useCallback, useRef, useState, type ComponentRef } from 'react';
-import { Platform, ScrollView, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { Chip, EmptyNote, ErrorLine, StackHeader } from '@/components/recs/kit';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Screen, useContentWidth } from '@/components/ui/Screen';
+import { Screen } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
-import { Cloth, Tableware } from '@/components/wrapped/art';
+import { Shade } from '@/components/wrapped/art';
 import { RecapCard } from '@/components/wrapped/RecapCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, gutter, radii, space, storyInks } from '@/constants/theme';
+import { fonts, gutter, imageFade, radii, space, storyInks } from '@/constants/theme';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
+import { signedSource } from '@/lib/imageSource';
 import { localDate } from '@/lib/meals';
-import { periodLabel, postedPeriods, shortPeriodLabel, type Recap, type RecapKind } from '@/lib/recap';
+import { reportError } from '@/lib/monitoring';
+import { periodLabel, postedPeriods, shortPeriodLabel, type Recap, type RecapKind, type RecapPeriod } from '@/lib/recap';
 import { shareView } from '@/lib/shareView';
-import { loadPostedDays, loadRecap } from '@/lib/wrapped';
+import { loadPostedDays, loadPosterPhoto, loadRecap } from '@/lib/wrapped';
 
 /**
  * Your year in food as a story, and each month as a card. Only periods you posted in are offered.
@@ -105,8 +108,8 @@ export default function RecapScreen() {
               ))}
             </ScrollView>
           ) : null}
-          {kind === 'year' ? (
-            <YearCover year={periodLabel(current.period)} plates={current.plates} />
+          {kind === 'year' && userId ? (
+            <YearCover key={current.period.start} userId={userId} period={current.period} year={periodLabel(current.period)} plates={current.plates} />
           ) : userId ? (
             <MonthCard key={current.period.start} userId={userId} period={current.period} />
           ) : null}
@@ -116,11 +119,23 @@ export default function RecapScreen() {
   );
 }
 
-/** The story's poster. Tapping it plays the year. */
-function YearCover({ year, plates }: { year: string; plates: number }) {
+/** The story's poster, over the year's latest plate. Tapping it plays the year. */
+function YearCover({ userId, period, year, plates }: { userId: string; period: RecapPeriod; year: string; plates: number }) {
   const styles = useStyles();
-  const width = useContentWidth() - gutter * 2;
-  const ink = storyInks.teal;
+  const [photo, setPhoto] = useState<string | null>(null);
+  const { kind, start, end } = period;
+  useEffect(() => {
+    let alive = true;
+    loadPosterPhoto(userId, { kind, start, end })
+      .then((url) => {
+        if (alive) setPhoto(url);
+      })
+      // The poster is fine in plain teal.
+      .catch((err) => reportError(err, { where: 'wrapped poster' }));
+    return () => {
+      alive = false;
+    };
+  }, [userId, kind, start, end]);
   const open = (at?: 'card') => router.push({ pathname: '/wrapped/[year]', params: at ? { year, at } : { year } });
   return (
     <>
@@ -134,9 +149,12 @@ function YearCover({ year, plates }: { year: string; plates: number }) {
         }}
         style={styles.poster}
       >
-        <Cloth ink={ink} width={width} height={width * 1.25} />
-        <Tableware kind="fork" size={width * 0.46} style={{ position: 'absolute', top: width * 0.02, left: -width * 0.1 }} />
-        <Tableware kind="cloche" size={width * 0.66} style={{ position: 'absolute', top: -width * 0.13, right: width * 0.02 }} />
+        {photo ? (
+          <>
+            <Image source={signedSource(photo)} style={StyleSheet.absoluteFill} contentFit="cover" transition={imageFade(200)} />
+            <Shade height="80%" />
+          </>
+        ) : null}
         <Text style={styles.posterLead}>
           {plates.toLocaleString()} {plates === 1 ? 'plate' : 'plates'}, one story
         </Text>
@@ -145,7 +163,7 @@ function YearCover({ year, plates }: { year: string; plates: number }) {
           wrapped<Text style={styles.posterDot}>.</Text>
         </Text>
         <View style={styles.play}>
-          <Icon ios="play.fill" md="play_arrow" size={16} color={ink.bg} />
+          <Icon ios="play.fill" md="play_arrow" size={16} color={storyInks.teal.bg} />
           <Text style={styles.playText}>play</Text>
         </View>
       </PressableScale>
@@ -154,7 +172,7 @@ function YearCover({ year, plates }: { year: string; plates: number }) {
   );
 }
 
-function MonthCard({ userId, period }: { userId: string; period: Parameters<typeof loadRecap>[1] }) {
+function MonthCard({ userId, period }: { userId: string; period: RecapPeriod }) {
   const { colors } = useTheme();
   const { profile } = useAuth();
   const [result, setResult] = useState<{ recap: Recap; photo: string | null } | null>(null);
@@ -223,7 +241,7 @@ function MonthCard({ userId, period }: { userId: string; period: Parameters<type
   );
 }
 
-const ink = storyInks.teal;
+const ink = storyInks.photo;
 
 const useStyles = makeStyles(() => ({
   content: {
@@ -246,7 +264,7 @@ const useStyles = makeStyles(() => ({
     padding: space.xl,
     justifyContent: 'flex-end',
     borderRadius: radii.xl,
-    backgroundColor: ink.bg,
+    backgroundColor: storyInks.teal.bg,
     overflow: 'hidden',
   },
   posterLead: {
@@ -286,6 +304,6 @@ const useStyles = makeStyles(() => ({
   playText: {
     fontFamily: fonts.semibold,
     fontSize: 16,
-    color: ink.bg,
+    color: storyInks.teal.bg,
   },
 }));
