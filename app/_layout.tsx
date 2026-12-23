@@ -31,6 +31,7 @@ import { Newsreader_600SemiBold } from '@expo-google-fonts/newsreader/600SemiBol
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
+import { AgeGate } from '@/components/AgeGate';
 import { BrandSplash, SPLASH_FADE_MS } from '@/components/BrandSplash';
 import { PushBridge } from '@/components/PushBridge';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
@@ -122,7 +123,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     content = (
       <>
         {session && !needsOnboarding(profile?.username) ? <PushBridge /> : null}
-        {children}
+        <AgeGate ready={booted}>{children}</AgeGate>
       </>
     );
   } else if (booted) {

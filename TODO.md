@@ -50,6 +50,7 @@
 
 - [ ] Apply `20261223190000_word_filter_bans_poll_plan_reports.sql` to production before shipping the update that goes with it, and redeploy `invite` (`--no-verify-jwt`).
 - [ ] On a phone: share an invite and copy the link (both give the TestFlight link); try a blocked word in a caption, comment and display name; report a plan and a poll from a second account; remove a reported review and check its photo link stops working; ban and unban a test account.
+- [ ] The age check needs new builds on both phones, and the first iPhone build with it may need an Apple sign-in to add the Declared Age Range capability. Expo SDK 58 ships Play Age Signals 0.0.4, which answers only in some regions; move to 0.0.6 when Expo does.
 - [ ] On launch day: set both links in `GET_APP` (`lib/invite.ts`) and at the top of the invite function, then redeploy it.
 
 ### Review votes, tutorial and beta invites (`claude/project-thread-yol8xz`)
