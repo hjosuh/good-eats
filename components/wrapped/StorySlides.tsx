@@ -79,6 +79,8 @@ export type SlideProps = {
   revealed: boolean;
   /** Tells the story this slide was touched, which reveals it and gives it more time on screen. */
   onTouch: () => void;
+  /** Something is being dragged, or was just let go. */
+  onDrag: (dragging: boolean) => void;
   card: CardDesign;
   /** Being shared, so there are no controls to leave room for. */
   framed: boolean;
@@ -206,7 +208,7 @@ const SEATS: [x: number, y: number, size: number][] = [
 ];
 
 /** The table, covered in this year's plates. Each one can be dragged. */
-function Plates({ story: { recap, stack }, onTouch }: SlideProps) {
+function Plates({ story: { recap, stack }, onTouch, onDrag }: SlideProps) {
   const styles = useInkStyles(SLIDE_INK.plates);
   const shown = useCountUp(recap.plates);
   const room = useSlideRoom('plates', false);
@@ -234,7 +236,7 @@ function Plates({ story: { recap, stack }, onTouch }: SlideProps) {
           return (
             <View key={i} pointerEvents="box-none" style={{ position: 'absolute', left: x * room.width - size / 2, top: Math.min(y * room.height - size / 2 + 24, room.height - size - 8) }}>
               <Land delay={260 + i * 110} dy={-90} from={0.7}>
-                <Draggable onTouch={onTouch}>
+                <Draggable onTouch={onTouch} onDrag={onDrag}>
                   {photo ? <PhotoPlate url={photo.url} size={size} /> : <Dish art={i % 2 ? 'pizza' : art} size={size} />}
                 </Draggable>
               </Land>
@@ -247,7 +249,7 @@ function Plates({ story: { recap, stack }, onTouch }: SlideProps) {
 }
 
 /** Something on the table you can pick up and put down anywhere. */
-function Draggable({ children, onTouch }: { children: ReactNode; onTouch: () => void }) {
+function Draggable({ children, onTouch, onDrag }: { children: ReactNode } & Pick<SlideProps, 'onTouch' | 'onDrag'>) {
   const x = useSharedValue(0);
   const y = useSharedValue(0);
   const fromX = useSharedValue(0);
@@ -256,6 +258,7 @@ function Draggable({ children, onTouch }: { children: ReactNode; onTouch: () => 
   const pick = () => {
     buzz.tap();
     onTouch();
+    onDrag(true);
   };
   const pan = usePanGesture({
     onActivate: () => {
@@ -274,6 +277,9 @@ function Draggable({ children, onTouch }: { children: ReactNode; onTouch: () => 
       y.value = withSpring(y.value + e.velocityY * 0.06, { damping: 16 });
       up.value = withSpring(0);
       scheduleOnRN(buzz.soft);
+    },
+    onFinalize: () => {
+      scheduleOnRN(onDrag, false);
     },
   });
   const moving = useAnimatedStyle(() => ({
@@ -637,7 +643,7 @@ function Print({ photo, width, note }: { photo: StoryPhoto; width: number; note?
 }
 
 /** A stack of prints. Swipe the top one off and it goes to the bottom. */
-function Photos({ story: { stack }, onTouch }: SlideProps) {
+function Photos({ story: { stack }, onTouch, onDrag }: SlideProps) {
   const styles = useInkStyles(SLIDE_INK.photos);
   const room = useSlideRoom('photos', false);
   const [gone, setGone] = useState(0);
@@ -656,7 +662,7 @@ function Photos({ story: { stack }, onTouch }: SlideProps) {
           {[2, 1, 0].map((depth) => {
             const at = gone + depth;
             const photo = stack[at % stack.length];
-            return <Tossable key={at} photo={photo} width={width} depth={depth} onToss={toss} />;
+            return <Tossable key={at} photo={photo} width={width} depth={depth} onToss={toss} onTouch={onTouch} onDrag={onDrag} />;
           })}
         </View>
       </Animated.View>
@@ -666,17 +672,29 @@ function Photos({ story: { stack }, onTouch }: SlideProps) {
 
 const TILTS = [-2.5, 3.5, -5];
 
-function Tossable({ photo, width, depth, onToss }: { photo: StoryPhoto; width: number; depth: number; onToss: () => void }) {
+function Tossable({
+  photo,
+  width,
+  depth,
+  onToss,
+  onTouch,
+  onDrag,
+}: { photo: StoryPhoto; width: number; depth: number; onToss: () => void } & Pick<SlideProps, 'onTouch' | 'onDrag'>) {
   const x = useSharedValue(0);
   const y = useSharedValue(0);
   const place = useSharedValue(depth);
   useEffect(() => {
     place.value = withSpring(depth, { damping: 18 });
   }, [depth, place]);
+  const pick = () => {
+    buzz.soft();
+    onTouch();
+    onDrag(true);
+  };
   const pan = usePanGesture({
     enabled: depth === 0,
     onActivate: () => {
-      scheduleOnRN(buzz.soft);
+      scheduleOnRN(pick);
     },
     onUpdate: (e) => {
       x.value = e.translationX;
@@ -693,6 +711,9 @@ function Tossable({ photo, width, depth, onToss }: { photo: StoryPhoto; width: n
       const angle = Math.atan2(e.translationY, e.translationX);
       y.value = withTiming(Math.sin(angle) * width * 1.8, { duration: 220 });
       x.value = withTiming(Math.cos(angle) * width * 1.8, { duration: 220 }, () => scheduleOnRN(onToss));
+    },
+    onFinalize: () => {
+      scheduleOnRN(onDrag, false);
     },
   });
   const moving = useAnimatedStyle(() => ({

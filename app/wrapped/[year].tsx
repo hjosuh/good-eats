@@ -66,6 +66,8 @@ export default function WrappedStoryScreen() {
   const [attempt, setAttempt] = useState(0);
   const [index, setIndex] = useState(0);
   const [holding, setHolding] = useState(false);
+  // Kept apart from holding: a drag takes the touch over, which ends the hold while the finger is still down.
+  const [dragging, setDragging] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [active, setActive] = useState(true);
   const page = useRef<ComponentRef<typeof View>>(null);
@@ -131,7 +133,7 @@ export default function WrappedStoryScreen() {
   const progress = useStoryTimer({
     index,
     touches,
-    running: !!slide && !last && !waiting && active && !holding && !sharing && !error,
+    running: !!slide && !last && !waiting && active && !holding && !dragging && !sharing && !error,
     onDone: () => go(1),
   });
 
@@ -186,7 +188,16 @@ export default function WrappedStoryScreen() {
               go(x < width / 3 ? -1 : 1);
             }}
           >
-            <View ref={page} collapsable={false} style={styles.fill} pointerEvents={sharing ? 'none' : 'auto'}>
+            {/* Touches reach here even when a button on the slide takes the press, so holding anything holds the story. */}
+            <View
+              ref={page}
+              collapsable={false}
+              style={styles.fill}
+              pointerEvents={sharing ? 'none' : 'auto'}
+              onTouchStart={() => setHolding(true)}
+              onTouchEnd={() => setHolding(false)}
+              onTouchCancel={() => setHolding(false)}
+            >
               <StorySlideView
                 key={slide}
                 slide={slide}
@@ -196,6 +207,7 @@ export default function WrappedStoryScreen() {
                 name={name}
                 revealed={open}
                 onTouch={touch}
+                onDrag={setDragging}
                 card={card}
                 framed={sharing}
               />

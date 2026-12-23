@@ -45,13 +45,25 @@ function T({ children, style, lines = 1 }: { children: ReactNode; style?: StyleP
   );
 }
 
-/** The name on the left, its number on the right. */
-function Row({ left, right, style, leader }: { left: string; right: string; style: StyleProp<TextStyle>; leader?: StyleProp<ViewStyle> }) {
+/** The name on the left, its number on the right. Whichever side can run long is the one that gets cut short. */
+function Row({
+  left,
+  right,
+  long = 'left',
+  style,
+  leader,
+}: {
+  left: string;
+  right: string;
+  long?: 'left' | 'right';
+  style: StyleProp<TextStyle>;
+  leader?: StyleProp<ViewStyle>;
+}) {
   return (
     <View style={styles.row} accessible accessibilityLabel={`${left}, ${right}`}>
-      <T style={[style, styles.shrink]}>{left}</T>
+      <T style={[style, long === 'left' ? styles.shrink : styles.whole]}>{left}</T>
       <View style={[styles.leader, leader]} />
-      <T style={style}>{right}</T>
+      <T style={[style, long === 'right' ? styles.shrink : styles.whole]}>{right}</T>
     </View>
   );
 }
@@ -94,9 +106,9 @@ function Receipt({ story, year, name }: CardProps) {
         <Dashes />
         {best.busiest ? <Row left="hungriest month" right={best.busiest.name} style={styles.mono} /> : null}
         {best.meal ? <Row left="meal" right={best.meal} style={styles.mono} /> : null}
-        {best.cuisine ? <Row left="craving" right={best.cuisine} style={styles.mono} /> : null}
-        {best.order ? <Row left="usual" right={best.order} style={styles.mono} /> : null}
-        {best.foodies.length ? <Row left="split with" right={best.foodies.slice(0, 2).join(', ')} style={styles.mono} /> : null}
+        {best.cuisine ? <Row left="craving" right={best.cuisine} long="right" style={styles.mono} /> : null}
+        {best.order ? <Row left="usual" right={best.order} long="right" style={styles.mono} /> : null}
+        {best.foodies.length ? <Row left="split with" right={best.foodies.slice(0, 2).join(', ')} long="right" style={styles.mono} /> : null}
         <Dashes />
         {recap.personality ? <T style={styles.receiptTotal}>{recap.personality.title}</T> : null}
         <Barcode seed={`${year}${recap.plates}${recap.days}${recap.spots}`} />
@@ -311,6 +323,7 @@ const teal = storyInks.teal;
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
+  whole: { flexShrink: 0 },
   center: { alignItems: 'center' },
   middle: { textAlign: 'center' },
   fillCenter: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
