@@ -1,8 +1,10 @@
+import { avatarUrl } from '@/lib/avatars';
 import { signPaths } from '@/lib/photos';
+import { reviewPhotoUrl } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
 
 export type ReportGroup = {
-  target_type: 'post' | 'comment' | 'review' | 'list' | 'reaction' | 'profile';
+  target_type: 'post' | 'comment' | 'review' | 'list' | 'reaction' | 'profile' | 'poll' | 'plan';
   target_id: string;
   reported_user_id: string;
   reported_name: string;
@@ -18,7 +20,14 @@ export type ReportGroup = {
   selfieUrl?: string | null;
 };
 
-/** Open reports, most-reported first, with a signed photo where the report is about a plate or selfie. */
+function photoUrl(r: ReportGroup, plates: Map<string, string>, selfies: Map<string, string>) {
+  if (!r.photo) return null;
+  if (r.target_type === 'review') return reviewPhotoUrl(r.photo);
+  if (r.target_type === 'profile') return avatarUrl(r.photo);
+  return (r.target_type === 'reaction' ? selfies : plates).get(r.photo) ?? null;
+}
+
+/** Open reports, most-reported first, with a photo to open where what was reported has one. */
 export async function adminReports(): Promise<ReportGroup[]> {
   const { data, error } = await supabase.rpc('admin_reports');
   if (error) throw error;
@@ -32,12 +41,34 @@ export async function adminReports(): Promise<ReportGroup[]> {
   ]);
   return rows.map((r) => ({
     ...r,
-    photoUrl: r.photo ? (r.target_type === 'reaction' ? selfies : plates).get(r.photo) ?? null : null,
+    photoUrl: photoUrl(r, plates, selfies),
     selfieUrl: r.selfie ? plates.get(r.selfie) ?? null : null,
   }));
 }
 
-export async function adminResolve(r: Pick<ReportGroup, 'target_type' | 'target_id' | 'reported_user_id'>, action: 'dismiss' | 'remove') {
+type Reported = Pick<ReportGroup, 'target_type' | 'target_id' | 'reported_user_id'>;
+
+/** Deletes every photo of what was reported. It works only while the report is open, so it runs before resolving. */
+async function removeReportFiles(r: Reported) {
+  const { data, error } = await supabase.rpc('admin_report_files', {
+    p_type: r.target_type,
+    p_target: r.target_id,
+    p_user: r.reported_user_id,
+  });
+  if (error) throw error;
+  const byBucket = new Map<string, string[]>();
+  for (const { bucket, name } of (data ?? []) as { bucket: string; name: string }[]) {
+    byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), name]);
+  }
+  for (const [bucket, names] of byBucket) {
+    const { error: removeError } = await supabase.storage.from(bucket).remove(names);
+    if (removeError) throw removeError;
+  }
+}
+
+/** Closes a report. Removing also deletes the thing and its photos; for a profile it clears the name and photo. */
+export async function adminResolve(r: Reported, action: 'dismiss' | 'remove') {
+  if (action === 'remove') await removeReportFiles(r);
   const { error } = await supabase.rpc('admin_resolve', {
     p_type: r.target_type,
     p_target: r.target_id,
@@ -47,7 +78,21 @@ export async function adminResolve(r: Pick<ReportGroup, 'target_type' | 'target_
   if (error) throw error;
 }
 
-/** Whether "remove" can apply: profiles are handled by blocking or deleting the account, not from here. */
-export function removable(type: ReportGroup['target_type']) {
-  return type !== 'profile';
+export type Ban = { user_id: string; name: string; username: string; banned_at: string };
+
+/** Signs someone out for good and hides them and everything they posted. Closes every open report on them. */
+export async function banFoodie(userId: string) {
+  const { error } = await supabase.rpc('admin_ban', { p_user: userId });
+  if (error) throw error;
+}
+
+export async function unbanFoodie(userId: string) {
+  const { error } = await supabase.rpc('admin_unban', { p_user: userId });
+  if (error) throw error;
+}
+
+export async function bannedFoodies(): Promise<Ban[]> {
+  const { data, error } = await supabase.rpc('admin_bans');
+  if (error) throw error;
+  return (data ?? []) as Ban[];
 }

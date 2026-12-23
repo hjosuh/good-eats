@@ -19,7 +19,7 @@ import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { dropRequest, refreshRequests } from '@/lib/foodieRequests';
 import { buzz } from '@/lib/haptics';
-import { inviteLink, inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
+import { appLinks, inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
 import { peopleYouMayKnow, removeFoodie, tasteMatches, type Suggestion } from '@/lib/recs';
 import { mutualLabel } from '@/lib/scores';
 import { searchFilter } from '@/lib/search';
@@ -387,14 +387,12 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Shares a link that opens Good Eats on your invite; the link can also be copied on its own. */
 /** Invite by link (once you have a username) and, on phones, find friends from your contacts. */
 function InviteCard({ username }: { username: string | null }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const link = username ? inviteLink(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', username) : null;
   const contacts = Platform.OS !== 'web';
 
   useEffect(
@@ -405,18 +403,17 @@ function InviteCard({ username }: { username: string | null }) {
   );
 
   async function share() {
-    if (!username || !link) return;
+    if (!username) return;
     buzz.tick();
     try {
-      await Share.share({ message: inviteMessage(username, link) });
+      await Share.share({ message: inviteMessage(username) });
     } catch {
       buzz.error();
     }
   }
 
   async function copy() {
-    if (!link) return;
-    if (!(await copyText(link))) {
+    if (!(await copyText(appLinks()))) {
       share();
       return;
     }
@@ -435,7 +432,7 @@ function InviteCard({ username }: { username: string | null }) {
           <PressableScale
             accessibilityRole="button"
             accessibilityLabel="invite a foodie"
-            accessibilityHint="shares a link that opens good eats on your invite"
+            accessibilityHint="shares a link to get good eats, with your username to add"
             onPress={share}
             style={styles.inviteMain}
           >

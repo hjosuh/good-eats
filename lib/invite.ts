@@ -1,10 +1,15 @@
 const USERNAME = /^[a-z0-9_]{3,24}$/;
 const INVITE_PATH = /^(?:[a-z][a-z0-9+.-]*:)?\/*invite(?:\/([^/?#]*))?\/?(?:[?#].*)?$/i;
 
-export const APP_STORE_URL = 'https://apps.apple.com/app/id6843276422';
-/** Where invites send new people while the app is in beta. Swap for APP_STORE_URL once it's public. */
-export const TESTFLIGHT_URL = 'https://testflight.apple.com/join/CtNGVHmZ';
-export const GET_APP_URL = TESTFLIGHT_URL;
+/**
+ * Where friends get the app, by phone. Every invite uses these, so launch day is a change to these two lines (and the
+ * two at the top of supabase/functions/invite): `https://apps.apple.com/app/id6843276422` for iPhone and
+ * `https://play.google.com/store/apps/details?id=com.hjosuh.goodeats` for Android. A phone set to null is left out.
+ */
+export const GET_APP: { iphone: string; android: string | null } = {
+  iphone: 'https://testflight.apple.com/join/CtNGVHmZ',
+  android: null,
+};
 
 /** True for `goodeats://invite/<username>` (and the bare `/invite/<username>` path). */
 export function isInviteUrl(url: string): boolean {
@@ -25,19 +30,15 @@ export function inviteFromUrl(url: string): string | null {
   return USERNAME.test(username) ? username : null;
 }
 
-/** A web link (served by the `invite` edge function) that opens Good Eats on `username`'s invite. */
-export function inviteLink(supabaseUrl: string, username: string): string {
-  return `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/invite?u=${encodeURIComponent(username)}`;
+/** Just the link(s) to get the app, for "copy link". */
+export function appLinks(links = GET_APP): string {
+  return links.android ? `iphone: ${links.iphone}\nandroid: ${links.android}` : links.iphone;
 }
 
-export function inviteMessage(username: string, link: string): string {
-  // The app link comes first: the invite link only opens an installed app, so someone new who tapped it first on an
-  // iPhone would hit a dead end.
-  return (
-    `eat with me on good eats — i'm @${username}\n\n` +
-    `1. get good eats - for foodies on testflight: ${GET_APP_URL}\n` +
-    `2. then tap to add me: ${link}`
-  );
+/** What gets shared: how to get the app and, with a username, who to add once inside. */
+export function inviteMessage(username?: string | null, links = GET_APP): string {
+  const add = username ? `\nthen add me: @${username}` : '';
+  return `come eat with me on good eats 🍽️\n${appLinks(links)}${add}`;
 }
 
 // An invite opened before the circle screen can show it (cold start, signed out, onboarding).

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, Share, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, Share, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
@@ -19,9 +19,9 @@ import { makeStyles, useTheme, type ThemePreference } from '@/contexts/ThemeCont
 import { fonts, motion, radii, space, type } from '@/constants/theme';
 import { versionLine } from '@/lib/appVersion';
 import { AuthCancelled, deleteAccount } from '@/lib/auth';
-import { errorText } from '@/lib/copy';
+import { SUPPORT_EMAIL, errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
-import { GET_APP_URL } from '@/lib/invite';
+import { inviteMessage } from '@/lib/invite';
 import { PRIVACY_URL, TERMS_URL, openLegal } from '@/lib/legal';
 import { isAppAdmin } from '@/lib/recs';
 import { blockedFoodies, unblockFoodie } from '@/lib/safety';
@@ -57,6 +57,7 @@ export default function SettingsScreen() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [admin, setAdmin] = useState(false);
+  const [supportError, setSupportError] = useState<string | null>(null);
 
   useEffect(() => {
     isAppAdmin().then(setAdmin, () => setAdmin(false));
@@ -112,6 +113,14 @@ export default function SettingsScreen() {
     } finally {
       setDeleting(false);
     }
+  }
+
+  function contactSupport() {
+    // A phone with no mail app set up can't open this, so show the address to use instead.
+    Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('good eats support')}`).then(
+      () => setSupportError(null),
+      () => setSupportError(`email us at ${SUPPORT_EMAIL}`)
+    );
   }
 
   const signedInWithApple = Platform.OS === 'ios' && (user?.app_metadata?.providers ?? []).includes('apple');
@@ -291,14 +300,18 @@ export default function SettingsScreen() {
           onPress={() => router.push('/tutorial')}
         />
         <ActionRow
-          label="invite friends to the beta"
+          label="invite friends"
           icon={['square.and.arrow.up', 'share']}
           onPress={() =>
-            Share.share({ message: `come eat with me on good eats - for foodies 🍽️\n${GET_APP_URL}` }).catch(() =>
-              buzz.error()
-            )
+            Share.share({ message: inviteMessage(profile?.username) }).catch(() => buzz.error())
           }
         />
+        <ActionRow label="contact support" icon={['envelope', 'mail']} onPress={contactSupport} />
+        {supportError ? (
+          <Text accessibilityRole="alert" selectable style={styles.error}>
+            {supportError}
+          </Text>
+        ) : null}
       </Group>
 
       {admin ? (
