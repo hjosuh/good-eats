@@ -1,6 +1,6 @@
-// The yearly wrapped: a full-screen story you tap through, one idea a slide, any of which can be shared.
+// The yearly wrapped: a full-screen story you tap through and play with, one idea a slide, any of which can be shared.
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, AppState, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,22 +14,39 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import { CHROME_BOTTOM, SLIDE_INK, SLIDE_SETTLED_MS, StorySlideView } from '@/components/wrapped/StorySlides';
+import { CARD_DESIGNS, type CardDesign } from '@/components/wrapped/FinalCards';
+import {
+  CARD_CHROME_BOTTOM,
+  CHROME_BOTTOM,
+  SLIDE_HINT,
+  SLIDE_INK,
+  SLIDE_SETTLED_MS,
+  SLIDE_WAITS,
+  StorySlideView,
+} from '@/components/wrapped/StorySlides';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSongPreview } from '@/contexts/SongPreviewContext';
 import { makeStyles } from '@/contexts/ThemeContext';
 import { fonts, gutter, maxContentWidth, radii, space, storyInks, type StoryInk } from '@/constants/theme';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { localDate } from '@/lib/meals';
 import { prefetchPhotos } from '@/lib/prefetchPhotos';
-import { recapPeriod, storySlides } from '@/lib/recap';
+import { recapPeriod, storySlides, type StorySlide } from '@/lib/recap';
 import { shareView } from '@/lib/shareView';
+import { useStorySong } from '@/lib/useStorySong';
 import { loadYearStory, type YearStory } from '@/lib/wrapped';
 
 /** How long a slide stays up on its own. */
-const SLIDE_MS = 6000;
+const SLIDE_MS = 7000;
+
+/** Time for a slide to spread into the room the controls leave when it's shared. */
+const FRAMED_MS = 150;
+
+/** How far a finger can wander and still be tapping. */
+const TAP_SLOP = 12;
 
 function close() {
   if (router.canGoBack()) router.back();
@@ -49,10 +66,20 @@ export default function WrappedStoryScreen() {
   const [attempt, setAttempt] = useState(0);
   const [index, setIndex] = useState(0);
   const [holding, setHolding] = useState(false);
+  // Kept apart from holding: a drag takes the touch over, which ends the hold while the finger is still down.
+  const [dragging, setDragging] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [active, setActive] = useState(true);
   const page = useRef<ComponentRef<typeof View>>(null);
   const shownAt = useRef(0);
+  const pressedAt = useRef({ x: 0, y: 0 });
+  const { width } = useWindowDimensions();
+  // Slides stay revealed when you go back to them; replaying starts over.
+  const [revealed, setRevealed] = useState<StorySlide[]>([]);
+  // Goes up each time a slide is played with, to give it a fresh stretch of time.
+  const [touches, setTouches] = useState(0);
+  const [card, setCard] = useState<CardDesign>('receipt');
+  const { muted, toggleMuted } = useSongPreview();
   const startAtCard = params.at === 'card';
 
   useEffect(() => {
@@ -62,7 +89,10 @@ export default function WrappedStoryScreen() {
     loadYearStory(userId, recapPeriod('year', `${year}-01-01`))
       .then((loaded) => {
         if (!alive) return;
-        prefetchPhotos([loaded.cover, ...loaded.wall]);
+        // In the order they come up.
+        const { cover, stack, months, meals, spots, taste, people } = loaded;
+        const photos = [cover, ...stack.slice(0, 6), ...months, ...Object.values(meals), ...spots, taste, ...people, ...stack];
+        prefetchPhotos([...photos.map((photo) => photo?.url), ...[...months, ...spots, cover].map((photo) => photo?.small)]);
         setStory(loaded);
         if (startAtCard) setIndex(slidesOf(loaded).length - 1);
       })
@@ -79,8 +109,18 @@ export default function WrappedStoryScreen() {
   const ink = slide ? SLIDE_INK[slide] : storyInks.teal;
   const last = index === slides.length - 1;
 
+  const song = useStorySong(story?.songs, index);
+  const open = !!slide && revealed.includes(slide);
+  const waiting = !!slide && SLIDE_WAITS.includes(slide) && !open;
+
+  // Entrances play when a slide appears, and again when it gives up its surprise.
   useEffect(() => {
     shownAt.current = Date.now();
+  }, [slide, open, card]);
+
+  const touch = useCallback(() => {
+    setTouches((n) => n + 1);
+    if (slide) setRevealed((seen) => (seen.includes(slide) ? seen : [...seen, slide]));
   }, [slide]);
 
   // Nothing plays while the app is in the background or the phone is locked.
@@ -95,16 +135,27 @@ export default function WrappedStoryScreen() {
   );
   const progress = useStoryTimer({
     index,
-    running: !!slide && !last && active && !holding && !sharing && !error,
+    touches,
+    running: !!slide && !last && !waiting && active && !holding && !dragging && !sharing && !error,
     onDone: () => go(1),
   });
+
+  function replay() {
+    setRevealed([]);
+    setIndex(0);
+  }
 
   async function share() {
     setSharing(true);
     setError(null);
+    // A shared slide shows the answer, not the lid.
+    if (waiting) {
+      shownAt.current = Date.now();
+      touch();
+    }
     try {
-      const settling = shownAt.current + SLIDE_SETTLED_MS - Date.now();
-      if (settling > 0) await new Promise((resolve) => setTimeout(resolve, settling));
+      const settling = Math.max(FRAMED_MS, shownAt.current + SLIDE_SETTLED_MS - Date.now());
+      await new Promise((resolve) => setTimeout(resolve, settling));
       await shareView(page, 'share your wrapped');
       buzz.success();
     } catch (err) {
@@ -122,40 +173,49 @@ export default function WrappedStoryScreen() {
       <StatusBar style={ink.dark ? 'light' : 'dark'} />
       {story && slide ? (
         <>
-          <View ref={page} collapsable={false} style={styles.fill}>
-            <StorySlideView
-              key={slide}
-              slide={slide}
-              story={story}
-              year={year}
-              soFar={year === today.slice(0, 4) && today.slice(5, 7) !== '12'}
-              name={name}
-            />
-          </View>
-          <View style={styles.taps}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="previous slide"
-              accessibilityState={{ disabled: index === 0 }}
-              style={styles.tapBack}
-              delayLongPress={220}
-              onLongPress={() => setHolding(true)}
-              onPressOut={() => setHolding(false)}
-              disabled={sharing}
-              onPress={() => go(-1)}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="next slide"
-              accessibilityState={{ disabled: last }}
-              style={styles.tapNext}
-              delayLongPress={220}
-              onLongPress={() => setHolding(true)}
-              onPressOut={() => setHolding(false)}
-              disabled={sharing}
-              onPress={() => go(1)}
-            />
-          </View>
+          {/* Holds the whole slide, so what's on it can be touched first and everything else turns the page. */}
+          <Pressable
+            accessible={false}
+            style={styles.fill}
+            disabled={sharing}
+            delayLongPress={220}
+            onLongPress={() => setHolding(true)}
+            onPressOut={() => setHolding(false)}
+            onPressIn={(e) => {
+              pressedAt.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+            }}
+            onPress={(e) => {
+              // Letting go of something dragged isn't a tap on the page.
+              const { pageX: x, pageY: y } = e.nativeEvent;
+              if (Math.hypot(x - pressedAt.current.x, y - pressedAt.current.y) > TAP_SLOP) return;
+              go(x < width / 3 ? -1 : 1);
+            }}
+          >
+            {/* Touches reach here even when a button on the slide takes the press, so holding anything holds the story. */}
+            <View
+              ref={page}
+              collapsable={false}
+              style={styles.fill}
+              pointerEvents={sharing ? 'none' : 'auto'}
+              onTouchStart={() => setHolding(true)}
+              onTouchEnd={() => setHolding(false)}
+              onTouchCancel={() => setHolding(false)}
+            >
+              <StorySlideView
+                key={slide}
+                slide={slide}
+                story={story}
+                year={year}
+                soFar={year === today.slice(0, 4) && today.slice(5, 7) !== '12'}
+                name={name}
+                revealed={open}
+                onTouch={touch}
+                onDrag={setDragging}
+                card={card}
+                framed={sharing}
+              />
+            </View>
+          </Pressable>
         </>
       ) : (
         <View style={styles.waiting}>
@@ -176,32 +236,86 @@ export default function WrappedStoryScreen() {
       )}
 
       <View pointerEvents="box-none" style={[styles.top, { paddingTop: insets.top + 10 }]}>
-        <View style={styles.bars} accessible accessibilityLabel={slides.length ? `slide ${index + 1} of ${slides.length}` : undefined}>
+        <View
+          style={styles.bars}
+          accessible={slides.length > 0}
+          accessibilityRole="adjustable"
+          accessibilityLabel={`slide ${index + 1} of ${slides.length}`}
+          accessibilityActions={[{ name: 'increment', label: 'next slide' }, { name: 'decrement', label: 'previous slide' }]}
+          onAccessibilityAction={(e) => go(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+        >
           {slides.map((key, i) => (
             <Bar key={key} state={i < index || (last && i === index) ? 'done' : i === index ? 'now' : 'next'} progress={progress} ink={ink} />
           ))}
         </View>
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel="close wrapped"
-          hitSlop={10}
-          pressedScale={0.9}
-          onPress={close}
-          style={styles.close}
-        >
-          <Icon ios="xmark" md="close" size={18} color={ink.text} />
-        </PressableScale>
+        <View pointerEvents="box-none" style={styles.corner}>
+          {song ? (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={muted ? 'turn the music on' : 'turn the music off'}
+              hitSlop={8}
+              pressedScale={0.9}
+              onPress={() => {
+                buzz.tick();
+                toggleMuted();
+              }}
+              style={styles.cornerButton}
+            >
+              <Icon
+                ios={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'}
+                md={muted ? 'volume_off' : 'volume_up'}
+                size={18}
+                color={ink.text}
+              />
+            </PressableScale>
+          ) : null}
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="close wrapped"
+            hitSlop={8}
+            pressedScale={0.9}
+            onPress={close}
+            style={styles.cornerButton}
+          >
+            <Icon ios="xmark" md="close" size={18} color={ink.text} />
+          </PressableScale>
+        </View>
       </View>
 
       {slide ? (
-        <View pointerEvents="box-none" style={[styles.bottom, { height: Math.max(insets.bottom, 12) + CHROME_BOTTOM }]}>
+        <View pointerEvents="box-none" style={[styles.bottom, { height: Math.max(insets.bottom, 12) + (last ? CARD_CHROME_BOTTOM : CHROME_BOTTOM) }]}>
           {error ? (
             <Text accessibilityRole="alert" style={[styles.error, { color: ink.text }]} numberOfLines={1}>
               {error}
             </Text>
-          ) : null}
+          ) : last ? (
+            <View style={styles.designs} accessibilityRole="tablist">
+              {CARD_DESIGNS.map(({ value, label }) => (
+                <PressableScale
+                  key={value}
+                  accessibilityRole="tab"
+                  accessibilityLabel={`${label} card`}
+                  accessibilityState={{ selected: value === card }}
+                  disabled={sharing}
+                  hitSlop={4}
+                  pressedScale={0.94}
+                  onPress={() => {
+                    if (value !== card) buzz.tick();
+                    setCard(value);
+                  }}
+                  style={[styles.design, { backgroundColor: value === card ? ink.text : ink.shape }]}
+                >
+                  <Text style={[styles.designText, { color: value === card ? ink.bg : ink.text }]}>{label}</Text>
+                </PressableScale>
+              ))}
+            </View>
+          ) : SLIDE_HINT[slide] && !open && (slide !== 'plates' || story?.stack.length) ? (
+            <Text style={[styles.hint, { color: ink.soft }]}>{SLIDE_HINT[slide]}</Text>
+          ) : (
+            <View style={styles.hintSpace} />
+          )}
           <View style={styles.actions}>
-            {last ? <Pill label="replay" ink={ink} quiet disabled={sharing} onPress={() => setIndex(0)} /> : null}
+            {last ? <Pill label="replay" ink={ink} quiet disabled={sharing} onPress={replay} /> : null}
             {Platform.OS !== 'web' ? <Pill label="share" ink={ink} busy={sharing} share onPress={share} /> : null}
           </View>
         </View>
@@ -211,24 +325,24 @@ export default function WrappedStoryScreen() {
 }
 
 function slidesOf(story: YearStory) {
-  return storySlides(story.recap, { loved: !!story.loved, wall: story.wall.length });
+  return storySlides(story.recap, { loved: !!story.loved, stack: story.stack.length });
 }
 
 /**
- * Runs one slide's clock. Pausing keeps the time already spent, and with motion reduced nothing moves on by itself.
+ * Runs one slide's clock. Pausing keeps the time already spent, playing with the slide starts it over, and with motion reduced nothing moves on by itself.
  * The clock decides when to advance; the shared value only draws the bar.
  */
-function useStoryTimer({ index, running, onDone }: { index: number; running: boolean; onDone: () => void }) {
+function useStoryTimer({ index, touches, running, onDone }: { index: number; touches: number; running: boolean; onDone: () => void }) {
   const still = useReducedMotion();
   const progress = useSharedValue(0);
-  const spent = useRef({ index, ms: 0 });
+  const spent = useRef({ index, touches, ms: 0 });
   const done = useRef(onDone);
   useEffect(() => {
     done.current = onDone;
   });
 
   useEffect(() => {
-    if (spent.current.index !== index) spent.current = { index, ms: 0 };
+    if (spent.current.index !== index || spent.current.touches !== touches) spent.current = { index, touches, ms: 0 };
     const clock = spent.current;
     if (still) {
       progress.value = 1;
@@ -250,7 +364,7 @@ function useStoryTimer({ index, running, onDone }: { index: number; running: boo
       cancelAnimation(progress);
       clock.ms = Math.min(SLIDE_MS, clock.ms + Date.now() - startedAt);
     };
-  }, [index, running, still, progress]);
+  }, [index, touches, running, still, progress]);
 
   return progress;
 }
@@ -319,20 +433,6 @@ const useStyles = makeStyles(() => ({
   fill: {
     flex: 1,
   },
-  taps: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-  },
-  tapBack: {
-    flex: 1,
-  },
-  tapNext: {
-    flex: 2,
-  },
   waiting: {
     flex: 1,
     alignItems: 'center',
@@ -376,12 +476,16 @@ const useStyles = makeStyles(() => ({
   barFill: {
     height: 3,
   },
-  close: {
-    alignSelf: 'flex-end',
+  corner: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: space.xs,
     marginTop: space.lg + 2,
-    width: 32,
-    height: 32,
     marginRight: -space.sm,
+  },
+  cornerButton: {
+    width: 36,
+    height: 32,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -391,8 +495,32 @@ const useStyles = makeStyles(() => ({
     left: 0,
     right: 0,
     alignItems: 'center',
-    paddingTop: space.md,
-    gap: space.xs,
+    paddingTop: space.sm,
+    gap: space.sm,
+  },
+  hint: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  hintSpace: {
+    height: 20,
+  },
+  designs: {
+    flexDirection: 'row',
+    gap: 6,
+    height: 44,
+    alignItems: 'center',
+  },
+  design: {
+    height: 36,
+    paddingHorizontal: 13,
+    borderRadius: radii.pill,
+    justifyContent: 'center',
+  },
+  designText: {
+    fontFamily: fonts.semibold,
+    fontSize: 13.5,
   },
   actions: {
     flexDirection: 'row',
