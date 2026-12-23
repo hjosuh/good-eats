@@ -23,8 +23,15 @@ export function useNearbySpots(active: boolean, mode: 'quiet' | 'open' = 'quiet'
     const mine = new AbortController();
     controller.current = mine;
     const found = await userPoint(mode);
-    if (mine.signal.aborted || !found.ok) return;
+    if (mine.signal.aborted) return;
+    if (!found.ok) {
+      setPoint(null);
+      setSpots([]);
+      return;
+    }
     setPoint(found.point);
+    // Keep the last spots on screen meanwhile, but only those still around here.
+    setSpots((last) => closestSpots(last, found.point, SHOWN, REACH_METERS));
     try {
       const all = await nearbySpots(boxAround(found.point, REACH_METERS), mine.signal);
       if (!mine.signal.aborted) setSpots(closestSpots(all, found.point, SHOWN, REACH_METERS));

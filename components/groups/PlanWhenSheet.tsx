@@ -8,18 +8,13 @@ import { makeStyles } from '@/contexts/ThemeContext';
 import { radii, space, type } from '@/constants/theme';
 import { addDays, localDate } from '@/lib/meals';
 import { monthStart } from '@/lib/memories';
-import { MINUTE_STEP, PLAN_MAX_DAYS, atTime, hourOf, onDay, planWhen } from '@/lib/together';
+import { MINUTE_STEP, PLAN_MAX_DAYS, atTime, hourOf, onDay, planWhen, uses24Hours } from '@/lib/together';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const HOURS_12 = ['12', ...Array.from({ length: 11 }, (_, i) => String(i + 1))];
 const HOURS_24 = Array.from({ length: 24 }, (_, i) => pad(i));
 const MINUTES = Array.from({ length: 60 / MINUTE_STEP }, (_, i) => pad(i * MINUTE_STEP));
 const HALVES = ['am', 'pm'];
-
-/** Whether this phone writes 3 pm as 15:00. */
-function uses24Hours() {
-  return new Date(2020, 0, 1, 15).toLocaleTimeString([], { hour: 'numeric' }).includes('15');
-}
 
 /** When a plan happens: a day on the calendar and a time on the wheels. Nothing changes until "set". */
 export function PlanWhenSheet({
@@ -36,7 +31,7 @@ export function PlanWhenSheet({
   const styles = useStyles();
   const [draft, setDraft] = useState(value);
   const [month, setMonth] = useState(() => monthStart(localDate(value)));
-  const [clock24] = useState(uses24Hours);
+  const [clock24] = useState(() => uses24Hours());
 
   // Each opening starts from the plan's time.
   useEffect(() => {
@@ -95,7 +90,11 @@ export function PlanWhenSheet({
       <Button
         label={past ? 'that time has passed' : `set for ${planWhen(draft)}`}
         disabled={past}
-        onPress={() => onDone(draft)}
+        onPress={() => {
+          // The time may have gone by while the sheet sat open; a fresh draft redraws the button as passed.
+          if (draft.getTime() <= Date.now()) setDraft(new Date(draft));
+          else onDone(draft);
+        }}
       />
     </Sheet>
   );

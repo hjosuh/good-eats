@@ -49,11 +49,13 @@ export function SpotSheet({
   const [error, setError] = useState<string | null>(null);
   // Which saved spot each search result turned into, to tick the ones already picked.
   const [saved, setSaved] = useState<Record<string, string>>({});
-  const openNow = useRef(open);
-  openNow.current = open;
+  // Goes up each time the sheet opens or closes, so a spot still saving from before is dropped.
+  const visit = useRef(0);
   const term = query.trim();
 
   useEffect(() => {
+    visit.current += 1;
+    setBusy(null);
     if (!open) return;
     setQuery('');
     setHits(null);
@@ -87,13 +89,14 @@ export function SpotSheet({
       onRemove(known);
       return;
     }
+    const mine = visit.current;
     setBusy(place.ref);
     setError(null);
     try {
       const ref = place.ref;
       const id = await ensurePlace(place);
       // Closed while it was saving: they changed their mind.
-      if (!openNow.current) return;
+      if (visit.current !== mine) return;
       setSaved((s) => ({ ...s, [ref]: id }));
       buzz.tick();
       const isNew = !picked.some((p) => p.id === id);
@@ -101,10 +104,11 @@ export function SpotSheet({
       if (picked.length + (isNew ? 1 : 0) >= max) onClose();
       else setQuery('');
     } catch (err) {
+      if (visit.current !== mine) return;
       buzz.error();
       setError(errorText(err, 'could not add that spot.'));
     } finally {
-      setBusy(null);
+      if (visit.current === mine) setBusy(null);
     }
   }
 

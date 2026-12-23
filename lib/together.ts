@@ -130,3 +130,9 @@ export function planWhen(at: Date | string, now = new Date(), locales: Intl.Loca
         : d.toLocaleDateString(locales, { weekday: 'short', month: 'short', day: 'numeric' });
   return `${day} · ${d.toLocaleTimeString(locales, { hour: 'numeric', minute: '2-digit' })}`.toLowerCase();
 }
+
+/** Whether times here read 15:00 rather than 3 pm. Looks for 15 in the locale's own numerals, so it matches the labels. */
+export function uses24Hours(locales: Intl.LocalesArgument = []) {
+  const threePm = new Date(2020, 0, 1, 15).toLocaleTimeString(locales, { hour: 'numeric' });
+  return threePm.includes((15).toLocaleString(locales));
+}

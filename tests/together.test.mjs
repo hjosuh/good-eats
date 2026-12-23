@@ -13,6 +13,7 @@ import {
   pollWinner,
   splitPlans,
   tallyPoll,
+  uses24Hours,
 } from '../lib/together.ts';
 
 test('tallies votes per option and marks the leader', () => {
@@ -101,4 +102,11 @@ test('says when a plan is in words', () => {
   assert.equal(said(new Date(2026, 11, 31, 19, 0)), 'today · 7:00 pm');
   assert.equal(said(new Date(2027, 0, 1, 12, 5)), 'tomorrow · 12:05 pm');
   assert.equal(said(new Date(2027, 0, 15, 19, 0)), 'fri, jan 15 · 7:00 pm');
+});
+
+test('knows a 24-hour clock in any numerals', () => {
+  assert.equal(uses24Hours('en-US'), false);
+  assert.equal(uses24Hours('en-GB'), true);
+  assert.equal(uses24Hours('fa-IR'), true);
+  assert.equal(uses24Hours('ar-EG'), false);
 });
