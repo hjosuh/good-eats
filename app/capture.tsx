@@ -278,16 +278,7 @@ export default function CaptureScreen() {
           <View style={styles.metaPill}>
             <Text style={styles.reviewMeta}>{meta}</Text>
           </View>
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="retake photos"
-            pressedScale={0.94}
-            onPress={retake}
-            disabled={busy}
-            style={styles.retakeBtn}
-          >
-            <Text style={styles.retake}>retake</Text>
-          </PressableScale>
+          <Button label="post" size="sm" onPress={publish} loading={busy} accessibilityLabel="post meal" />
         </View>
 
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -393,7 +384,13 @@ export default function CaptureScreen() {
             </View>
             <View style={styles.spacer} />
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Button label="post meal" onPress={publish} loading={busy} />
+            <Button
+              label="retake"
+              variant="secondary"
+              onPress={retake}
+              disabled={busy}
+              accessibilityLabel="retake photos"
+            />
           </ScrollView>
         </KeyboardAvoidingView>
 
@@ -848,16 +845,6 @@ const useStyles = makeStyles((c) => ({
   reviewMeta: {
     ...type.meta,
     color: c.textMuted,
-  },
-  retakeBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-  },
-  retake: {
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    color: c.accent,
   },
   captionWrap: {
     borderRadius: radii.md,

@@ -43,6 +43,8 @@ import {
   personName,
   placeScores,
   ratedPlaces,
+  visitedUnrated,
+  type Visited,
   removeFromList,
   removeMember,
   type ListItem,
@@ -76,6 +78,7 @@ function BeenList({ userId }: { userId?: string }) {
   const target = userId && UUID.test(userId) ? userId : user?.id;
   const mine = target === user?.id;
   const [rows, setRows] = useState<Rated[] | null>(null);
+  const [visited, setVisited] = useState<Visited[]>([]);
   const [who, setWho] = useState<MiniProfile | null>(null);
   const [sort, setSort] = useState<Sort>('top');
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +89,8 @@ function BeenList({ userId }: { userId?: string }) {
     try {
       const [rated, profile] = await Promise.all([ratedPlaces(target), mine ? null : loadProfile(target)]);
       setRows(rated);
+      // Spots with a plate but no score yet still count as been; plates are foodies-only, so this may be empty.
+      visitedUnrated(target, new Set(rated.map((r) => r.place_id))).then(setVisited, () => setVisited([]));
       setWho(profile);
       setError(null);
     } catch (err) {
@@ -107,7 +112,7 @@ function BeenList({ userId }: { userId?: string }) {
   }, [rows, sort]);
 
   const title = mine ? 'been' : `${personName(who)}'s spots`;
-  const count = rows?.length ?? 0;
+  const count = (rows?.length ?? 0) + visited.length;
 
   return (
     <Screen
@@ -127,7 +132,11 @@ function BeenList({ userId }: { userId?: string }) {
     >
       <StackHeader
         title={rows === null && !mine && !who ? undefined : title}
-        subtitle={rows ? `${count} ${count === 1 ? 'spot' : 'spots'} rated` : null}
+        subtitle={
+          rows
+            ? `${count} ${count === 1 ? 'spot' : 'spots'}${visited.length ? ` · ${rows.length} rated` : ' rated'}`
+            : null
+        }
       />
       {rows && rows.length > 1 ? <Segmented options={SORTS} value={sort} onChange={setSort} /> : null}
       <ErrorLine text={error} />
@@ -135,19 +144,38 @@ function BeenList({ userId }: { userId?: string }) {
         <Card>
           <PlaceRowsSkeleton count={6} />
         </Card>
-      ) : sorted.length ? (
-        <Card>
-          {sorted.map((row, i) => (
-            <PlaceRow
-              key={row.place_id}
-              place={row.place}
-              first={i === 0}
-              rank={sort === 'top' ? i + 1 : undefined}
-              score={row.score}
-              caption={mine ? 'you' : undefined}
-            />
-          ))}
-        </Card>
+      ) : sorted.length || visited.length ? (
+        <>
+          {sorted.length ? (
+            <Card>
+              {sorted.map((row, i) => (
+                <PlaceRow
+                  key={row.place_id}
+                  place={row.place}
+                  first={i === 0}
+                  rank={sort === 'top' ? i + 1 : undefined}
+                  score={row.score}
+                  caption={mine ? 'you' : undefined}
+                />
+              ))}
+            </Card>
+          ) : null}
+          {visited.length ? (
+            <Section label={mine ? 'been, not rated yet' : 'been, not rated'}>
+              <Card>
+                {visited.map((row, i) => (
+                  <PlaceRow
+                    key={row.place_id}
+                    place={row.place}
+                    first={i === 0}
+                    score={null}
+                    note={mine ? 'tap to rate it' : null}
+                  />
+                ))}
+              </Card>
+            </Section>
+          ) : null}
+        </>
       ) : (
         <EmptyNote
           ios="mappin.and.ellipse"
@@ -155,7 +183,7 @@ function BeenList({ userId }: { userId?: string }) {
           title={mine ? 'no spots rated yet' : 'nothing to see yet'}
           body={
             mine
-              ? 'rate a spot and it lands here, ranked by your score.'
+              ? 'post a plate at a spot or rate it, and it lands here.'
               : 'only their foodies can see where they’ve been.'
           }
           action={mine ? 'explore' : undefined}

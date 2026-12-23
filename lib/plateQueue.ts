@@ -70,6 +70,8 @@ async function send(draft: PlateDraft) {
   const foodPath = postPhotoPath(draft.userId, draft.eatenOn, draft.id, 'food');
   const selfiePath = draft.selfie ? postPhotoPath(draft.userId, draft.eatenOn, draft.id, 'selfie') : null;
   const uploaded: string[] = [];
+  // The linked spot: posting there counts as having been, so it also leaves your want-to-try list.
+  let placeId: string | null = null;
   try {
     await uploadPrepared(foodPath, draft.food, 'food-posts', true);
     uploaded.push(foodPath);
@@ -93,7 +95,6 @@ async function send(draft: PlateDraft) {
         if (isRetryable(err)) throw err;
       }
     }
-    let placeId: string | null = null;
     if (draft.place?.ref) {
       try {
         placeId = await ensurePlace(draft.place);
@@ -139,6 +140,10 @@ async function send(draft: PlateDraft) {
         { onConflict: 'post_id,user_id', ignoreDuplicates: true }
       );
     if (error) console.warn('Could not tag foodies:', error.message);
+  }
+  if (placeId) {
+    const { error } = await supabase.rpc('set_want', { p_place: placeId, p_want: false });
+    if (error) console.warn('Could not clear want to try:', error.message);
   }
 }
 

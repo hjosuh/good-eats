@@ -609,14 +609,39 @@ export async function placeRatings(placeId: string, limit = 50) {
   return ((data ?? []) as unknown as SpotRating[]).filter((row) => !!row.user);
 }
 
-/** How many spots someone has rated (public). */
-export async function ratedCount(userId: string) {
-  const { count, error } = await supabase
-    .from('place_ratings')
-    .select('place_id', { count: 'exact', head: true })
-    .eq('user_id', userId);
+/** Spots someone posted a plate at but hasn't rated yet, most recent visit first (as far as you can see their plates). */
+export async function visitedUnrated(userId: string, rated: Set<string>): Promise<Visited[]> {
+  const { data, error } = await supabase
+    .from('posts')
+    .select('place_id, created_at, place:places(*)')
+    .eq('user_id', userId)
+    .not('place_id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(2000);
   fail(error);
-  return count ?? 0;
+  const seen = new Set<string>();
+  const out: Visited[] = [];
+  for (const row of (data ?? []) as unknown as { place_id: string; created_at: string; place: PlaceBase | null }[]) {
+    if (!row.place || rated.has(row.place_id) || seen.has(row.place_id)) continue;
+    seen.add(row.place_id);
+    out.push({ place_id: row.place_id, visited_at: row.created_at, place: row.place });
+  }
+  return out;
+}
+
+export type Visited = { place_id: string; visited_at: string; place: PlaceBase };
+
+/** How many spots someone has been: rated, or posted a plate at. */
+export async function ratedCount(userId: string) {
+  const [ratings, posts] = await Promise.all([
+    supabase.from('place_ratings').select('place_id').eq('user_id', userId).limit(5000),
+    supabase.from('posts').select('place_id').eq('user_id', userId).not('place_id', 'is', null).limit(5000),
+  ]);
+  fail(ratings.error);
+  const ids = new Set((ratings.data ?? []).map((r) => r.place_id as string));
+  // Plates are only readable by foodies; without them, rated spots still count.
+  for (const p of posts.data ?? []) if (p.place_id) ids.add(p.place_id as string);
+  return ids.size;
 }
 
 /** Someone to add: a foodie of your foodies (`mutual_count` > 0) or a fresh face to get you started. */
