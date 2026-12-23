@@ -406,10 +406,13 @@ Featured lists are set with the sparkle button in the header of a public list, b
   most-picked vibes, and the explore map filters by one ("✨ good for")
 - Dish — "what did you get?" on a plate feeds the spot's "what to order"; on a friend's plate at a rated spot,
   **want to try** saves the spot in one tap
-- Wrapped — from the You tab. **Year** plays a full-screen story (`app/wrapped/[year].tsx`): plates, months, top meal,
-  spots, cuisine, foodies, song, most loved plate, a photo wall, a food personality and a closing card. Tap to move,
-  hold to pause, share any slide as an image; slides with nothing to say are skipped. **Months** has one shareable card
-  a month. Only years and months with plates are offered
+- Wrapped — from the You tab. **Year** plays a full-screen story (`app/wrapped/[year].tsx`) set like a table: lift the
+  lid, drag your plates around, guess your top meal, tap months and spots for a photo, eat your favorite cuisine, see who
+  sat with you, flick through prints, and crack a fortune cookie for your food personality and its traits. It ends on a
+  card in four designs (receipt, menu, place mat, bento). Tap to move, hold to pause, share any slide as an image; slides
+  with nothing to say are skipped. Previews of songs you posted with play behind it, picked at random each time
+  (`lib/useStorySong.ts`), with a mute button. **Months** has one shareable card a month. Only years and months with
+  plates are offered. The drawings are in `assets/wrapped/` (sources in `src/`, picked by `lib/foodArt.ts`)
 - Weekly digest — a Sunday push with your circle's week: plates, new spots, top-rated spot
 - Reports queue — app admins see Settings → admin → reports queue: open reports grouped by what was reported,
   with a preview, and **dismiss** or **remove**
@@ -559,7 +562,7 @@ lib/                 supabase client (+ sessionFetch: refreshes a lost session i
                      recs (places, ratings, reviews, lists, recs, explore RPCs), scores (score maths, taste labels,
                      map boxes, push routes), confirm (cross-platform confirm dialog),
                      plates (edit/delete), plateQueue + retry + draftFiles (offline posting queue), activity,
-                     mentions, contacts + phoneNumbers, foodMap, recap (wrapped's numbers and slide order), wrapped (loads them), shareView, search, monitoring (Sentry)
+                     mentions, contacts + phoneNumbers, foodMap, recap (wrapped's numbers and slide order), wrapped (loads them), foodArt, useStorySong, shareView, search, monitoring (Sentry)
 supabase/migrations/ schema, RLS, push triggers, nudges
 supabase/functions/  invite (public redirect for invite links), delete-account, send-sms
 modules/place-search/ local Expo module: Apple Maps place search, area spots and Apple's place card on iPhone (Swift, MapKit)

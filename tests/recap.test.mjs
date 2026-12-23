@@ -8,7 +8,9 @@ import {
   recapPeriod,
   shortPeriodLabel,
   spread,
+  shuffled,
   storySlides,
+  traitLean,
 } from '../lib/recap.ts';
 
 const plate = (id, eaten_on, extra = {}) => ({
@@ -92,13 +94,13 @@ test('shortPeriodLabel names the year only when it is not this one', () => {
 
 const year = recapPeriod('year', '2026-12-15');
 
-test('buildYearRecap ranks spots, cuisines, orders, foodies and songs', () => {
+test('buildYearRecap ranks spots, cuisines, orders and foodies', () => {
   const joe = { spot: 'place:joe', spotName: "Joe's", cuisine: 'pizza' };
   const recap = buildYearRecap(
     [
-      plate('a', '2026-03-02', { ...joe, dish: 'Spicy Rigatoni', with: ['maya'], song: { title: 'Espresso', artist: 'Sabrina' } }),
-      plate('b', '2026-03-09', { ...joe, dish: 'spicy rigatoni ', with: ['maya', 'maya'], song: { title: 'Espresso', artist: 'Sabrina' } }),
-      plate('c', '2026-05-01', { spot: 'place:k', spotName: 'Kimchi', cuisine: 'korean', with: ['ben'], song: { title: 'Taste', artist: 'Sabrina' } }),
+      plate('a', '2026-03-02', { ...joe, dish: 'Spicy Rigatoni', with: ['maya'] }),
+      plate('b', '2026-03-09', { ...joe, dish: 'spicy rigatoni ', with: ['maya', 'maya'] }),
+      plate('c', '2026-05-01', { spot: 'place:k', spotName: 'Kimchi', cuisine: 'korean', with: ['ben'] }),
       plate('d', '2026-12-01', { cuisine: 'other', dish: 'soup' }),
       plate('old', '2025-12-31', { ...joe, with: ['maya'] }),
     ],
@@ -107,13 +109,10 @@ test('buildYearRecap ranks spots, cuisines, orders, foodies and songs', () => {
     '2026-12-15'
   );
   assert.deepEqual(recap.months, [{ name: 'march', count: 2 }, { name: 'may', count: 1 }, { name: 'december', count: 1 }]);
-  assert.deepEqual(recap.topSpots, [{ name: "Joe's", count: 2 }, { name: 'Kimchi', count: 1 }]);
+  assert.deepEqual(recap.topSpots, [{ name: "Joe's", count: 2, key: 'place:joe' }, { name: 'Kimchi', count: 1, key: 'place:k' }]);
   assert.deepEqual(recap.topCuisines, [{ name: 'pizza', count: 2 }, { name: 'korean', count: 1 }]);
   assert.deepEqual(recap.topDish, { name: 'Spicy Rigatoni', count: 2 });
   assert.deepEqual(recap.topCompanions, [{ name: 'maya', count: 2 }, { name: 'ben', count: 1 }]);
-  assert.deepEqual(recap.topSong, { title: 'Espresso', artist: 'Sabrina', count: 2 });
-  assert.deepEqual(recap.topArtist, { name: 'Sabrina', count: 3 });
-  assert.equal(recap.songs, 3);
   assert.equal(recap.newSpots, 1);
   assert.equal(recap.personality, null);
 });
@@ -136,7 +135,7 @@ test('food personality follows the strongest habit', () => {
 
 test('storySlides leaves out slides with nothing to say', () => {
   const one = buildYearRecap([plate('a', '2026-06-01')], year, new Set(), '2026-12-15');
-  assert.deepEqual(storySlides(one, { loved: false, wall: 1 }), ['cover', 'plates', 'card']);
+  assert.deepEqual(storySlides(one, { loved: false, stack: 1 }), ['cover', 'plates', 'card']);
   const full = buildYearRecap(
     Array.from({ length: 6 }, (_, i) =>
       plate(`p${i}`, `2026-0${i + 1}-02`, {
@@ -145,17 +144,16 @@ test('storySlides leaves out slides with nothing to say', () => {
         cuisine: 'pizza',
         with: ['maya'],
         responses: i,
-        song: { title: 'Espresso', artist: null },
       })
     ),
     year,
     new Set(),
     '2026-12-15'
   );
-  assert.deepEqual(storySlides(full, { loved: true, wall: 6 }), [
-    'cover', 'plates', 'months', 'meal', 'spots', 'taste', 'people', 'music', 'loved', 'photos', 'personality', 'card',
+  assert.deepEqual(storySlides(full, { loved: true, stack: 6 }), [
+    'cover', 'plates', 'months', 'meal', 'spots', 'taste', 'people', 'loved', 'photos', 'personality', 'traits', 'card',
   ]);
-  assert.ok(!storySlides(full, { loved: false, wall: 3 }).some((slide) => slide === 'loved' || slide === 'photos'));
+  assert.ok(!storySlides(full, { loved: false, stack: 2 }).some((slide) => slide === 'loved' || slide === 'photos'));
 });
 
 test('spread keeps the first and last and never repeats', () => {
@@ -166,4 +164,65 @@ test('spread keeps the first and last and never repeats', () => {
   assert.equal(picked[0], 0);
   assert.equal(picked[11], 49);
   assert.deepEqual(spread([1, 2], 12), [1, 2]);
+});
+
+test('traits place someone between each pair of habits', () => {
+  const traits = (extra, day = (i) => `2026-06-0${i + 1}`) =>
+    Object.fromEntries(
+      buildYearRecap(Array.from({ length: 7 }, (_, i) => plate(`p${i}`, day(i), extra(i))), year, new Set(), '2026-12-15').traits.map(
+        (trait) => [trait.right, trait]
+      )
+    );
+  const loyal = traits(() => ({ spot: 'place:joe', with: ['maya'], meal: 'breakfast' }));
+  assert.equal(loyal.adventurous.value, 0);
+  assert.equal(loyal.social.value, 1);
+  assert.equal(loyal.late.value, 0);
+  // One plate a day for a week is an even split.
+  assert.ok(Math.abs(loyal.weekend.value - 0.5) < 1e-9);
+  assert.deepEqual(traitLean(loyal.adventurous), { side: 'loyal', percent: 100 });
+  const roamer = traits((i) => ({ spot: `place:${i}`, late: true }), () => '2026-06-06');
+  assert.equal(roamer.adventurous.value, 1);
+  assert.equal(roamer.late.value, 1);
+  assert.equal(roamer.weekend.value, 1);
+  assert.equal(traits(() => ({})).adventurous, undefined);
+  assert.deepEqual(traitLean({ left: 'solo', right: 'social', value: 0.72 }), { side: 'social', percent: 72 });
+});
+
+test('every food personality is complete and matched with another real one', () => {
+  const found = new Map();
+  const cases = [
+    () => ({ late: true }),
+    () => ({ with: ['maya'] }),
+    () => ({ spot: 'place:joe' }),
+    (i) => ({ spot: `place:${i}` }),
+    () => ({ meal: 'breakfast' }),
+    () => ({}),
+  ];
+  const add = (plates) => {
+    const { personality } = buildYearRecap(plates, year, new Set(), '2026-12-15');
+    found.set(personality.title, personality);
+  };
+  for (const extra of cases) add(Array.from({ length: 6 }, (_, i) => plate(`p${i}`, `2026-06-0${i + 1}`, extra(i))));
+  add(Array.from({ length: 6 }, (_, i) => plate(`w${i}`, '2026-06-06')));
+  assert.equal(found.size, 7);
+  for (const [title, one] of found) {
+    assert.equal(new Set(one.words).size, 3);
+    assert.ok(one.line && one.strength && one.weakness);
+    assert.ok(found.has(one.match) && one.match !== title, title);
+  }
+});
+
+test('the meal guess always offers the right answer among four, in the order of the day', () => {
+  const choices = (meals) => buildYearRecap(meals.map((meal, i) => plate(`p${i}`, '2026-06-01', { meal })), year, new Set(), '2026-12-15').mealChoices;
+  assert.deepEqual(choices(['late night grubby', 'late night grubby', 'lunch', 'snack', 'breakfast']), ['breakfast', 'lunch', 'snack', 'late night grubby']);
+  assert.equal(choices(['dinner']).length, 4);
+  assert.ok(choices(['dinner']).includes('dinner'));
+});
+
+test('shuffled keeps every item and leaves the original alone', () => {
+  const items = [1, 2, 3, 4, 5];
+  const mixed = shuffled(items, () => 0);
+  assert.deepEqual([...mixed].sort(), items);
+  assert.notDeepEqual(mixed, items);
+  assert.deepEqual(items, [1, 2, 3, 4, 5]);
 });

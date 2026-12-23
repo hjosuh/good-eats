@@ -18,10 +18,9 @@ export type RecapPlate = {
   responses: number;
   /** Names of foodies tagged as eating with you. */
   with: string[];
-  /** What you ordered, the spot's cuisine and the plate's song, when they're known. Only the yearly wrapped uses them. */
+  /** What you ordered and the spot's cuisine, when they're known. Only the yearly wrapped uses them. */
   dish?: string | null;
   cuisine?: string | null;
-  song?: { title: string; artist: string | null } | null;
 };
 
 export type Recap = {
@@ -147,21 +146,33 @@ export function shortPeriodLabel(period: RecapPeriod, today: string): string {
 
 export type Ranked = { name: string; count: number };
 
-export type FoodPersonality = { title: string; line: string };
+export type FoodPersonality = {
+  title: string;
+  line: string;
+  /** Three words for them. */
+  words: [string, string, string];
+  strength: string;
+  weakness: string;
+  /** Who they should eat with: another personality's title. */
+  match: string;
+};
+
+/** One sliding scale of how someone eats. `value` runs from 0 (all `left`) to 1 (all `right`). */
+export type FoodTrait = { left: string; right: string; value: number };
 
 /** A year's recap plus what the full-screen wrapped story tells. */
 export type YearRecap = Recap & {
   /** Months you posted in, in calendar order. */
   months: Ranked[];
-  topSpots: Ranked[];
+  topSpots: (Ranked & { key: string })[];
   topCuisines: Ranked[];
   /** Your most repeated order; null until something was ordered twice. */
   topDish: Ranked | null;
   topCompanions: Ranked[];
-  topArtist: Ranked | null;
-  topSong: { title: string; artist: string | null; count: number } | null;
-  songs: number;
+  /** The meals you'd have to choose between when guessing your top one, in the order of the day. */
+  mealChoices: string[];
   personality: FoodPersonality | null;
+  traits: FoodTrait[];
 };
 
 const RANKED = 5;
@@ -179,6 +190,65 @@ function rank(names: (string | null | undefined)[]): Ranked[] {
   return [...found.entries()].sort(([a, x], [b, y]) => y.count - x.count || (a < b ? -1 : 1)).map(([, entry]) => entry);
 }
 
+const PERSONALITIES = {
+  owl: {
+    title: 'the night owl',
+    line: 'the kitchen’s closed. you’re just getting started.',
+    words: ['spontaneous', 'loyal to fries', 'wide awake'],
+    strength: 'knows what’s open at 1am',
+    weakness: 'breakfast plans',
+    match: 'the plus one',
+  },
+  plusOne: {
+    title: 'the plus one',
+    line: 'food tastes better with company, and you know it.',
+    words: ['warm', 'generous', 'always in'],
+    strength: 'gets everyone to the table',
+    weakness: 'a table for one',
+    match: 'the explorer',
+  },
+  regular: {
+    title: 'the regular',
+    line: 'they start your order when you walk in.',
+    words: ['loyal', 'decisive', 'easy to please'],
+    strength: 'never needs the menu',
+    weakness: 'trying the new place',
+    match: 'the early bird',
+  },
+  explorer: {
+    title: 'the explorer',
+    line: 'why go back when there’s somewhere new?',
+    words: ['curious', 'fearless', 'well mapped'],
+    strength: 'finds it before the line does',
+    weakness: 'picking a favorite',
+    match: 'the omnivore',
+  },
+  earlyBird: {
+    title: 'the early bird',
+    line: 'first one up, first one fed.',
+    words: ['bright', 'steady', 'coffee first'],
+    strength: 'beats the brunch line',
+    weakness: 'a 9pm reservation',
+    match: 'the regular',
+  },
+  weekender: {
+    title: 'the weekender',
+    line: 'saturday and sunday are for eating well.',
+    words: ['patient', 'unhurried', 'ready to feast'],
+    strength: 'makes brunch an event',
+    weakness: 'tuesday’s lunch',
+    match: 'the plus one',
+  },
+  omnivore: {
+    title: 'the omnivore',
+    line: 'any meal, any day. you’re in.',
+    words: ['open', 'easygoing', 'always hungry'],
+    strength: 'happy with any menu',
+    weakness: 'choosing just one thing',
+    match: 'the explorer',
+  },
+} satisfies Record<string, FoodPersonality>;
+
 /** Below this many plates, percentages say more about luck than about how someone eats. */
 const PERSONALITY_MIN_PLATES = 5;
 
@@ -188,19 +258,61 @@ function foodPersonality(plates: RecapPlate[], recap: Recap): FoodPersonality | 
   if (total < PERSONALITY_MIN_PLATES) return null;
   const share = (test: (plate: RecapPlate) => boolean) => plates.filter(test).length / total;
   const located = plates.filter((p) => p.spot).length;
-  if (share((p) => p.late) >= 0.3) return { title: 'the night owl', line: 'the kitchen’s closed. you’re just getting started.' };
-  if (share((p) => p.with.length > 0) >= 0.5) return { title: 'the plus one', line: 'food tastes better with company, and you know it.' };
-  if (recap.topSpot && recap.topSpot.count >= 4 && recap.topSpot.count / located >= 0.3) {
-    return { title: 'the regular', line: 'they start your order when you walk in.' };
+  if (share((p) => p.late) >= 0.3) return PERSONALITIES.owl;
+  if (share((p) => p.with.length > 0) >= 0.5) return PERSONALITIES.plusOne;
+  if (recap.topSpot && recap.topSpot.count >= 4 && recap.topSpot.count / located >= 0.3) return PERSONALITIES.regular;
+  if (recap.newSpots >= 5 && recap.newSpots / located >= 0.6) return PERSONALITIES.explorer;
+  if (share((p) => p.meal === 'breakfast') >= 0.4) return PERSONALITIES.earlyBird;
+  if (share(onWeekend) >= 0.5) return PERSONALITIES.weekender;
+  return PERSONALITIES.omnivore;
+}
+
+function onWeekend(plate: RecapPlate) {
+  return [0, 6].includes(new Date(`${plate.eaten_on}T12:00:00Z`).getUTCDay());
+}
+
+/** How late in the day each meal sits, for the early-to-late scale. */
+const LATENESS: Record<string, number> = { breakfast: 0, lunch: 0.35, snack: 0.5, dinner: 0.7 };
+
+/** Where someone falls between each pair of habits. A pair is left out when their plates can't say. */
+function foodTraits(plates: RecapPlate[]): FoodTrait[] {
+  const total = plates.length;
+  if (total < PERSONALITY_MIN_PLATES) return [];
+  const mean = (score: (plate: RecapPlate) => number) => plates.reduce((sum, plate) => sum + score(plate), 0) / total;
+  const located = plates.flatMap((p) => p.spot ?? []);
+  const traits: FoodTrait[] = [];
+  if (located.length >= 3) {
+    // One spot every time is all the way left; a different spot every time is all the way right.
+    const value = (new Set(located).size - 1) / (located.length - 1);
+    traits.push({ left: 'loyal', right: 'adventurous', value });
   }
-  if (recap.newSpots >= 5 && recap.newSpots / located >= 0.6) {
-    return { title: 'the explorer', line: 'why go back when there’s somewhere new?' };
-  }
-  if (share((p) => p.meal === 'breakfast') >= 0.4) return { title: 'the early bird', line: 'first one up, first one fed.' };
-  if (share((p) => [0, 6].includes(new Date(`${p.eaten_on}T12:00:00Z`).getUTCDay())) >= 0.5) {
-    return { title: 'the weekender', line: 'saturday and sunday are for eating well.' };
-  }
-  return { title: 'the omnivore', line: 'any meal, any day, any spot. you’re in.' };
+  traits.push({ left: 'solo', right: 'social', value: mean((p) => (p.with.length ? 1 : 0)) });
+  traits.push({ left: 'early', right: 'late', value: mean((p) => (p.late ? 1 : LATENESS[p.meal] ?? 0.5)) });
+  // Two days in seven are the weekend, so eating the same every day lands in the middle.
+  const weekend = mean((p) => (onWeekend(p) ? 1 : 0));
+  const even = 2 / 7;
+  traits.push({
+    left: 'weekday',
+    right: 'weekend',
+    value: weekend <= even ? (weekend / even) * 0.5 : 0.5 + ((weekend - even) / (1 - even)) * 0.5,
+  });
+  return traits;
+}
+
+/** The side of a scale someone leans to, and how far, as "72% social". */
+export function traitLean(trait: FoodTrait): { side: string; percent: number } {
+  const percent = Math.round(trait.value * 100);
+  return percent >= 50 ? { side: trait.right, percent } : { side: trait.left, percent: 100 - percent };
+}
+
+const DAY_OF_MEALS = ['breakfast', 'lunch', 'snack', 'dinner', 'late night grubby'];
+
+/** Four meals to guess between: the top one is always there, and the least eaten of the others is dropped. */
+function mealChoices(plates: RecapPlate[], top: string | undefined): string[] {
+  const count = (meal: string) => plates.filter((p) => p.meal === meal).length;
+  const others = DAY_OF_MEALS.filter((meal) => meal !== top).sort((a, b) => count(b) - count(a));
+  const kept = new Set([top, ...others.slice(0, 3)]);
+  return DAY_OF_MEALS.filter((meal) => kept.has(meal));
 }
 
 /** Everything the yearly wrapped shows, from the same plates `buildRecap` takes. */
@@ -216,10 +328,6 @@ export function buildYearRecap(plates: RecapPlate[], period: RecapPeriod, earlie
     else spots.set(plate.spot, { name: plate.spotName ?? 'one spot', count: 1 });
   }
 
-  const songs = inPeriod.flatMap((p) => (p.song?.title.trim() ? [p.song] : []));
-  const songKey = (song: { title: string; artist: string | null }) => `${song.title.trim()}\n${song.artist?.trim() ?? ''}`;
-  const topSong = rank(songs.map(songKey))[0];
-  const [songTitle, songArtist] = topSong ? topSong.name.split('\n') : [];
   const topDish = rank(inPeriod.map((p) => p.dish))[0];
 
   return {
@@ -230,14 +338,13 @@ export function buildYearRecap(plates: RecapPlate[], period: RecapPeriod, earlie
     topSpots: [...spots.entries()]
       .sort(([a, x], [b, y]) => y.count - x.count || (a < b ? -1 : 1))
       .slice(0, RANKED)
-      .map(([, spot]) => spot),
+      .map(([key, spot]) => ({ ...spot, key })),
     topCuisines: rank(inPeriod.map((p) => (p.cuisine === 'other' ? null : p.cuisine))).slice(0, RANKED),
     topDish: topDish && topDish.count > 1 ? topDish : null,
     topCompanions: rank(inPeriod.flatMap((p) => [...new Set(p.with)])).slice(0, RANKED),
-    topArtist: rank(songs.map((song) => song.artist))[0] ?? null,
-    topSong: topSong ? { title: songTitle, artist: songArtist || null, count: topSong.count } : null,
-    songs: songs.length,
+    mealChoices: mealChoices(inPeriod, recap.topMeal?.meal),
     personality: foodPersonality(inPeriod, recap),
+    traits: foodTraits(inPeriod),
   };
 }
 
@@ -249,17 +356,17 @@ export type StorySlide =
   | 'spots'
   | 'taste'
   | 'people'
-  | 'music'
   | 'loved'
   | 'photos'
   | 'personality'
+  | 'traits'
   | 'card';
 
-/** Fewest photos worth a wall of their own. */
-export const WALL_MIN = 4;
+/** Fewest photos worth a stack of their own. */
+export const STACK_MIN = 3;
 
 /** The story's slides, in order. A slide with nothing to say is left out rather than shown empty. */
-export function storySlides(year: YearRecap, photos: { loved: boolean; wall: number }): StorySlide[] {
+export function storySlides(year: YearRecap, photos: { loved: boolean; stack: number }): StorySlide[] {
   const slides: [StorySlide, boolean][] = [
     ['cover', true],
     ['plates', true],
@@ -268,18 +375,28 @@ export function storySlides(year: YearRecap, photos: { loved: boolean; wall: num
     ['spots', year.topSpots.length > 0],
     ['taste', year.topCuisines.length > 0 || !!year.topDish],
     ['people', year.topCompanions.length > 0],
-    ['music', !!year.topSong],
     ['loved', !!year.mostLoved && photos.loved],
-    ['photos', photos.wall >= WALL_MIN],
+    ['photos', photos.stack >= STACK_MIN],
     ['personality', !!year.personality],
+    ['traits', !!year.personality && year.traits.length > 0],
     ['card', true],
   ];
   return slides.flatMap(([slide, shown]) => (shown ? [slide] : []));
 }
 
-/** Up to `count` items spread evenly from first to last, so a wall of photos covers the whole year. */
+/** Up to `count` items spread evenly from first to last, so a few photos cover the whole year. */
 export function spread<T>(items: T[], count: number): T[] {
   if (items.length <= count) return items;
   if (count < 2) return items.slice(0, count);
   return Array.from({ length: count }, (_, i) => items[Math.round((i * (items.length - 1)) / (count - 1))]);
+}
+
+/** The items in a random order. */
+export function shuffled<T>(items: T[], random: () => number = Math.random): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 }

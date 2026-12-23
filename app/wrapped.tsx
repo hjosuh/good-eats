@@ -9,7 +9,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen, useContentWidth } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
-import { Plate } from '@/components/wrapped/Plate';
+import { Cloth, Tableware } from '@/components/wrapped/art';
 import { RecapCard } from '@/components/wrapped/RecapCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
@@ -134,7 +134,9 @@ function YearCover({ year, plates }: { year: string; plates: number }) {
         }}
         style={styles.poster}
       >
-        <Plate still size={width * 1.15} ink={ink} x={width * 0.25} y={-width * 0.3} />
+        <Cloth ink={ink} width={width} height={width * 1.25} />
+        <Tableware kind="fork" size={width * 0.46} style={{ position: 'absolute', top: width * 0.02, left: -width * 0.1 }} />
+        <Tableware kind="cloche" size={width * 0.66} style={{ position: 'absolute', top: -width * 0.13, right: width * 0.02 }} />
         <Text style={styles.posterLead}>
           {plates.toLocaleString()} {plates === 1 ? 'plate' : 'plates'}, one story
         </Text>
@@ -240,6 +242,7 @@ const useStyles = makeStyles(() => ({
   },
   poster: {
     aspectRatio: 0.82,
+    minHeight: 420,
     padding: space.xl,
     justifyContent: 'flex-end',
     borderRadius: radii.xl,

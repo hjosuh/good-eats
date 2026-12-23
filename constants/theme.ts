@@ -100,6 +100,26 @@ export const storyInks = {
   butter: { bg: '#F0C25A', text: '#1E1605', soft: 'rgba(30, 22, 5, 0.74)', shape: 'rgba(30, 22, 5, 0.06)', pop: '#8E2A17', dark: false },
 } as const;
 
+/** What the wrapped slides are made of: paper, wood, dough, chalk. Fixed in light and dark mode, like the inks. */
+export const storyProps = {
+  paper: '#FFFBF1',
+  paperInk: '#1E1A14',
+  paperSoft: 'rgba(30, 26, 20, 0.62)',
+  paperRule: 'rgba(30, 26, 20, 0.22)',
+  wood: '#B97A45',
+  woodDark: '#8F5A2F',
+  woodGrain: 'rgba(80, 44, 18, 0.16)',
+  dough: '#EBCB93',
+  crust: '#CF8A3A',
+  crustScore: 'rgba(255, 244, 220, 0.75)',
+  chalkboard: '#25312D',
+  chalk: '#F4F1E6',
+  chalkSoft: 'rgba(244, 241, 230, 0.66)',
+  /** The well of the drawn plate, to paint over what's been eaten. */
+  plateWell: '#F8F5EE',
+  shadow: '#1B0E05',
+};
+
 export type StoryInk = (typeof storyInks)[keyof typeof storyInks];
 
 export const space = {
