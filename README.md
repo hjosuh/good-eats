@@ -508,12 +508,14 @@ stop in the background and pause other audio while playing; the speaker / mute b
 Settings → song previews) turns the sound on or off (it starts off), and the choice is remembered on the phone. Android uses media volume even when the ringer is silent or on vibrate. Some songs or regions have no preview.
 Builds made before `expo-audio` was added cannot play previews.
 
-**Invites** — "invite a foodie" on the Circle tab shares (or copies) one link for every phone, `GET_APP` in
-`lib/invite.ts`: https://hourzn.github.io/good-eats-policy/get/, plus the username to add. That page lives in
-`hourzn/good-eats-policy` (`get/index.html`) and holds the TestFlight and Android links, so switching to the store
-listings on launch day is a change to that page only, with no app update. Links from older versions go through the
+**Invites** — "invite a foodie" on the Circle tab shares (or copies) `GET_APP` in `lib/invite.ts`, plus the username to
+add. Until launch that's two links: the public TestFlight one for iPhone, and
+https://hourzn.github.io/good-eats-policy/get/android/ for Android, which downloads the newest APK. After each Android
+build, change the APK link in `get/android/index.html` in `hourzn/good-eats-policy`. On launch day, set `GET_APP` to
+`DOWNLOAD_PAGE` (`get/index.html` there, a button each for iPhone and Android) and send an over-the-air update.
+Links from older versions go through the
 `invite` edge function (`verify_jwt` off), which opens the app on Android when it's installed and otherwise sends
-people to the same page. `app/+native-intent.tsx` turns `goodeats://invite/<username>` into the Circle tab with that
+people to that page. `app/+native-intent.tsx` turns `goodeats://invite/<username>` into the Circle tab with that
 username searched, after sign-in and onboarding if needed.
 
 ### Android maps

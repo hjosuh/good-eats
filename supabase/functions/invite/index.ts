@@ -1,5 +1,5 @@
-// Invite links from older versions of the app (deployed with verify_jwt off). Newer versions share GET_APP directly, so
-// this only has to send anyone who still taps an old link there: Android phones into the app when it's installed, and
+// Invite links from older versions of the app (deployed with verify_jwt off). Newer versions share a link directly, so
+// this only has to send anyone who still taps an old link to the download page: Android phones into the app when it's installed, and
 // everyone else to the page. The page holds the store and beta links, so this never needs to change with them.
 const GET_APP = 'https://hourzn.github.io/good-eats-policy/get/';
 const USERNAME = /^[a-z0-9_]{3,24}$/;
