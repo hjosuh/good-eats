@@ -14,7 +14,7 @@ import { Segmented } from '@/components/ui/Segmented';
 import { Sheet } from '@/components/ui/Sheet';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { motion, space, storyInks, type } from '@/constants/theme';
+import { motion, space, type } from '@/constants/theme';
 import { avatarUrl, clearAvatar, originalPhoto, photoForCutout, popWebp, setAvatar } from '@/lib/avatars';
 import { popPath } from '@/lib/avatarPaths';
 import { errorText } from '@/lib/copy';
@@ -39,7 +39,7 @@ const NO_CUTOUT: Record<CutoutProblem, string> = {
 };
 
 /** Long enough for the models to download on a slow connection the first time. */
-const CUTOUT_MAX_MS = 30_000;
+const CUTOUT_MAX_MS = 45_000;
 
 const SOURCES = [
   { source: 'camera', label: 'take a photo', ios: 'camera', md: 'photo_camera' },
@@ -64,11 +64,12 @@ export default function ProfilePhotoScreen() {
   const [cutout, setCutout] = useState<Cutout | null>(null);
   const [job, setJob] = useState<CutoutJob | null>(null);
   // The engine starts loading when they go to choose a photo, and stays for the next one.
-  const [engine, setEngine] = useState(false);
+  // Counts up to start a fresh one; 0 is none.
+  const [engine, setEngine] = useState(0);
+  const restarted = useRef(false);
   const jobId = useRef(0);
   // `picked` is the photo they already have, on its way to the other look.
   const relooking = useRef(false);
-  const broken = useRef(false);
 
   const working = cutout?.status === 'working';
   useEffect(() => {
@@ -129,8 +130,6 @@ export default function ProfilePhotoScreen() {
     relooking.current = true;
     if (next === 'pop') {
       const uri = avatarUrl(path)!;
-      broken.current = false;
-      setEngine(true);
       setPicked(uri);
       startCutout(uri);
       return;
@@ -147,14 +146,14 @@ export default function ProfilePhotoScreen() {
 
   async function startCutout(uri: string) {
     const id = ++jobId.current;
-    if (broken.current) {
-      noCutout('failed');
-      return;
-    }
+    // Android can stop the engine while the camera or library is open.
+    restarted.current = false;
+    setEngine((n) => n || 1);
+    setJob(null);
     setCutout({ status: 'working' });
     try {
       const photo = await photoForCutout(uri);
-      if (id === jobId.current) setJob({ id, photo, disc: storyInks.butter.bg });
+      if (id === jobId.current) setJob({ id, photo });
     } catch {
       if (id === jobId.current) noCutout('failed');
     }
@@ -165,8 +164,13 @@ export default function ProfilePhotoScreen() {
     if (reply.type === 'problem') {
       if (reply.detail) console.warn('Photo cutout:', reply.detail);
       if (reply.id === null) {
-        broken.current = true;
-        setEngine(false);
+        if (working && !restarted.current) {
+          // It picks up the same photo once it's ready again.
+          restarted.current = true;
+          setEngine((n) => n + 1);
+          return;
+        }
+        setEngine(0);
         if (working) noCutout('failed');
       } else if (reply.id === jobId.current) noCutout(reply.why);
       return;
@@ -191,8 +195,7 @@ export default function ProfilePhotoScreen() {
   function choose() {
     buzz.tick();
     setError(null);
-    broken.current = false;
-    setEngine(true);
+    setEngine((n) => n || 1);
     setChoosing(true);
   }
 
@@ -346,7 +349,7 @@ export default function ProfilePhotoScreen() {
         ) : null}
       </Animated.View>
 
-      {engine ? <CutoutEngine job={job} onReply={onCutout} /> : null}
+      {engine ? <CutoutEngine key={engine} job={job} onReply={onCutout} /> : null}
 
       <Sheet open={choosing} onClose={() => setChoosing(false)} onClosed={pick}>
         <Text style={styles.sheetTitle}>{hasPhoto ? 'replace photo' : 'add a photo'}</Text>

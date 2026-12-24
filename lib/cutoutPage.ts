@@ -2,8 +2,8 @@
  * The hidden page that cuts a person out of their photo (see components/CutoutEngine). It runs MediaPipe's face and
  * selfie models inside the page, so the photo never leaves the phone: only the code and models are downloaded.
  *
- * It answers `run` with the pop-out picture (a disc with the head and shoulders rising past its top, transparent
- * around it) and a plain square of the same thing for small avatars and older versions of the app.
+ * It answers `run` with the pop-out picture (their photo in a disc, with their head rising past its top,
+ * transparent around it) and a plain square of the same thing for small avatars and older versions of the app.
  */
 const LIB = 'https://unpkg.com/@mediapipe/tasks-vision@1.5.0';
 const MODELS = 'https://storage.googleapis.com/mediapipe-models';
@@ -21,7 +21,7 @@ export type CutoutReply =
   | { type: 'done'; id: number; pop: string; flat: string }
   | { type: 'problem'; id: number | null; why: CutoutProblem; detail?: string };
 
-export type CutoutJob = { id: number; photo: string; disc: string };
+export type CutoutJob = { id: number; photo: string };
 
 export function readCutoutReply(data: unknown): CutoutReply | null {
   if (typeof data !== 'string') return null;
@@ -66,13 +66,23 @@ function sharpen(mask,px,w,h){
   for(let i=0;i<n;i++){const v=(ma[i]*g[i]+mb[i]-0.38)/0.46;out[i]=v<0?0:v>1?1:v*v*(3-2*v);}
   return out;
 }
+// The model only sees 128px, so someone standing further back needs a closer look at each part of the photo.
+function findFaces(photo){
+  const look=(c,x,y)=>faces.detect(c).detections.map(d=>({originX:d.boundingBox.originX+x,originY:d.boundingBox.originY+y,width:d.boundingBox.width,height:d.boundingBox.height}));
+  let found=look(photo,0,0);
+  if(!found.length){const w=Math.round(photo.width*0.55),h=Math.round(photo.height*0.55);
+    for(const fy of [0,0.5,1])for(const fx of [0.5,0,1]){const x=Math.round((photo.width-w)*fx),y=Math.round((photo.height-h)*fy),part=canvas(w,h);
+      part.getContext('2d').drawImage(photo,-x,-y);found=found.concat(look(part,x,y));}}
+  return found.sort((a,b)=>b.height-a.height);
+}
 async function cut(job){
-  const img=new Image();img.src=job.photo;await img.decode();
+  // Not img.decode(): it can wait for a frame to be drawn, and Android doesn't draw a page nobody can see.
+  const img=new Image();await new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(new Error('photo did not open'));img.src=job.photo;});
   const k=Math.min(1,WORK/Math.max(img.naturalWidth,img.naturalHeight));
   const w=Math.round(img.naturalWidth*k),h=Math.round(img.naturalHeight*k);
   const photo=canvas(w,h),pc=photo.getContext('2d',{willReadFrequently:true});pc.drawImage(img,0,0,w,h);
   // The selfie model will happily outline a steak, so there has to be a face. The biggest one is the subject.
-  const found=faces.detect(photo).detections.map(d=>d.boundingBox).sort((a,b)=>b.height-a.height);
+  const found=findFaces(photo);
   if(!found.length)return{why:'nobody'};
   const face=found[0],cx=face.originX+face.width/2;
   const res=segmenter.segment(photo);
@@ -100,14 +110,19 @@ async function cut(job){
   let zoom=1/tall;
   if(left<=1)zoom=Math.max(zoom,Math.min(0.5/RATIO/Math.max(cx,1),1.3/tall));
   if(right>=w-2)zoom=Math.max(zoom,Math.min(0.5/RATIO/Math.max(w-cx,1),1.3/tall));
-  // Draws the person with their head at y and the bottom of the disc at y+height.
-  function draw(c,mid,y,height){const s=zoom*height;c.imageSmoothingQuality='high';c.drawImage(person,mid-cx*s,y-top*s,w*s,h*s);}
-  const H=Math.round(POP*RATIO),R=POP/2,pop=canvas(POP,H),c=pop.getContext('2d');
-  c.fillStyle=job.disc;c.beginPath();c.arc(R,H-R,R,0,7);c.fill();
+  // Draws a layer at scale s, with the top of their head at y.
+  function draw(c,layer,mid,y,s){c.imageSmoothingQuality='high';c.drawImage(layer,mid-cx*s,y-top*s,w*s,h*s);}
+  // The photo itself, mirrored past its sides in case they stood close to one.
+  function scene(c,mid,y,s){for(const edge of [0,w]){c.save();c.translate(2*(mid+(edge-cx)*s),0);c.scale(-1,1);draw(c,photo,mid,y,s);c.restore();}draw(c,photo,mid,y,s);}
+  const H=Math.round(POP*RATIO),R=POP/2,pop=canvas(POP,H),c=pop.getContext('2d'),S=zoom*H*0.99;
+  c.save();c.beginPath();c.arc(R,H-R,R,0,7);c.clip();scene(c,R,H*0.01,S);c.restore();
   c.save();c.beginPath();c.moveTo(0,0);c.lineTo(POP,0);c.lineTo(POP,H-R);c.arc(R,H-R,R,0,Math.PI);c.closePath();c.clip();
-  draw(c,R,H*0.01,H*0.99);c.restore();
+  draw(c,person,R,H*0.01,S);c.restore();
+  // Some room above their head, unless the photo has less than that.
   const flat=canvas(FLAT,FLAT),f=flat.getContext('2d');
-  f.fillStyle=job.disc;f.fillRect(0,0,FLAT,FLAT);draw(f,FLAT/2,FLAT*0.08,FLAT*0.92);
+  let y=FLAT*0.08,s=zoom*(FLAT-y);
+  if(top*s<y){s=zoom*FLAT/(1+zoom*top);y=top*s;}
+  scene(f,FLAT/2,y,s);
   return{pop:pop.toDataURL('image/png'),flat:flat.toDataURL('image/jpeg',0.88)};
 }
 let queue=Promise.resolve();
@@ -116,6 +131,7 @@ window.__cut=function(job){queue=queue.then(async()=>{
   catch(e){send({type:'problem',id:job.id,why:'failed',detail:String(e&&e.message||e)});}
 });};
 window.addEventListener('message',e=>{if(e.source===parent&&e.data&&e.data.cut)window.__cut(e.data.cut);});
-load().then(()=>send({type:'ready'}),e=>send({type:'problem',id:null,why:'failed',detail:String(e&&e.message||e)}));
+// A dropped connection shouldn't cost them the pop out.
+load().catch(()=>load()).then(()=>send({type:'ready'}),e=>send({type:'problem',id:null,why:'failed',detail:String(e&&e.message||e)}));
 </script></body></html>`;
 }
