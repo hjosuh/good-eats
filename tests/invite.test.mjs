@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   GET_APP,
-  TESTFLIGHT,
   homeRoute,
   inviteFromUrl,
   inviteMessage,
@@ -48,7 +47,12 @@ test('invites carry the link to get the app and who to add, never a server addre
   assert.doesNotMatch(inviteMessage(null), /@/);
 });
 
-test('until launch, every invite gives the TestFlight link and nothing else to tap', () => {
-  assert.equal(GET_APP, TESTFLIGHT);
-  assert.deepEqual(inviteMessage('josh_1').match(/https?:\/\/\S+/g), ['https://testflight.apple.com/join/CtNGVHmZ']);
+test('until launch, invites give TestFlight for iPhone and the newest APK for Android', () => {
+  assert.equal(
+    inviteMessage('josh_1'),
+    'come eat with me on good eats 🍽️\n' +
+      'iphone: https://testflight.apple.com/join/CtNGVHmZ\n' +
+      'android: https://hourzn.github.io/good-eats-policy/get/android/\n' +
+      'then add me: @josh_1'
+  );
 });

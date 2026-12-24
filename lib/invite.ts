@@ -8,9 +8,14 @@ const INVITE_PATH = /^(?:[a-z][a-z0-9+.-]*:)?\/*invite(?:\/([^/?#]*))?\/?(?:[?#]
 export const DOWNLOAD_PAGE = 'https://hourzn.github.io/good-eats-policy/get/';
 /** The public TestFlight link. It only works on iPhones. */
 export const TESTFLIGHT = 'https://testflight.apple.com/join/CtNGVHmZ';
+/** Downloads the newest APK. Which one that is lives on the page (get/android/index.html), so this never goes stale. */
+export const ANDROID_APK = `${DOWNLOAD_PAGE}android/`;
 
-/** The link every invite shares or copies. On launch day, change this to DOWNLOAD_PAGE and send an update. */
-export const GET_APP = TESTFLIGHT;
+/**
+ * How every invite says to get the app. Your phone can't tell which one a friend has, so until launch it gives both
+ * links. On launch day, change this to DOWNLOAD_PAGE and send an update.
+ */
+export const GET_APP = `iphone: ${TESTFLIGHT}\nandroid: ${ANDROID_APK}`;
 
 /** True for `goodeats://invite/<username>` (and the bare `/invite/<username>` path). */
 export function isInviteUrl(url: string): boolean {

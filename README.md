@@ -509,9 +509,11 @@ Settings → song previews) turns the sound on or off (it starts off), and the c
 Builds made before `expo-audio` was added cannot play previews.
 
 **Invites** — "invite a foodie" on the Circle tab shares (or copies) `GET_APP` in `lib/invite.ts`, plus the username to
-add. Until launch that's the public TestFlight link, which only works on iPhones. On launch day, set `GET_APP` to
-`DOWNLOAD_PAGE` (https://hourzn.github.io/good-eats-policy/get/) and send an over-the-air update. That page lives in
-`hourzn/good-eats-policy` (`get/index.html`) and has a button each for iPhone and Android. Links from older versions go through the
+add. Until launch that's two links: the public TestFlight one for iPhone, and
+https://hourzn.github.io/good-eats-policy/get/android/ for Android, which downloads the newest APK. After each Android
+build, change the APK link in `get/android/index.html` in `hourzn/good-eats-policy`. On launch day, set `GET_APP` to
+`DOWNLOAD_PAGE` (`get/index.html` there, a button each for iPhone and Android) and send an over-the-air update.
+Links from older versions go through the
 `invite` edge function (`verify_jwt` off), which opens the app on Android when it's installed and otherwise sends
 people to that page. `app/+native-intent.tsx` turns `goodeats://invite/<username>` into the Circle tab with that
 username searched, after sign-in and onboarding if needed.
