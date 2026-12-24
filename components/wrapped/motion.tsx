@@ -73,16 +73,26 @@ export function Arrive({
  * A slide in the deck. The one coming in pushes across the one leaving, which drifts off slower and dims. Both start
  * from wherever they are, so turning back halfway doesn't jump.
  */
-export function Turning({ leaving, direction, first, children }: { leaving: boolean; direction: 1 | -1; first: boolean; children: ReactNode }) {
+export function Turning({
+  leaving,
+  from,
+  to,
+  children,
+}: {
+  leaving: boolean;
+  /** Where it starts and where it's headed, in screen widths: 0 is in place. */
+  from: number;
+  to: number;
+  children: ReactNode;
+}) {
   const { width } = useWindowDimensions();
-  /** In screen widths: 0 is in place. */
-  const at = useSharedValue(first ? 0 : direction);
+  const at = useSharedValue(from);
   const dim = useSharedValue(0);
   useEffect(() => {
     const timing = { duration: TURN_MS, easing: GLIDE };
-    at.value = withTiming(leaving ? -direction * 0.3 : 0, timing);
+    at.value = withTiming(to, timing);
     dim.value = withTiming(leaving ? 1 : 0, timing);
-  }, [leaving, direction, at, dim]);
+  }, [leaving, to, at, dim]);
   const moving = useAnimatedStyle(() => ({ transform: [{ translateX: at.value * width }] }));
   const dimming = useAnimatedStyle(() => ({ opacity: dim.value * 0.35 }));
   return (

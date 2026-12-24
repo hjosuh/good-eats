@@ -49,6 +49,8 @@ const FRAMED_MS = 150;
 /** How far a finger can wander and still be tapping. */
 const TAP_SLOP = 12;
 
+type Deck = { index: number; layers: number[]; direction: 1 | -1 };
+
 function close() {
   if (router.canGoBack()) router.back();
   else router.replace('/wrapped');
@@ -65,8 +67,8 @@ export default function WrappedStoryScreen() {
   const [story, setStory] = useState<YearStory | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // `from` is the slide on its way out, kept until the turn is over.
-  const [{ index, from }, setAt] = useState<{ index: number; from: number | null }>({ index: 0, from: null });
+  // `layers` are the slides on screen, the last to come in on top. Ones on their way out stay until the turning stops.
+  const [{ index, layers, direction }, setAt] = useState<Deck>({ index: 0, layers: [0], direction: 1 });
   const [holding, setHolding] = useState(false);
   // Kept apart from holding: a drag takes the touch over, which ends the hold while the finger is still down.
   const [dragging, setDragging] = useState(false);
@@ -95,7 +97,10 @@ export default function WrappedStoryScreen() {
         const photos = [cover, ...stack.slice(0, 6), ...months, ...Object.values(meals), ...spots, taste, ...people, ...stack];
         prefetchPhotos([...photos.map((photo) => photo?.url), ...[...months, ...spots, cover].map((photo) => photo?.small)]);
         setStory(loaded);
-        if (startAtCard) setAt({ index: slidesOf(loaded).length - 1, from: null });
+        if (startAtCard) {
+          const end = slidesOf(loaded).length - 1;
+          setAt({ index: end, layers: [end], direction: 1 });
+        }
       })
       .catch((err) => {
         if (alive) setError(errorText(err, 'could not build your wrapped.'));
@@ -132,16 +137,18 @@ export default function WrappedStoryScreen() {
   const turnTo = useCallback((to: (index: number) => number) => {
     setAt((at) => {
       const next = to(at.index);
-      return next === at.index ? at : { index: next, from: at.index };
+      if (next === at.index) return at;
+      // Turning back to a slide that's still leaving brings that one back, from wherever it got to.
+      const layers = at.layers.includes(next) ? at.layers : [...at.layers, next];
+      return { index: next, layers, direction: next > at.index ? 1 : -1 };
     });
   }, []);
   const go = useCallback((step: -1 | 1) => turnTo((i) => Math.max(0, Math.min(slides.length - 1, i + step))), [turnTo, slides.length]);
   useEffect(() => {
-    if (from === null) return;
-    const timer = setTimeout(() => setAt((at) => ({ ...at, from: null })), TURN_MS + 60);
+    if (layers.length === 1) return;
+    const timer = setTimeout(() => setAt((at) => ({ ...at, layers: [at.index] })), TURN_MS + 60);
     return () => clearTimeout(timer);
-  }, [index, from]);
-  const direction = from !== null && from > index ? -1 : 1;
+  }, [index, layers]);
   const position = useStoryTimer({
     index,
     touches,
@@ -211,11 +218,13 @@ export default function WrappedStoryScreen() {
               onTouchEnd={() => setHolding(false)}
               onTouchCancel={() => setHolding(false)}
             >
-              {(from === null ? [index] : [from, index]).map((at) => {
+              {layers.map((at, layer) => {
                 const key = slides[at];
                 const leaving = at !== index;
+                // One lying over the slide that's coming back has to clear the screen. The rest are covered.
+                const away = layer > layers.indexOf(index) ? 1 : 0.3;
                 return (
-                  <Turning key={key} leaving={leaving} direction={direction} first={from === null}>
+                  <Turning key={key} leaving={leaving} from={layers.length === 1 ? 0 : direction} to={Math.sign(at - index) * away}>
                     <StorySlideView
                       slide={key}
                       story={story}
