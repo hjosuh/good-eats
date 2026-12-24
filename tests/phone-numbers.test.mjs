@@ -37,8 +37,17 @@ test('signing in from other countries drops the trunk 0, except where it is part
   assert.equal(toE164('+44', '7700 900123'), '+447700900123');
   assert.equal(toE164('+44', '0044 7700 900123'), '+447700900123');
   assert.equal(toE164('+39', '06 1234 5678'), '+390612345678');
+  assert.equal(toE164('+229', '01 97 12 34 56'), '+2290197123456');
   // A full number wins over the country code box.
   assert.equal(toE164('+1', '+44 7700 900123'), '+447700900123');
+  assert.equal(toE164('+1', '0044 7700 900123'), '+447700900123');
+});
+
+test('a country code typed without its + is not added again, but a local number that looks like one is kept', () => {
+  assert.equal(toE164('+44', '44 7700 900123'), '+447700900123');
+  assert.equal(toE164('+91', '91 98765 43210'), '+919876543210');
+  assert.equal(toE164('+91', '91234 56789'), '+919123456789');
+  assert.equal(toE164('+55', '55 99123 4567'), '+5555991234567');
 });
 
 test('signing in needs a whole number and a country code', () => {

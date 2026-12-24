@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Crypto from 'expo-crypto';
 import { Image } from 'expo-image';
@@ -73,6 +73,13 @@ export default function CaptureScreen() {
   const [tagOpen, setTagOpen] = useState(false);
   const [picker, setPicker] = useState<Picker>(null);
   const [busy, setBusy] = useState(false);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [now] = useState(() => new Date());
@@ -192,6 +199,7 @@ export default function CaptureScreen() {
       });
       if (outcome === 'queued') buzz.tick();
       else buzz.celebrate();
+      if (!here.current) return;
       if (thenPost && outcome === 'posted') {
         if (router.canGoBack()) router.back();
         else router.replace({ pathname: '/post/[id]', params: { id: thenPost } });
@@ -205,6 +213,7 @@ export default function CaptureScreen() {
       }
     } catch (err) {
       buzz.error();
+      if (!here.current) Alert.alert('your plate didn’t post', errorText(err, 'could not post.'));
       setError(errorText(err, 'could not post.'));
       setBusy(false);
     }
@@ -213,16 +222,21 @@ export default function CaptureScreen() {
   // Swiping closes the camera only while there's nothing to lose. Retaking photos keeps what was written.
   const untouched = step === 'food' && !caption && !dish && !place && !song && !tagged.length;
 
-  // Posting carries on after you leave, so there's nothing to ask once it has started.
-  const losing = !untouched && !busy;
   const close = useCallback(() => {
-    const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
-    if (!losing) {
-      leave();
-      return;
+    const leave = () => {
+      // The plate may finish posting, and move on by itself, while the question is still up.
+      if (!here.current) return;
+      if (router.canGoBack()) router.back();
+      else router.replace('/(tabs)');
+    };
+    if (untouched) leave();
+    else if (busy) {
+      // Posting carries on after you leave, but a plate that fails then has no screen to come back to.
+      confirmDestructive('leave while it’s posting?', 'if it doesn’t go through, you’ll have to log it again.', 'leave', leave);
+    } else {
+      confirmDestructive('discard this plate?', 'your photos and anything you added will be lost.', 'discard', leave);
     }
-    confirmDestructive('discard this plate?', 'your photos and anything you added will be lost.', 'discard', leave);
-  }, [losing]);
+  }, [untouched, busy]);
 
   // Android's back button asks too.
   useFocusEffect(
