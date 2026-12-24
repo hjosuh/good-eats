@@ -124,7 +124,7 @@ function frameUp(alpha,mw,mh,face,sx,sy,th,side){
   let dx=0;
   if(R-(cx-x0)*s>0)dx=(cx-x0)*s-R;else if(R+(x1-cx)*s<POP)dx=POP-R-(x1-cx)*s;
   if(!why&&(R+dx-(cx-L)*s<-POP*0.02||R+dx+(Rt-cx)*s>POP*1.02))why='close';
-  return{why,cx,top:T,s,dx,y,x0,y0};
+  return{why,cx,top:T,chin:face.originY+face.height,s,dx,y,x0,y0};
 }
 function popOut(c,photo,person,g){
   const x=R+g.dx-g.cx*g.s,y=g.y-g.top*g.s,W=photo.width*g.s,H=photo.height*g.s;
@@ -132,7 +132,9 @@ function popOut(c,photo,person,g){
   c.save();c.beginPath();c.arc(R,TALL-R,R,0,7);c.clip();c.drawImage(photo,x,y,W,H);c.restore();
   // A head that doesn't fit stays inside the disc, so the live view never shows it sliced off.
   if(g.why)return;
-  c.save();c.beginPath();c.moveTo(0,0);c.lineTo(POP,0);c.lineTo(POP,TALL-R);c.arc(R,TALL-R,R,0,Math.PI);c.closePath();c.clip();
+  // Only their head leaves the disc. Shoulders wider than it would end at the picture's edge in a straight line.
+  const chin=Math.max(TALL-POP,Math.min(TALL-R,g.y+(g.chin-g.top)*g.s));
+  c.save();c.beginPath();c.rect(0,0,POP,chin);c.arc(R,TALL-R,R,0,7);c.clip();
   c.drawImage(person,x,y,W,H);c.restore();
 }
 async function cut(job){
@@ -211,7 +213,7 @@ function watch(mine,flip){
       view=next?next.why||'good':'nobody';
       // Eased, so the picture glides instead of twitching.
       const ease=(k,n)=>g[k]+(next[k]-g[k])*n;
-      if(next)g=g?{...next,cx:ease('cx',0.25),top:ease('top',0.25),s:ease('s',0.12),dx:ease('dx',0.2),x0:ease('x0',0.25),y0:ease('y0',0.25)}:next;
+      if(next)g=g?{...next,cx:ease('cx',0.25),top:ease('top',0.25),s:ease('s',0.12),chin:ease('chin',0.25),dx:ease('dx',0.2),x0:ease('x0',0.25),y0:ease('y0',0.25)}:next;
       if(g){
         cc.putImageData(pixels,0,0);
         qc.globalCompositeOperation='copy';qc.drawImage(photo,0,0);qc.globalCompositeOperation='destination-in';qc.drawImage(cutout,0,0,w,h);
