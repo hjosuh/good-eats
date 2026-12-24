@@ -161,9 +161,9 @@ export type PersonalityProfile = {
   about: string;
   /** Four traits, each with the habit it shows up in. */
   traits: [name: string, note: string][];
-  friend: string;
-  /** What they could work on. */
-  growth: string;
+  /** The best and the worst of eating with them, both fondly. Short enough for one line on most phones. */
+  greenFlag: string;
+  redFlag: string;
 };
 
 /** What a profile can point to. Something is null when there isn't enough of it to say. */
@@ -244,8 +244,8 @@ const PERSONALITIES = {
             : 'the real talk starts around the last few fries. you’d trade any brunch for that hour.',
         ],
       ],
-      friend: 'knows who’s still open',
-      growth: 'letting the night end',
+      greenFlag: 'always down for 1am fries',
+      redFlag: '“one more stop” was four stops ago',
     }),
   },
   plusOne: {
@@ -278,8 +278,8 @@ const PERSONALITIES = {
             : 'you go where the table wants to go, and you’re happy if they are.',
         ],
       ],
-      friend: 'saves you the last bite',
-      growth: 'picking the place',
+      greenFlag: 'already saved you a seat',
+      redFlag: 'a table for two is now for seven',
     }),
   },
   regular: {
@@ -304,8 +304,8 @@ const PERSONALITIES = {
         ['observant', 'you’d notice a new cook by the second bite. small changes don’t get past you.'],
         ['dependable', 'when you pick the place, it’s good. people trust you because you don’t gamble with dinner.'],
       ],
-      friend: 'never cancels on you',
-      growth: 'saying yes sooner',
+      greenFlag: 'knows your order by heart, too',
+      redFlag: 'has only read one page of the menu',
     }),
   },
   explorer: {
@@ -333,8 +333,8 @@ const PERSONALITIES = {
             : 'a great meal never settles it. you’re sure the next place could be even better.',
         ],
       ],
-      friend: 'knows just the place',
-      growth: 'going back for seconds',
+      greenFlag: '“trust me,” and it’s actually good',
+      redFlag: '“we’ve been there” counts as a no',
     }),
   },
   earlyBird: {
@@ -357,8 +357,8 @@ const PERSONALITIES = {
         ],
         ['hopeful', 'every morning is a clean plate. whatever yesterday was, eggs make it better.'],
       ],
-      friend: 'brings you a pastry',
-      growth: 'staying for dessert',
+      greenFlag: 'shows up with a coffee for you',
+      redFlag: 'texts you at 7am. on a sunday.',
     }),
   },
   weekender: {
@@ -386,8 +386,8 @@ const PERSONALITIES = {
             : 'do something twice and it’s a tradition. you’ll remember who sat where.',
         ],
       ],
-      friend: 'makes it an occasion',
-      growth: 'enjoying a tuesday',
+      greenFlag: 'turns brunch into a whole day',
+      redFlag: 'a “quick bite” takes three hours',
     }),
   },
   omnivore: {
@@ -415,8 +415,8 @@ const PERSONALITIES = {
         ],
         ['fair', 'you taste everyone’s order before you pick a favorite. then you pick three.'],
       ],
-      friend: 'eats your leftovers',
-      growth: 'picking a side',
+      greenFlag: 'eats anything, judges nothing',
+      redFlag: 'will finish your plate. guard it.',
     }),
   },
 } satisfies Record<string, Omit<FoodPersonality, 'profile'> & { profile: (habits: Habits) => PersonalityProfile }>;

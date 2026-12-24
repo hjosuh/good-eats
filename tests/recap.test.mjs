@@ -209,8 +209,8 @@ test('every food personality is complete and matched with another real one', () 
     assert.equal(new Set(one.words).size, 3);
     assert.ok(one.line && one.strength && one.weakness);
     assert.ok(found.has(one.match) && one.match !== title, title);
-    const { about, traits, friend, growth } = one.profile;
-    assert.ok(about && friend && growth);
+    const { about, traits, greenFlag, redFlag } = one.profile;
+    assert.ok(about && greenFlag && redFlag);
     assert.equal(new Set(traits.map(([name]) => name)).size, 4);
     for (const text of [about, ...traits.map(([, note]) => note)]) assert.doesNotMatch(text, /undefined|null|NaN|\b[01] (plates|times|cuisines|spots)/);
   }

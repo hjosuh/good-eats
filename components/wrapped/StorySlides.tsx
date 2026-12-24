@@ -1067,8 +1067,8 @@ function Profile(slide: SlideProps) {
   if (!recap.personality) return null;
   const { title, profile } = recap.personality;
   const facts: [string, string][] = [
-    ['as a friend', profile.friend],
-    ['room to grow', profile.growth],
+    ['green flag', profile.greenFlag],
+    ['red flag', profile.redFlag],
   ];
   return (
     <Page {...slide} name="profile">
@@ -1097,7 +1097,7 @@ function Profile(slide: SlideProps) {
       </View>
       {fit >= 420 ? (
         <Arrive step={8}>
-          <Facts facts={facts} ink={SLIDE_INK.profile} short={size !== 'large'} />
+          <Facts facts={facts} ink={SLIDE_INK.profile} short={size !== 'large'} tight />
         </Arrive>
       ) : null}
     </Page>
@@ -1105,14 +1105,14 @@ function Profile(slide: SlideProps) {
 }
 
 /** Short answers under a rule, each beside what it's about. */
-function Facts({ facts, ink, short }: { facts: [string, string][]; ink: StoryInk; short: boolean }) {
+function Facts({ facts, ink, short, tight }: { facts: [string, string][]; ink: StoryInk; short: boolean; tight?: boolean }) {
   const styles = useInkStyles(ink);
   return (
     <View style={styles.facts}>
       {facts.map(([label, value]) => (
         <View key={label} style={styles.fact}>
-          <Text style={styles.factLabel}>{label}</Text>
-          <Text style={[styles.factValue, short && styles.factShort]} numberOfLines={2}>
+          <Text style={[styles.factLabel, tight && styles.factLabelTight]}>{label}</Text>
+          <Text style={[styles.factValue, tight && styles.factValueTight, short && styles.factShort]} numberOfLines={2}>
             {value}
           </Text>
         </View>
@@ -1327,6 +1327,9 @@ function createStyles(ink: StoryInk, width: number) {
     facts: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: ink.soft, paddingTop: space.md, gap: space.sm },
     fact: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
     factLabel: { ...type.meta, width: 104, color: ink.soft },
+    // Short labels leave more of the line for longer answers.
+    factLabelTight: { width: 'auto', minWidth: 66 },
+    factValueTight: { fontSize: 17, lineHeight: 22 },
     factValue: { flex: 1, fontFamily: fonts.serifMedium, fontSize: 19, lineHeight: 23, letterSpacing: -0.3, color: ink.text },
   });
 }
