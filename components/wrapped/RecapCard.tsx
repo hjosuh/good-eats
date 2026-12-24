@@ -32,6 +32,7 @@ export function RecapCard({
   period,
   width,
   name,
+  handle,
   watch,
 }: {
   ref?: Ref<ComponentRef<typeof View>>;
@@ -39,6 +40,8 @@ export function RecapCard({
   period: RecapPeriod;
   width: number;
   name: string;
+  /** Their username, so someone who sees the shared card knows who to add. */
+  handle?: string | null;
   /** Told about every photo, so sharing can wait for them. */
   watch: PhotoWatch;
 }) {
@@ -72,7 +75,10 @@ export function RecapCard({
               <T style={[styles.brand, { color: over.text }]}>
                 good eats<Text style={{ color: over.pop }}>.</Text>
               </T>
-              <T style={[styles.year, { color: over.text }]}>{year}</T>
+              <View style={styles.who}>
+                {handle ? <T style={[styles.year, styles.handle, { color: over.text }]}>@{handle}</T> : null}
+                <T style={[styles.year, { color: over.text }]}>{handle ? `\u00A0· ${year}` : year}</T>
+              </View>
             </View>
             <View>
               <T style={[styles.lead, { color: over.text }]}>{name ? `${name}’s month in food` : 'my month in food'}</T>
@@ -231,6 +237,8 @@ const styles = StyleSheet.create({
   cover: { flex: 1, paddingHorizontal: PAD, paddingTop: 16, paddingBottom: 12, justifyContent: 'space-between' },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   brand: { fontFamily: fonts.heavy, fontSize: 18, letterSpacing: -0.7 },
+  who: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'baseline', marginLeft: 12 },
+  handle: { flexShrink: 1 },
   year: { fontFamily: fonts.semibold, fontSize: 14 },
   lead: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 },
   month: { fontFamily: fonts.serifMedium, fontSize: 60, lineHeight: 64, letterSpacing: -2.4 },

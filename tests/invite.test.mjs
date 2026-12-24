@@ -2,11 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   DOWNLOAD_PAGE,
+  cleanUsername,
   homeRoute,
+  inviteLink,
   inviteFromUrl,
   inviteMessage,
   isInviteUrl,
+  keepInvitesWith,
   onPendingInvite,
+  peekPendingInvite,
+  readSavedInvite,
+  restorePendingInvite,
   setPendingInvite,
   takePendingInvite,
 } from '../lib/invite.ts';
@@ -51,7 +57,62 @@ test('invites give one link and name no app store, beta or phone, which App Revi
   assert.equal(
     inviteMessage('josh_1'),
     'come eat with me on good eats 🍽️\n' +
-      'https://hourzn.github.io/good-eats-policy/get/\n' +
+      'https://hourzn.github.io/good-eats-policy/get/#josh_1\n' +
       'then add me: @josh_1'
   );
+});
+
+test('the invite link says who sent it after the #, where the web host never sees it', () => {
+  assert.equal(inviteLink('Josh_1'), `${DOWNLOAD_PAGE}#josh_1`);
+  assert.equal(inviteLink('@josh_1'), `${DOWNLOAD_PAGE}#josh_1`);
+  assert.equal(new URL(inviteLink('josh_1')).search, '');
+  for (const bad of [null, undefined, '', 'jo', 'josh 1', 'josh/../x', '<script>']) {
+    assert.equal(inviteLink(bad), DOWNLOAD_PAGE);
+  }
+  assert.equal(inviteMessage(null).split('\n')[1], DOWNLOAD_PAGE);
+});
+
+test('a typed username is tidied, and anything that could not be one is refused', () => {
+  assert.equal(cleanUsername('  @Maya_2 '), 'maya_2');
+  assert.equal(cleanUsername('ma'), null);
+  assert.equal(cleanUsername('maya!'), null);
+  assert.equal(cleanUsername('a'.repeat(25)), null);
+});
+
+test('an opened invite is kept while it waits, and let go once it is used', () => {
+  const kept = [];
+  keepInvitesWith({ save: (username) => kept.push(username), clear: () => kept.push(null) });
+  setPendingInvite('maya');
+  assert.equal(peekPendingInvite(), 'maya');
+  assert.equal(peekPendingInvite(), 'maya');
+  assert.equal(takePendingInvite(), 'maya');
+  assert.equal(takePendingInvite(), null);
+  assert.deepEqual(kept, ['maya', null]);
+  keepInvitesWith(null);
+});
+
+test('an invite saved on an earlier run comes back, unless a newer one was opened first', () => {
+  let heard = 0;
+  const stop = onPendingInvite(() => (heard += 1));
+  restorePendingInvite('maya');
+  assert.equal(heard, 1);
+  assert.equal(homeRoute(), '/(tabs)/manage');
+  assert.equal(takePendingInvite(), 'maya');
+  setPendingInvite('theo');
+  restorePendingInvite('maya');
+  assert.equal(takePendingInvite(), 'theo');
+  stop();
+});
+
+test('a saved invite is only trusted while it is fresh and well formed', () => {
+  const now = Date.UTC(2026, 11, 24);
+  const day = 24 * 60 * 60 * 1000;
+  const saved = (username, at) => JSON.stringify({ username, at });
+  assert.equal(readSavedInvite(saved('maya', now - day), now), 'maya');
+  assert.equal(readSavedInvite(saved('maya', now - 8 * day), now), null);
+  assert.equal(readSavedInvite(saved('maya', now + 30 * day), now), null);
+  assert.equal(readSavedInvite(saved('ma ya', now), now), null);
+  for (const raw of [null, '', 'maya', 'null', '{}', '[]', saved(7, now), JSON.stringify({ username: 'maya' })]) {
+    assert.equal(readSavedInvite(raw, now), null);
+  }
 });

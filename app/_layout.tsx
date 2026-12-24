@@ -37,6 +37,7 @@ import { PushBridge } from '@/components/PushBridge';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { SongPreviewProvider } from '@/contexts/SongPreviewContext';
 import { homeRoute } from '@/lib/invite';
+import { startInviteStore } from '@/lib/inviteStore';
 import { reportError, setReportingUser, withCrashReporting } from '@/lib/monitoring';
 import { startPlateQueue } from '@/lib/plateQueue';
 import { backfillThumbs } from '@/lib/backfillThumbs';
@@ -52,6 +53,8 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 
 // The launch screen stays up until the first screen is ready, so nobody sees a spinner or a wrong screen first.
 SplashScreen.preventAutoHideAsync();
+// An invite link opened on an earlier run is still waiting.
+startInviteStore();
 // Expo Go shows its own launch screen and warns about this.
 if (!isRunningInExpoGo()) SplashScreen.setOptions({ duration: 300, fade: true });
 

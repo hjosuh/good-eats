@@ -228,6 +228,7 @@ function MonthCard({ userId, period }: { userId: string; period: RecapPeriod }) 
               period={period}
               width={width}
               name={(profile?.display_name || profile?.username || '').trim().split(/\s+/)[0].toLowerCase()}
+              handle={profile?.username}
             />
           </View>
           {story.days.filter((day) => day.photo).length > 1 ? <Text style={styles.hint}>tap a day to put it on the cover</Text> : null}

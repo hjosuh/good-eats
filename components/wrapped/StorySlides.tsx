@@ -75,6 +75,8 @@ export type SlideProps = {
   year: string;
   soFar: boolean;
   name: string;
+  /** Their username, shown on a shared slide so whoever sees it knows who to add. */
+  handle?: string | null;
   /** The slide's own surprise is out: the lid is off, the guess is made, the photo is cut open. */
   revealed: boolean;
   /** Tells the story this slide was touched, which reveals it and gives it more time on screen. */
@@ -100,18 +102,27 @@ function Page({
   name,
   year,
   framed,
+  handle,
   back,
   children,
-}: Pick<SlideProps, 'year' | 'framed'> & { name: StorySlide; back?: ReactNode; children?: ReactNode }) {
+}: Pick<SlideProps, 'year' | 'framed' | 'handle'> & { name: StorySlide; back?: ReactNode; children?: ReactNode }) {
   const styles = useInkStyles(SLIDE_INK[name]);
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.root}>
       {back}
       <View style={[styles.page, { paddingTop: insets.top + CHROME_TOP, paddingBottom: slideBottom(name, insets.bottom, framed) }]}>
-        <Text style={styles.brand}>
-          good eats<Text style={styles.pop}>.</Text> <Text style={styles.brandYear}>{year} wrapped</Text>
-        </Text>
+        <View style={styles.brandRow}>
+          <Text style={styles.brand}>
+            good eats<Text style={styles.pop}>.</Text> <Text style={styles.brandYear}>{year} wrapped</Text>
+          </Text>
+          {/* Only on the shared picture: in the app, the close button sits here. */}
+          {framed && handle ? (
+            <Text style={styles.brandHandle} numberOfLines={1}>
+              @{handle}
+            </Text>
+          ) : null}
+        </View>
         <View style={styles.fill}>{children}</View>
       </View>
     </View>
@@ -1254,6 +1265,8 @@ function createStyles(ink: StoryInk, width: number) {
     root: { flex: 1, backgroundColor: ink.bg, overflow: 'hidden' },
     page: { flex: 1, width: '100%', maxWidth: maxContentWidth, alignSelf: 'center', paddingHorizontal: gutter },
     brand: { fontFamily: fonts.heavy, fontSize: 17, lineHeight: 36, letterSpacing: -0.6, color: ink.text },
+    brandRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
+    brandHandle: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 13, lineHeight: 36, color: ink.text },
     brandYear: { fontFamily: fonts.medium, fontSize: 13, letterSpacing: 0, color: ink.soft },
     pop: { color: ink.pop },
     flex: { flex: 1 },

@@ -13,6 +13,7 @@ import { Screen, useTabBarSpace } from '@/components/ui/Screen';
 import { ActivityBell } from '@/components/ActivityBell';
 import { WaitingPlates } from '@/components/WaitingPlates';
 import { FirstRunCard } from '@/components/FirstRunCard';
+import { InviteFriends } from '@/components/InviteFriends';
 import { HowWasIt } from '@/components/HowWasIt';
 import { usePlateMenu } from '@/components/PlateMenu';
 import { RequestsCard } from '@/components/RequestsCard';
@@ -513,6 +514,12 @@ export default function FeedScreen() {
             </View>
           ) : null}
 
+          {friendCount === 0 && requests.length === 0 && (!unlocked || alone) ? (
+            <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.inviteWrap}>
+              <InviteFriends username={profile?.username} />
+            </Animated.View>
+          ) : null}
+
           {unlocked && alone ? (
             <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.empty}>
               <Text style={styles.emptyText}>
@@ -669,6 +676,10 @@ const useStyles = makeStyles((c) => ({
     marginTop: space.lg,
     width: '100%',
     maxWidth: 240,
+  },
+  inviteWrap: {
+    paddingHorizontal: gutter,
+    marginTop: space.lg,
   },
   empty: {
     alignItems: 'center',

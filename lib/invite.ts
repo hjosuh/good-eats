@@ -26,28 +26,84 @@ export function inviteFromUrl(url: string): string | null {
   return USERNAME.test(username) ? username : null;
 }
 
+/** A typed or pasted username as the server stores it, or null when it can't be one. */
+export function cleanUsername(value: string): string | null {
+  const username = value.trim().toLowerCase().replace(/^@/, '');
+  return USERNAME.test(username) ? username : null;
+}
+
+/**
+ * The link an invite carries. The foodie's username rides after the `#`, which browsers keep to themselves, so the
+ * download page can offer "add @them" without the name reaching the web host.
+ */
+export function inviteLink(username?: string | null): string {
+  const clean = username ? cleanUsername(username) : null;
+  return clean ? `${DOWNLOAD_PAGE}#${clean}` : DOWNLOAD_PAGE;
+}
+
 /** What gets shared: how to get the app and, with a username, who to add once inside. */
 export function inviteMessage(username?: string | null): string {
   const add = username ? `\nthen add me: @${username}` : '';
-  return `come eat with me on good eats 🍽️\n${DOWNLOAD_PAGE}${add}`;
+  return `come eat with me on good eats 🍽️\n${inviteLink(username)}${add}`;
 }
+
+/** Invites worth sending before the first plate: enough for a feed that isn't empty. */
+export const INVITE_GOAL = 3;
 
 // An invite opened before the circle screen can show it (cold start, signed out, onboarding).
 let pending: string | null = null;
 const listeners = new Set<() => void>();
 
+/** Keeps the waiting invite somewhere that outlives the app closing (lib/inviteStore.ts). */
+type InviteKeeper = { save(username: string): void; clear(): void };
+let keeper: InviteKeeper | null = null;
+
+export function keepInvitesWith(next: InviteKeeper | null) {
+  keeper = next;
+}
+
 export function setPendingInvite(username: string) {
   pending = username;
+  keeper?.save(username);
   listeners.forEach((listener) => listener());
+}
+
+/** An invite read back after the app was closed. A newer one opened since then wins. */
+export function restorePendingInvite(username: string) {
+  if (pending !== null) return;
+  pending = username;
+  listeners.forEach((listener) => listener());
+}
+
+// Long enough to install, sign up and come back the next day; after that an old link shouldn't surprise anyone.
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** A saved invite that is still fresh, or null. What lib/inviteStore.ts wrote: the username and when it was opened. */
+export function readSavedInvite(raw: string | null, now: number): string | null {
+  if (!raw) return null;
+  try {
+    const saved = JSON.parse(raw) as { username?: unknown; at?: unknown } | null;
+    if (!saved || typeof saved.username !== 'string' || typeof saved.at !== 'number') return null;
+    if (now - saved.at > KEEP_MS || saved.at > now + KEEP_MS) return null;
+    return cleanUsername(saved.username);
+  } catch {
+    return null;
+  }
 }
 
 export function hasPendingInvite() {
   return pending !== null;
 }
 
+/** Who the waiting invite is from, leaving it waiting. */
+export function peekPendingInvite(): string | null {
+  return pending;
+}
+
 export function takePendingInvite(): string | null {
   const username = pending;
   pending = null;
+  if (username !== null) keeper?.clear();
   return username;
 }
 
