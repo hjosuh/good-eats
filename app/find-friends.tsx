@@ -56,7 +56,7 @@ export default function FindFriendsScreen() {
 
   function finish(toCircle = false) {
     buzz.tick();
-    setWelcoming(false);
+    setWelcoming(null);
     router.replace(toCircle ? '/(tabs)/manage' : homeRoute());
   }
 
