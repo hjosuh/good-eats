@@ -313,7 +313,7 @@ pushed as kind `plans`), and the admin queue (`admin_reports()`, `admin_resolve(
 (`private.notify_foodie_request`), sends one reminder for a request left unanswered for a day (pg_cron, 22:00 UTC, only
 where the extension exists), and lets app admins open a reported plate's photos while the report is open.
 **Apply it before shipping an app update from this branch**; until then admins see no photo on others' reported plates.
-`20261224060000_stop_request_spam.sql` stops add, cancel, add again from spamming someone. Requests are counted from
+`20261224150556_stop_request_spam.sql` (live) stops add, cancel, add again from spamming someone. Requests are counted from
 `private.foodie_request_log`, which cancelling doesn't touch (still 30 an hour and 100 a day, plus 3 a day to the same
 person), and `private.first_alert_today` limits request, accept, list invite and plate tag pushes to one a day per
 person and thing. Both logs clear after a day (pg_cron, hourly). It also holds the request and accept push lines. It
