@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { Redirect, router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
@@ -18,10 +18,17 @@ import { motion, space, type } from '@/constants/theme';
 import { avatarUrl, clearAvatar, originalPhoto, photoForCutout, popWebp, quarterTurn, setAvatar } from '@/lib/avatars';
 import { popPath } from '@/lib/avatarPaths';
 import { errorText } from '@/lib/copy';
-import { POP_RATIO, type CutoutJob, type CutoutProblem, type CutoutReply } from '@/lib/cutoutPage';
+import {
+  POP_RATIO,
+  type CutoutJob,
+  type CutoutProblem,
+  type CutoutReply,
+  type LiveCamera,
+  type LiveView,
+} from '@/lib/cutoutPage';
 import { buzz } from '@/lib/haptics';
 import { homeRoute, setWelcoming } from '@/lib/invite';
-import { pickProfilePhoto, type PhotoSource } from '@/lib/pickProfilePhoto';
+import { askForCamera, pickProfilePhoto, type PhotoSource } from '@/lib/pickProfilePhoto';
 import { writePicture } from '@/lib/writePicture';
 
 type Look = 'pop' | 'regular';
@@ -38,6 +45,15 @@ const NO_CUTOUT: Record<CutoutProblem, string> = {
   cropped: 'to pop out, choose a photo with some space above your head.',
   failed: 'the pop out didn’t load this time, so this one stays regular.',
 };
+
+const LIVE_HINT: Record<LiveView, string> = {
+  good: 'looking good. take it whenever you like.',
+  nobody: 'get your face in the circle.',
+  cropped: 'leave some space above your head.',
+};
+
+/** After this the phone's own camera opens instead. */
+const LIVE_MAX_MS = 20_000;
 
 /** Long enough for the models to download on a slow connection the first time. */
 const CUTOUT_MAX_MS = 45_000;
@@ -71,6 +87,26 @@ export default function ProfilePhotoScreen() {
   const jobId = useRef(0);
   // `picked` is the photo they already have, on its way to the other look.
   const relooking = useRef(false);
+
+  const [live, setLive] = useState<LiveCamera | null>(null);
+  // Null until the camera is showing.
+  const [view, setView] = useState<LiveView | null>(null);
+  const [shots, setShots] = useState(0);
+
+  // The camera shouldn't stay on behind another app.
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'background') setLive(null);
+    });
+    return () => listener.remove();
+  }, []);
+
+  const starting = Boolean(live) && !view;
+  useEffect(() => {
+    if (!starting) return;
+    const timer = setTimeout(() => phoneCamera(), LIVE_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [starting]);
 
   const working = cutout?.status === 'working';
   useEffect(() => {
@@ -162,17 +198,39 @@ export default function ProfilePhotoScreen() {
 
   async function onCutout(reply: CutoutReply) {
     if (reply.type === 'ready') return;
+    if (reply.type === 'live') {
+      setView(reply.view);
+      return;
+    }
+    if (reply.type === 'dark') {
+      console.warn('Live camera:', reply.detail);
+      if (live) phoneCamera();
+      return;
+    }
+    if (reply.type === 'snap') {
+      if (!live) return;
+      setLive(null);
+      try {
+        use(await writePicture(reply.photo, `avatar-snap-${Date.now()}.jpg`));
+      } catch (err) {
+        buzz.error();
+        setError(errorText(err, 'could not take that photo. try again.'));
+      }
+      return;
+    }
     if (reply.type === 'problem') {
       if (reply.detail) console.warn('Photo cutout:', reply.detail);
       if (reply.id === null) {
-        if (working && !restarted.current) {
+        if ((working || live) && !restarted.current) {
           // It picks up the same photo once it's ready again.
           restarted.current = true;
+          setView(null);
           setEngine((n) => n + 1);
           return;
         }
         setEngine(0);
-        if (working) noCutout('failed');
+        if (live) phoneCamera();
+        else if (working) noCutout('failed');
       } else if (reply.id === jobId.current) noCutout(reply.why);
       return;
     }
@@ -205,17 +263,52 @@ export default function ProfilePhotoScreen() {
     const source = pending.current;
     pending.current = null;
     if (!source) return;
+    if (source === 'library') {
+      await pickFrom('library');
+      return;
+    }
+    try {
+      await askForCamera();
+      openLive('user');
+    } catch (err) {
+      buzz.error();
+      setError(errorText(err, 'could not open the camera.'));
+    }
+  }
+
+  async function pickFrom(source: PhotoSource) {
     try {
       const uri = await pickProfilePhoto(source);
-      if (!uri) return;
-      relooking.current = false;
-      setLook('pop');
-      setPicked(uri);
-      startCutout(uri);
+      if (uri) use(uri);
     } catch (err) {
       buzz.error();
       setError(errorText(err, 'could not open that photo.'));
     }
+  }
+
+  function use(uri: string) {
+    relooking.current = false;
+    setLook('pop');
+    setPicked(uri);
+    startCutout(uri);
+  }
+
+  function openLive(facing: LiveCamera['facing']) {
+    restarted.current = false;
+    setView(null);
+    setEngine((n) => n || 1);
+    setLive({ facing });
+  }
+
+  /** The live pop out couldn't start, so they take the photo first and it's cut out after. */
+  function phoneCamera() {
+    setLive(null);
+    pickFrom('camera');
+  }
+
+  function snap() {
+    buzz.pop();
+    setShots((n) => n + 1);
   }
 
   /** Turns the new photo, or the one they already have, a quarter to the right. */
@@ -242,15 +335,22 @@ export default function ProfilePhotoScreen() {
   }
 
   async function save() {
+    if (busy) return;
     if (!picked) {
       leave();
       return;
     }
-    if (!user || busy) return;
+    if (!user) return;
     setBusy('save');
     setError(null);
     try {
-      patchProfile({ avatar_url: await setAvatar(user.id, popped ? { uri: popped.flat, pop: popped.pop, original: picked } : { uri: picked }, path) });
+      patchProfile({
+        avatar_url: await setAvatar(
+          user.id,
+          popped ? { uri: popped.flat, pop: popped.pop, original: picked } : { uri: picked },
+          path,
+        ),
+      });
       buzz.success();
       // They may have gone back while it was uploading.
       if (navigation.isFocused()) leave();
@@ -292,54 +392,62 @@ export default function ProfilePhotoScreen() {
       )}
 
       <View style={[styles.stage, { minHeight: size * POP_RATIO + space.lg + (hasPhoto ? 2 * (44 + space.sm) : 0) }]}>
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel={hasPhoto ? 'replace photo' : 'add a photo'}
-          disabled={busy !== null}
-          pressedScale={0.96}
-          onPress={choose}
-          style={{ width: size, height: size }}
-        >
-          {popped ? (
-            <Animated.View
-              key={popped.pop}
-              entering={ZoomIn.springify().damping(13).stiffness(190)}
-              style={[styles.pop, { width: size, height: size * POP_RATIO }]}
-            >
-              <Image
-                source={{ uri: popped.pop }}
-                style={StyleSheet.absoluteFill}
-                contentFit="contain"
-                accessibilityIgnoresInvertColors
-              />
-            </Animated.View>
-          ) : picked ? (
-            <Animated.View
-              key={picked}
-              entering={ZoomIn.duration(motion.enter)}
-              style={[styles.photo, { borderRadius: size / 2 }]}
-            >
-              <Image
-                source={{ uri: picked }}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-                accessibilityIgnoresInvertColors
-              />
-              {waiting ? (
-                <View style={styles.waiting}>
-                  <ActivityIndicator color="#fff" size="large" />
-                </View>
-              ) : null}
-            </Animated.View>
-          ) : path ? (
-            <Avatar name={name} path={path} size={size} />
-          ) : (
-            <View style={[styles.empty, { borderRadius: size / 2 }]}>
-              <Icon ios="camera.fill" md="photo_camera" color={colors.accent} size={size * 0.2} />
-            </View>
-          )}
-        </PressableScale>
-        {hasPhoto ? (
+        {engine ? <CutoutEngine key={engine} job={job} live={live} width={size} shots={shots} onReply={onCutout} /> : null}
+        {live && !view ? (
+          <View style={[styles.starting, { width: size, height: size, borderRadius: size / 2 }]}>
+            <ActivityIndicator color={colors.accent} size="large" />
+          </View>
+        ) : null}
+        {live ? null : (
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={hasPhoto ? 'replace photo' : 'add a photo'}
+            disabled={busy !== null}
+            pressedScale={0.96}
+            onPress={choose}
+            style={{ width: size, height: size }}
+          >
+            {popped ? (
+              <Animated.View
+                key={popped.pop}
+                entering={ZoomIn.springify().damping(13).stiffness(190)}
+                style={[styles.pop, { width: size, height: size * POP_RATIO }]}
+              >
+                <Image
+                  source={{ uri: popped.pop }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="contain"
+                  accessibilityIgnoresInvertColors
+                />
+              </Animated.View>
+            ) : picked ? (
+              <Animated.View
+                key={picked}
+                entering={ZoomIn.duration(motion.enter)}
+                style={[styles.photo, { borderRadius: size / 2 }]}
+              >
+                <Image
+                  source={{ uri: picked }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  accessibilityIgnoresInvertColors
+                />
+                {waiting ? (
+                  <View style={styles.waiting}>
+                    <ActivityIndicator color="#fff" size="large" />
+                  </View>
+                ) : null}
+              </Animated.View>
+            ) : path ? (
+              <Avatar name={name} path={path} size={size} />
+            ) : (
+              <View style={[styles.empty, { borderRadius: size / 2 }]}>
+                <Icon ios="camera.fill" md="photo_camera" color={colors.accent} size={size * 0.2} />
+              </View>
+            )}
+          </PressableScale>
+        )}
+        {hasPhoto && !live ? (
           <PressableScale
             accessibilityRole="button"
             accessibilityLabel="rotate photo"
@@ -354,7 +462,7 @@ export default function ProfilePhotoScreen() {
         ) : null}
       </View>
 
-      {hasPhoto ? (
+      {hasPhoto && !live ? (
         cutout?.status === 'none' ? (
           <Text accessibilityRole="alert" style={styles.note}>
             {NO_CUTOUT[cutout.why]}
@@ -368,25 +476,61 @@ export default function ProfilePhotoScreen() {
 
       <ErrorLine text={error} />
 
-      <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.actions}>
-        {picked || (welcome && path) ? (
-          <Button label={welcome ? 'continue' : 'save photo'} loading={busy === 'save'} disabled={waiting} onPress={save} />
-        ) : null}
-        <Button
-          label={hasPhoto ? 'replace photo' : 'add a photo'}
-          variant={hasPhoto ? 'secondary' : 'primary'}
-          disabled={busy !== null}
-          onPress={choose}
-        />
-        {welcome ? (
-          <Button label="skip for now" variant="plain" disabled={busy !== null} onPress={leave} />
-        ) : null}
-        {!welcome && path && !picked ? (
-          <Button label="remove photo" variant="danger" loading={busy === 'remove'} disabled={busy !== null} onPress={remove} />
-        ) : null}
-      </Animated.View>
-
-      {engine ? <CutoutEngine key={engine} job={job} onReply={onCutout} /> : null}
+      {live ? (
+        <>
+          <Text accessibilityLiveRegion="polite" style={styles.note}>
+            {view ? LIVE_HINT[view] : 'getting the camera ready…'}
+          </Text>
+          <View style={styles.camera}>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="close camera"
+              onPress={() => setLive(null)}
+              style={styles.side}
+            >
+              <Icon ios="xmark" md="close" color={colors.text} size={22} />
+            </PressableScale>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="take photo"
+              disabled={!view}
+              pressedScale={0.92}
+              onPress={snap}
+              style={[styles.shutter, !view && styles.off]}
+            >
+              <View style={styles.shutterFill} />
+            </PressableScale>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="switch camera"
+              disabled={!view}
+              onPress={() => {
+                buzz.tick();
+                openLive(live.facing === 'user' ? 'environment' : 'user');
+              }}
+              style={[styles.side, !view && styles.off]}
+            >
+              <Icon ios="arrow.triangle.2.circlepath.camera" md="cameraswitch" color={colors.text} size={22} />
+            </PressableScale>
+          </View>
+        </>
+      ) : (
+        <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.actions}>
+          {picked || (welcome && path) ? (
+            <Button label={welcome ? 'continue' : 'save photo'} loading={busy === 'save'} disabled={waiting} onPress={save} />
+          ) : null}
+          <Button
+            label={hasPhoto ? 'replace photo' : 'add a photo'}
+            variant={hasPhoto ? 'secondary' : 'primary'}
+            disabled={busy !== null}
+            onPress={choose}
+          />
+          {welcome ? <Button label="skip for now" variant="plain" disabled={busy !== null} onPress={leave} /> : null}
+          {!welcome && path && !picked ? (
+            <Button label="remove photo" variant="danger" loading={busy === 'remove'} disabled={busy !== null} onPress={remove} />
+          ) : null}
+        </Animated.View>
+      )}
 
       <Sheet open={choosing} onClose={() => setChoosing(false)} onClosed={pick}>
         <Text style={styles.sheetTitle}>{hasPhoto ? 'replace photo' : 'add a photo'}</Text>
@@ -455,6 +599,41 @@ const useStyles = makeStyles((c) => ({
     ...type.meta,
     color: c.textMuted,
     textAlign: 'center',
+  },
+  starting: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: c.fill,
+  },
+  camera: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+  },
+  side: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: c.fill,
+  },
+  shutter: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    borderWidth: 4,
+    borderColor: c.accent,
+    padding: 5,
+  },
+  shutterFill: {
+    flex: 1,
+    borderRadius: 32,
+    backgroundColor: c.accent,
+  },
+  off: {
+    opacity: 0.4,
   },
   rotate: {
     flexDirection: 'row',

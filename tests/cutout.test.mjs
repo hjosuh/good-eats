@@ -17,6 +17,7 @@ test('the cutout page is valid code', () => {
 
 test('messages that are not from the cutout page are ignored', () => {
   assert.deepEqual(readCutoutReply('{"type":"ready"}'), { type: 'ready' });
+  assert.deepEqual(readCutoutReply('{"type":"live","view":"good"}'), { type: 'live', view: 'good' });
   assert.equal(readCutoutReply('{"type":"other"}'), null);
   assert.equal(readCutoutReply('nope'), null);
   assert.equal(readCutoutReply({ type: 'ready' }), null);
