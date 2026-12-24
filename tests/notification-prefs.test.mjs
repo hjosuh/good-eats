@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_PREFS, NOTIFICATION_KINDS, prefsSummary, readPrefs } from '../lib/notificationPrefs.ts';
+import { DEFAULT_PREFS, NOTIFICATION_KINDS, PREF_COLUMNS, prefsSummary, readPrefs } from '../lib/notificationPrefs.ts';
 
 test('a missing or odd settings row leaves every notification on', () => {
   assert.deepEqual(readPrefs(null), DEFAULT_PREFS);
@@ -36,4 +36,8 @@ test('the settings row summarizes how many notifications are on', () => {
   assert.equal(prefsSummary(off), 'all off');
   assert.equal(prefsSummary({ ...DEFAULT_PREFS, nudges: false }), '7 of 8 on');
   assert.equal(prefsSummary({ ...off, posts: true }), '1 of 8 on');
+});
+
+test('every switch is loaded back, so none shows as on after it was turned off', () => {
+  assert.deepEqual(PREF_COLUMNS.split(', ').sort(), Object.keys(DEFAULT_PREFS).sort());
 });

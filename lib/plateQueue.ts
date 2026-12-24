@@ -1,4 +1,4 @@
-import { AppState, Platform } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Network from 'expo-network';
 import { dropDraftPhoto, draftPhotoExists, keepDraftPhoto } from '@/lib/draftFiles';
@@ -7,6 +7,7 @@ import type { Song } from '@/lib/postMetadata';
 import { ensurePlace } from '@/lib/recs';
 import { isRetryable, retryDelayMs } from '@/lib/retry';
 import { postPhotoPath, supabase } from '@/lib/supabase';
+import { missedTagsText, tagEach } from '@/lib/tagEach';
 import { thumbPath } from '@/lib/imageSource';
 import { prepareThumb, uploadPrepared } from '@/lib/upload';
 
@@ -133,13 +134,17 @@ async function send(draft: PlateDraft) {
     throw err;
   }
   if (draft.tags.length) {
-    const { error } = await supabase
-      .from('post_tags')
-      .upsert(
-        draft.tags.map((user_id) => ({ post_id: draft.id, user_id })),
-        { onConflict: 'post_id,user_id', ignoreDuplicates: true }
-      );
-    if (error) console.warn('Could not tag foodies:', error.message);
+    const missed = await tagEach(
+      draft.tags,
+      (ids) =>
+        supabase.from('post_tags').upsert(
+          ids.map((user_id) => ({ post_id: draft.id, user_id })),
+          { onConflict: 'post_id,user_id', ignoreDuplicates: true }
+        ),
+      isRetryable
+    );
+    // The plate itself is up, so this is a heads-up rather than a failed post.
+    if (missed.length) Alert.alert('some tags didn’t go through', missedTagsText(missed.length, draft.tags.length));
   }
   if (placeId) {
     const { error } = await supabase.rpc('set_want', { p_place: placeId, p_want: false });

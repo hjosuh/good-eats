@@ -7,9 +7,10 @@ import { Icon } from '@/components/ui/Icon';
 import { Screen } from '@/components/ui/Screen';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, motion, radii, space, type } from '@/constants/theme';
-import { sendPhoneCode, toE164, verifyPhoneCode } from '@/lib/auth';
+import { sendPhoneCode, verifyPhoneCode } from '@/lib/auth';
 import { buzz } from '@/lib/haptics';
 import { errorText } from '@/lib/copy';
+import { toE164 } from '@/lib/phoneNumbers';
 
 const RESEND_SECONDS = 30;
 const CODE_LENGTH = 6;

@@ -101,14 +101,6 @@ export async function signInWithApple() {
   return data.session;
 }
 
-/** Accepts "+1 (555) 123-4567"-style input and returns E.164, or null if it can't be. */
-export function toE164(countryCode: string, number: string) {
-  const cc = countryCode.replace(/\D/g, '');
-  const digits = number.replace(/\D/g, '');
-  if (!cc || digits.length < 6) return null;
-  return `+${cc}${digits}`;
-}
-
 export async function sendPhoneCode(phone: string) {
   const { error } = await supabase.auth.signInWithOtp({ phone });
   if (!error) return;

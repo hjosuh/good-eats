@@ -18,6 +18,9 @@ export const NOTIFICATION_KINDS: readonly { kind: NotificationKind; label: strin
   { kind: 'digest', label: 'weekly digest', detail: 'sundays: what your circle ate and loved this week' },
 ];
 
+/** What to ask the server for: one column per switch, so a new kind can't be saved but never read back. */
+export const PREF_COLUMNS = NOTIFICATION_KINDS.map(({ kind }) => kind).join(', ');
+
 export const DEFAULT_PREFS: NotificationPrefs = {
   posts: true,
   nudges: true,

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Crypto from 'expo-crypto';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { GestureDetector, usePinchGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +24,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, gutter, maxContentWidth, motion, radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
+import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import {
   clockTime,
@@ -212,6 +213,28 @@ export default function CaptureScreen() {
   // Swiping closes the camera only while there's nothing to lose. Retaking photos keeps what was written.
   const untouched = step === 'food' && !caption && !dish && !place && !song && !tagged.length;
 
+  // Posting carries on after you leave, so there's nothing to ask once it has started.
+  const losing = !untouched && !busy;
+  const close = useCallback(() => {
+    const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
+    if (!losing) {
+      leave();
+      return;
+    }
+    confirmDestructive('discard this plate?', 'your photos and anything you added will be lost.', 'discard', leave);
+  }, [losing]);
+
+  // Android's back button asks too.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        close();
+        return true;
+      });
+      return () => sub.remove();
+    }, [close])
+  );
+
   if (step !== 'review' && !permission) return <View style={styles.camRoot} />;
 
   const filing = filePlate(pickedDay, pickedMeal, now);
@@ -240,7 +263,7 @@ export default function CaptureScreen() {
             accessibilityRole="button"
             accessibilityLabel="close"
             pressedScale={0.9}
-            onPress={() => router.back()}
+            onPress={close}
             style={styles.closeCircle}
           >
             <Icon ios="xmark" md="close" color={colors.text} size={16} />
@@ -254,7 +277,7 @@ export default function CaptureScreen() {
           <Text style={styles.permCopy}>to snap what you’re eating.</Text>
         </View>
         <View style={styles.permActions}>
-          <Button label="allow camera" onPress={requestPermission} />
+          <Button label="continue" onPress={requestPermission} />
           <Button variant="secondary" label="choose from photos" onPress={pickFromLibrary} />
           {step === 'selfie' ? <Button variant="plain" label="skip selfie" onPress={() => setStep('review')} /> : null}
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
@@ -278,7 +301,7 @@ export default function CaptureScreen() {
             accessibilityRole="button"
             accessibilityLabel="close"
             pressedScale={0.9}
-            onPress={() => router.back()}
+            onPress={close}
             style={styles.closeCircle}
           >
             <Icon ios="xmark" md="close" color={colors.text} size={16} />
@@ -470,7 +493,7 @@ export default function CaptureScreen() {
             accessibilityRole="button"
             accessibilityLabel="close"
             pressedScale={0.9}
-            onPress={() => router.back()}
+            onPress={close}
             style={styles.glass}
           >
             <Icon ios="xmark" md="close" color="#fff" size={16} />

@@ -205,13 +205,23 @@ export function PostViewer({
     };
   }, [revealAfter]);
 
+  /** Leaves by the X, Android's back button or someone's name, asking first if a comment or reaction isn't sent. */
+  function leave(then?: () => void) {
+    const go = () => {
+      onClose();
+      then?.();
+    };
+    if (!drafts.length) go();
+    else confirmDestructive('leave without sending?', 'your comment or reaction hasn’t been sent yet.', 'leave', go);
+  }
+
   if (!startId) return null;
   const start = plates.findIndex((post) => post.id === startId);
   if (start < 0) return null;
   const sliced = plates.slice(start);
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType="slide" onRequestClose={() => leave()}>
       <SwipeBack enabled={!drafts.length} onBack={onClose}>
         <KeyboardAvoidingView
           style={[styles.root, { paddingTop: Math.max(insets.top, 10) }]}
@@ -224,7 +234,7 @@ export function PostViewer({
                 accessibilityRole="button"
                 accessibilityLabel="close plates"
                 pressedScale={0.92}
-                onPress={onClose}
+                onPress={() => leave()}
                 style={styles.closeBtn}
               >
                 <Icon ios="xmark" md="close" color={colors.text} size={17} />
@@ -273,8 +283,7 @@ export function PostViewer({
                       pressedScale={0.98}
                       onPress={() => {
                         buzz.tick();
-                        onClose();
-                        router.push({ pathname: '/foodie/[id]', params: { id: post.user_id } });
+                        leave(() => router.push({ pathname: '/foodie/[id]', params: { id: post.user_id } }));
                       }}
                       style={styles.authorLink}
                     >

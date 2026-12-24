@@ -50,3 +50,29 @@ export function phoneCandidates(raw: string, code: string | null): string[] {
   }
   return [...out].filter((n) => n.length >= 8 && n.length <= 15);
 }
+
+/** Italy, San Marino, Ivory Coast, Gabon and the Republic of the Congo keep the leading 0 in international form. */
+const KEEPS_LEADING_ZERO = new Set(['39', '378', '225', '241', '242']);
+
+/**
+ * The +E.164 number to sign in with, or null if it can't be one. Phones often fill in the whole number, country code
+ * and all, so a number that already carries its code must not get it a second time: that would be a different account.
+ */
+export function toE164(countryCode: string, number: string): string | null {
+  const cc = countryCode.replace(/\D/g, '');
+  const typed = number.trim();
+  let digits = typed.replace(/\D/g, '');
+  if (!cc || digits.length < 6) return null;
+  if (typed.replace(/^[^\d+]+/, '').startsWith('+')) {
+    // Already in full.
+  } else if (cc === '1') {
+    if (digits.startsWith('011')) digits = digits.slice(3);
+    // No area code starts with 1, so a leading 1 is always the country code.
+    else digits = digits.startsWith('1') ? digits : `1${digits}`;
+  } else if (digits.startsWith('00')) {
+    digits = digits.slice(2);
+  } else {
+    digits = cc + (KEEPS_LEADING_ZERO.has(cc) ? digits : digits.replace(/^0/, ''));
+  }
+  return /^[1-9]\d{6,14}$/.test(digits) ? `+${digits}` : null;
+}
