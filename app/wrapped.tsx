@@ -10,7 +10,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen, useContentWidth } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
-import { Shade } from '@/components/wrapped/art';
+import { Shade, usePhotosSettled } from '@/components/wrapped/art';
 import { CARD_RATIO, RecapCard } from '@/components/wrapped/RecapCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
@@ -181,6 +181,7 @@ function MonthCard({ userId, period }: { userId: string; period: RecapPeriod }) 
   const [error, setError] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const card = useRef<ComponentRef<typeof View>>(null);
+  const { watch, settled } = usePhotosSettled();
   const { kind, start, end } = period;
 
   useFocusEffect(
@@ -204,6 +205,7 @@ function MonthCard({ userId, period }: { userId: string; period: RecapPeriod }) 
     setSharing(true);
     setError(null);
     try {
+      await settled();
       await shareView(card, 'share your wrapped');
       buzz.success();
     } catch (err) {
@@ -218,13 +220,16 @@ function MonthCard({ userId, period }: { userId: string; period: RecapPeriod }) 
       <ErrorLine text={error} />
       {story ? (
         <>
-          <RecapCard
-            ref={card}
-            story={story}
-            period={period}
-            width={width}
-            name={(profile?.display_name || profile?.username || '').trim().split(/\s+/)[0].toLowerCase()}
-          />
+          <View pointerEvents={sharing ? 'none' : 'auto'}>
+            <RecapCard
+              ref={card}
+              watch={watch}
+              story={story}
+              period={period}
+              width={width}
+              name={(profile?.display_name || profile?.username || '').trim().split(/\s+/)[0].toLowerCase()}
+            />
+          </View>
           {story.days.filter((day) => day.photo).length > 1 ? <Text style={styles.hint}>tap a day to put it on the cover</Text> : null}
           {Platform.OS !== 'web' ? (
             <Button

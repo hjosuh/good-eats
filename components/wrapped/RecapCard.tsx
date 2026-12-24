@@ -1,6 +1,6 @@
 import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
-import { Fit, Photo, Shade } from '@/components/wrapped/art';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Fit, Photo, Shade, type PhotoWatch } from '@/components/wrapped/art';
 import { fonts, storyInks, type StoryInk } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { monthWeeks, periodLabel, type RecapPeriod } from '@/lib/recap';
@@ -32,12 +32,15 @@ export function RecapCard({
   period,
   width,
   name,
+  watch,
 }: {
   ref?: Ref<ComponentRef<typeof View>>;
   story: MonthStory;
   period: RecapPeriod;
   width: number;
   name: string;
+  /** Told about every photo, so sharing can wait for them. */
+  watch: PhotoWatch;
 }) {
   const { recap, days } = story;
   // The cover is the most loved plate until another day is tapped.
@@ -62,7 +65,7 @@ export function RecapCard({
     <View ref={ref} collapsable={false} style={styles.shot}>
       <Fit width={WIDTH} height={HEIGHT} room={{ width, height: Infinity }}>
         <View style={[styles.card, { backgroundColor: ink.bg }]}>
-          <Photo photo={cover} ink={ink} style={styles.cover}>
+          <Photo photo={cover} ink={ink} watch={watch} style={styles.cover}>
             {cover ? <Shade from="top" height="36%" /> : null}
             {cover ? <Shade height="76%" /> : null}
             <View style={styles.top}>
@@ -78,9 +81,9 @@ export function RecapCard({
             </View>
           </Photo>
           {days.length >= CALENDAR_MIN ? (
-            <Calendar period={period} days={days} ink={ink} cover={cover} onPick={pick} />
+            <Calendar period={period} days={days} ink={ink} cover={cover} onPick={pick} watch={watch} />
           ) : (
-            <Prints days={days} month={month} ink={ink} cover={cover} onPick={pick} />
+            <Prints days={days} month={month} ink={ink} cover={cover} onPick={pick} watch={watch} />
           )}
           {facts.length ? (
             <View style={[styles.facts, { borderTopColor: ink.soft }]}>
@@ -107,7 +110,7 @@ function standouts({ recap, loved }: MonthStory): [string, string][] {
   const facts: [string, string | null | undefined][] = [
     ['favorite spot', topSpot?.name],
     [
-      'ate most with',
+      'ate with',
       recap.topCompanions
         .slice(0, 2)
         .map((foodie) => foodie.name)
@@ -124,9 +127,9 @@ function standouts({ recap, loved }: MonthStory): [string, string][] {
   return known.slice(0, known.length < 2 ? 1 : Math.min(6, known.length - (known.length % 2)));
 }
 
-type DaysProps = { days: MonthDay[]; ink: StoryInk; cover: StoryPhoto | null; onPick: (day: MonthDay) => void };
+type DaysProps = { days: MonthDay[]; ink: StoryInk; cover: StoryPhoto | null; onPick: (day: MonthDay) => void; watch: PhotoWatch };
 
-function Calendar({ period, days, ink, cover, onPick }: DaysProps & { period: RecapPeriod }) {
+function Calendar({ period, days, ink, cover, onPick, watch }: DaysProps & { period: RecapPeriod }) {
   const posted = new Map(days.map((day) => [Number(day.date.slice(8)), day]));
   return (
     <View style={styles.calendar}>
@@ -142,7 +145,15 @@ function Calendar({ period, days, ink, cover, onPick }: DaysProps & { period: Re
           {week.map((date, column) => {
             const day = date ? posted.get(date) : undefined;
             return day ? (
-              <Day key={column} day={day} ink={ink} picked={!!day.photo && day.photo.url === cover?.url} onPick={onPick} style={styles.cell} />
+              <Day
+                key={column}
+                day={day}
+                ink={ink}
+                picked={!!day.photo && day.photo.url === cover?.url}
+                onPick={onPick}
+                watch={watch}
+                style={styles.cell}
+              />
             ) : (
               <View key={column} style={styles.cell}>
                 {date ? <T style={[styles.date, { color: ink.soft }]}>{date}</T> : null}
@@ -156,13 +167,13 @@ function Calendar({ period, days, ink, cover, onPick }: DaysProps & { period: Re
 }
 
 /** A quiet month's days, side by side. One alone is already the cover. */
-function Prints({ days, month, ink, cover, onPick }: DaysProps & { month: string }) {
+function Prints({ days, month, ink, cover, onPick, watch }: DaysProps & { month: string }) {
   if (days.length < 2) return null;
   return (
     <View style={styles.prints}>
       {days.map((day) => (
         <View key={day.date} style={styles.print}>
-          <Day day={day} ink={ink} picked={!!day.photo && day.photo.url === cover?.url} onPick={onPick} style={styles.printPhoto} />
+          <Day day={day} ink={ink} picked={!!day.photo && day.photo.url === cover?.url} onPick={onPick} watch={watch} style={styles.printPhoto} />
           <T style={[styles.printDate, { color: ink.soft }]}>
             {month.slice(0, 3)} {Number(day.date.slice(8))}
           </T>
@@ -173,7 +184,14 @@ function Prints({ days, month, ink, cover, onPick }: DaysProps & { month: string
 }
 
 /** A day's plate. Tapping it puts it on the cover. */
-function Day({ day, ink, picked, onPick, style }: { day: MonthDay; ink: StoryInk; picked: boolean; onPick: (day: MonthDay) => void; style: object }) {
+function Day({
+  day,
+  ink,
+  picked,
+  onPick,
+  watch,
+  style,
+}: Pick<DaysProps, 'ink' | 'onPick' | 'watch'> & { day: MonthDay; picked: boolean; style: StyleProp<ViewStyle> }) {
   const date = Number(day.date.slice(8));
   return (
     <Pressable
@@ -184,7 +202,7 @@ function Day({ day, ink, picked, onPick, style }: { day: MonthDay; ink: StoryInk
       onPress={() => onPick(day)}
       style={style}
     >
-      <Photo photo={day.photo} small ink={ink} style={[styles.dayPhoto, !day.photo && { backgroundColor: ink.pop }]}>
+      <Photo photo={day.photo} small ink={ink} watch={watch} style={[styles.dayPhoto, !day.photo && { backgroundColor: ink.pop }]}>
         {day.photo ? null : <T style={[styles.plainDate, { color: ink.bg }]}>{date}</T>}
       </Photo>
       {picked ? <View pointerEvents="none" style={[styles.pickedRing, { borderColor: ink.pop }]} /> : null}
