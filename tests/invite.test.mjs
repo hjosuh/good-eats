@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   GET_APP,
+  TESTFLIGHT,
   homeRoute,
   inviteFromUrl,
   inviteMessage,
@@ -47,7 +48,7 @@ test('invites carry the link to get the app and who to add, never a server addre
   assert.doesNotMatch(inviteMessage(null), /@/);
 });
 
-test('invites use one link for every phone, not a store or beta link that can go out of date', () => {
-  assert.equal(new URL(GET_APP).protocol, 'https:');
-  assert.doesNotMatch(inviteMessage('josh_1'), /testflight|play\.google|apps\.apple/);
+test('until launch, every invite gives the TestFlight link and nothing else to tap', () => {
+  assert.equal(GET_APP, TESTFLIGHT);
+  assert.deepEqual(inviteMessage('josh_1').match(/https?:\/\/\S+/g), ['https://testflight.apple.com/join/CtNGVHmZ']);
 });

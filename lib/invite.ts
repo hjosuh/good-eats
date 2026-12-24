@@ -2,10 +2,15 @@ const USERNAME = /^[a-z0-9_]{3,24}$/;
 const INVITE_PATH = /^(?:[a-z][a-z0-9+.-]*:)?\/*invite(?:\/([^/?#]*))?\/?(?:[?#].*)?$/i;
 
 /**
- * The page friends get the app from, on iPhone and Android. It lives in hourzn/good-eats-policy (get/index.html) and
- * holds the actual links, so launch day is a change to that page, with nothing to update in the app.
+ * The page friends can get the app from on iPhone and Android. It lives in hourzn/good-eats-policy (get/index.html) and
+ * holds the actual links.
  */
-export const GET_APP = 'https://hourzn.github.io/good-eats-policy/get/';
+export const DOWNLOAD_PAGE = 'https://hourzn.github.io/good-eats-policy/get/';
+/** The public TestFlight link. It only works on iPhones. */
+export const TESTFLIGHT = 'https://testflight.apple.com/join/CtNGVHmZ';
+
+/** The link every invite shares or copies. On launch day, change this to DOWNLOAD_PAGE and send an update. */
+export const GET_APP = TESTFLIGHT;
 
 /** True for `goodeats://invite/<username>` (and the bare `/invite/<username>` path). */
 export function isInviteUrl(url: string): boolean {
