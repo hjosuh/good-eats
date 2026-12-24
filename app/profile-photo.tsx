@@ -1,23 +1,44 @@
-import { useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
+import { CutoutEngine } from '@/components/CutoutEngine';
 import { ErrorLine, StackHeader } from '@/components/recs/kit';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
+import { Segmented } from '@/components/ui/Segmented';
 import { Sheet } from '@/components/ui/Sheet';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { motion, space, type } from '@/constants/theme';
-import { clearAvatar, setAvatar } from '@/lib/avatars';
+import { motion, space, storyInks, type } from '@/constants/theme';
+import { clearAvatar, photoForCutout, popWebp, setAvatar } from '@/lib/avatars';
 import { errorText } from '@/lib/copy';
+import { POP_RATIO, type CutoutJob, type CutoutProblem, type CutoutReply } from '@/lib/cutoutPage';
 import { buzz } from '@/lib/haptics';
 import { homeRoute, setWelcoming } from '@/lib/invite';
 import { pickProfilePhoto, type PhotoSource } from '@/lib/pickProfilePhoto';
+import { writePicture } from '@/lib/writePicture';
+
+type Look = 'pop' | 'regular';
+type Cutout = { status: 'working' } | { status: 'none'; why: CutoutProblem } | { status: 'done'; pop: string; flat: string };
+
+const LOOKS: { value: Look; label: string }[] = [
+  { value: 'pop', label: 'pop out' },
+  { value: 'regular', label: 'regular' },
+];
+
+const NO_CUTOUT: Record<CutoutProblem, string> = {
+  nobody: 'we couldn’t find a face to cut out, so this one stays regular.',
+  cropped: 'to pop out, choose a photo with some space above your head.',
+  failed: 'the pop out didn’t load this time, so this one stays regular.',
+};
+
+/** Long enough for the models to download on a slow connection the first time. */
+const CUTOUT_MAX_MS = 30_000;
 
 const SOURCES = [
   { source: 'camera', label: 'take a photo', ios: 'camera', md: 'photo_camera' },
@@ -37,12 +58,28 @@ export default function ProfilePhotoScreen() {
   const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef<PhotoSource | null>(null);
+  const [look, setLook] = useState<Look>('pop');
+  const [cutout, setCutout] = useState<Cutout | null>(null);
+  const [job, setJob] = useState<CutoutJob | null>(null);
+  // The engine starts loading when they go to choose a photo, and stays for the next one.
+  const [engine, setEngine] = useState(false);
+  const jobId = useRef(0);
+  const broken = useRef(false);
+
+  const working = cutout?.status === 'working';
+  useEffect(() => {
+    if (!working) return;
+    const timer = setTimeout(() => noCutout('failed'), CUTOUT_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [working, picked]);
 
   if (!loading && !user) return <Redirect href="/(auth)/login" />;
 
   const path = profile?.avatar_url ?? null;
   const name = profile?.display_name || profile?.username || '?';
   const hasPhoto = Boolean(picked || path);
+  const popped = look === 'pop' && cutout?.status === 'done' ? cutout : null;
+  const waiting = look === 'pop' && working;
   const size = Math.round(Math.min(window.width * 0.64, window.height * 0.34, 300));
 
   function leave() {
@@ -54,9 +91,60 @@ export default function ProfilePhotoScreen() {
     else router.replace('/(tabs)/profile');
   }
 
+  function noCutout(why: CutoutProblem) {
+    // Anything still on its way is for a photo we've given up on.
+    jobId.current += 1;
+    setCutout({ status: 'none', why });
+  }
+
+  async function startCutout(uri: string) {
+    const id = ++jobId.current;
+    if (broken.current) {
+      setCutout({ status: 'none', why: 'failed' });
+      return;
+    }
+    setCutout({ status: 'working' });
+    try {
+      const photo = await photoForCutout(uri);
+      if (id === jobId.current) setJob({ id, photo, disc: storyInks.butter.bg });
+    } catch {
+      if (id === jobId.current) noCutout('failed');
+    }
+  }
+
+  async function onCutout(reply: CutoutReply) {
+    if (reply.type === 'ready') return;
+    if (reply.type === 'problem') {
+      if (reply.detail) console.warn('Photo cutout:', reply.detail);
+      if (reply.id === null) {
+        broken.current = true;
+        setEngine(false);
+        if (working) noCutout('failed');
+      } else if (reply.id === jobId.current) noCutout(reply.why);
+      return;
+    }
+    const { id } = reply;
+    if (id !== jobId.current) return;
+    try {
+      const [png, flat] = await Promise.all([
+        writePicture(reply.pop, `avatar-pop-${id}.png`),
+        writePicture(reply.flat, `avatar-flat-${id}.jpg`),
+      ]);
+      // Shown exactly as it will be uploaded.
+      const pop = await popWebp(png);
+      if (id !== jobId.current) return;
+      setCutout({ status: 'done', pop, flat });
+      if (look === 'pop') buzz.pop();
+    } catch {
+      if (id === jobId.current) noCutout('failed');
+    }
+  }
+
   function choose() {
     buzz.tick();
     setError(null);
+    broken.current = false;
+    setEngine(true);
     setChoosing(true);
   }
 
@@ -69,7 +157,7 @@ export default function ProfilePhotoScreen() {
       const uri = await pickProfilePhoto(source);
       if (!uri) return;
       setPicked(uri);
-      buzz.pop();
+      startCutout(uri);
     } catch (err) {
       buzz.error();
       setError(errorText(err, 'could not open that photo.'));
@@ -85,7 +173,7 @@ export default function ProfilePhotoScreen() {
     setBusy('save');
     setError(null);
     try {
-      patchProfile({ avatar_url: await setAvatar(user.id, picked, path) });
+      patchProfile({ avatar_url: await setAvatar(user.id, popped ? { uri: popped.flat, pop: popped.pop } : { uri: picked }, path) });
       buzz.success();
       leave();
     } catch (err) {
@@ -132,7 +220,20 @@ export default function ProfilePhotoScreen() {
           onPress={choose}
           style={{ width: size, height: size }}
         >
-          {picked ? (
+          {popped ? (
+            <Animated.View
+              key={popped.pop}
+              entering={ZoomIn.springify().damping(13).stiffness(190)}
+              style={[styles.pop, { width: size, height: size * POP_RATIO }]}
+            >
+              <Image
+                source={{ uri: popped.pop }}
+                style={StyleSheet.absoluteFill}
+                contentFit="contain"
+                accessibilityIgnoresInvertColors
+              />
+            </Animated.View>
+          ) : picked ? (
             <Animated.View
               key={picked}
               entering={ZoomIn.duration(motion.enter)}
@@ -144,6 +245,11 @@ export default function ProfilePhotoScreen() {
                 contentFit="cover"
                 accessibilityIgnoresInvertColors
               />
+              {waiting ? (
+                <View style={styles.waiting}>
+                  <ActivityIndicator color="#fff" size="large" />
+                </View>
+              ) : null}
             </Animated.View>
           ) : path ? (
             <Avatar name={name} path={path} size={size} />
@@ -155,11 +261,21 @@ export default function ProfilePhotoScreen() {
         </PressableScale>
       </View>
 
+      {picked ? (
+        cutout?.status === 'none' ? (
+          <Text accessibilityRole="alert" style={styles.note}>
+            {NO_CUTOUT[cutout.why]}
+          </Text>
+        ) : (
+          <Segmented options={LOOKS} value={look} onChange={setLook} />
+        )
+      ) : null}
+
       <ErrorLine text={error} />
 
       <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.actions}>
         {picked || (welcome && path) ? (
-          <Button label={welcome ? 'continue' : 'save photo'} loading={busy === 'save'} onPress={save} />
+          <Button label={welcome ? 'continue' : 'save photo'} loading={busy === 'save'} disabled={waiting} onPress={save} />
         ) : null}
         <Button
           label={hasPhoto ? 'replace photo' : 'add a photo'}
@@ -174,6 +290,8 @@ export default function ProfilePhotoScreen() {
           <Button label="remove photo" variant="danger" loading={busy === 'remove'} disabled={busy !== null} onPress={remove} />
         ) : null}
       </Animated.View>
+
+      {engine ? <CutoutEngine job={job} onReply={onCutout} /> : null}
 
       <Sheet open={choosing} onClose={() => setChoosing(false)} onClosed={pick}>
         <Text style={styles.sheetTitle}>{hasPhoto ? 'replace photo' : 'add a photo'}</Text>
@@ -226,6 +344,22 @@ const useStyles = makeStyles((c) => ({
     ...StyleSheet.absoluteFill,
     overflow: 'hidden',
     backgroundColor: c.fill,
+  },
+  pop: {
+    position: 'absolute',
+    left: 0,
+    bottom: 0,
+  },
+  waiting: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  note: {
+    ...type.meta,
+    color: c.textMuted,
+    textAlign: 'center',
   },
   empty: {
     ...StyleSheet.absoluteFill,

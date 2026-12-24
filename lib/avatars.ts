@@ -1,5 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { popPath } from '@/lib/avatarPaths';
 import { readBytes } from '@/lib/readBytes';
 import { supabase } from '@/lib/supabase';
 
@@ -28,14 +29,37 @@ async function squareJpeg(uri: string) {
   return saved.uri;
 }
 
+/** A small JPEG of the picked photo for the cutout page, as a `data:` address. */
+export async function photoForCutout(uri: string) {
+  const loaded = await ImageManipulator.manipulate(uri).renderAsync();
+  const ctx = ImageManipulator.manipulate(loaded);
+  if (Math.max(loaded.width, loaded.height) > 1024) {
+    ctx.resize(loaded.width >= loaded.height ? { width: 1024 } : { height: 1024 });
+  }
+  const image = await ctx.renderAsync();
+  loaded.release();
+  const saved = await image.saveAsync({ compress: 0.9, format: SaveFormat.JPEG, base64: true });
+  return `data:image/jpeg;base64,${saved.base64}`;
+}
+
+/** WebP keeps the see-through background at about a tenth of the PNG's size. */
+export async function popWebp(uri: string) {
+  const image = await ImageManipulator.manipulate(uri).renderAsync();
+  return (await image.saveAsync({ compress: 0.85, format: SaveFormat.WEBP })).uri;
+}
+
 async function removeFile(path: string) {
-  const { error } = await supabase.storage.from(BUCKET).remove([path]);
+  const pop = popPath(path);
+  const { error } = await supabase.storage.from(BUCKET).remove(pop ? [path, pop] : [path]);
   if (error) console.warn('Could not remove old profile photo:', error.message);
 }
 
-/** Center-crops to a square, uploads, points the profile at it, then deletes the previous file. */
-export async function setAvatar(userId: string, uri: string, previous?: string | null) {
-  const path = `${userId}/${Crypto.randomUUID()}.jpg`;
+/** A regular photo, or a pop-out with the plain square that stands in for it at small sizes. */
+export type NewAvatar = { uri: string; pop?: string };
+
+/** Center-crops to a square, uploads, points the profile at it, then deletes the previous files. */
+export async function setAvatar(userId: string, { uri, pop }: NewAvatar, previous?: string | null) {
+  const path = `${userId}/${Crypto.randomUUID()}${pop ? '-pop' : ''}.jpg`;
   const body = await readBytes(await squareJpeg(uri));
   const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, body, {
     contentType: 'image/jpeg',
@@ -43,6 +67,17 @@ export async function setAvatar(userId: string, uri: string, previous?: string |
     upsert: false,
   });
   if (uploadError) throw uploadError;
+  if (pop) {
+    const { error: popError } = await supabase.storage.from(BUCKET).upload(popPath(path)!, await readBytes(pop), {
+      contentType: 'image/webp',
+      cacheControl: '31536000',
+      upsert: false,
+    });
+    if (popError) {
+      await removeFile(path);
+      throw popError;
+    }
+  }
 
   const { error } = await supabase.from('profiles').update({ avatar_url: path }).eq('id', userId);
   if (error) {
