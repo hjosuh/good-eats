@@ -131,8 +131,8 @@ export default function FindFriendsScreen() {
             <Icon ios="person.2.fill" md="group" size={22} color={colors.accent} />
           </View>
           <Text style={styles.body}>
-            your contacts stay on your phone. good eats scrambles each number before checking it, and keeps none of
-            them.
+            your phone scrambles each number, then sends only the scrambled versions to good eats to look for matches.
+            names are never sent, and we don’t keep any of it.
           </Text>
           {denied ? (
             <Text style={styles.muted}>

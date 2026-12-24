@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
+import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts } from '@/constants/theme';
 import { unreadActivity } from '@/lib/activity';
@@ -12,10 +13,14 @@ import { buzz } from '@/lib/haptics';
 export function ActivityBell() {
   const styles = useStyles();
   const { colors } = useTheme();
+  const { user } = useAuth();
+  const userId = user?.id;
   const [unread, setUnread] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
+      // The feed is mounted for a moment before sign-in opens over it.
+      if (!userId) return;
       let alive = true;
       unreadActivity().then(
         (n) => alive && setUnread(n),
@@ -24,7 +29,7 @@ export function ActivityBell() {
       return () => {
         alive = false;
       };
-    }, [])
+    }, [userId])
   );
 
   const label = unread ? `activity, ${unread} new` : 'activity';
