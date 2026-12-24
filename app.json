@@ -43,6 +43,10 @@
         "android.permission.VIBRATE",
         "android.permission.READ_CONTACTS"
       ],
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "predictiveBackGestureEnabled": false,
       "package": "com.hjosuh.goodeats"
     },
@@ -55,7 +59,12 @@
       "expo-router",
       "expo-apple-authentication",
       "expo-web-browser",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       [
         "expo-camera",
         {
