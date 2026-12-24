@@ -412,7 +412,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
   foodies for a plate from each, take bites out of your favorite cuisine, swipe through the year, and slice a plate in two for
   your food personality, what makes you it, and what someone like that is like. It ends on a card in four designs (receipt, menu, photo, bento). Tap to move, hold
   to pause, share any slide as an image; slides with nothing to say are skipped, and a missing photo leaves plain color.
-  It has no music: Apple doesn't allow song previews behind photos (guideline 5.2.5). **Months** has one shareable card a month. Only years and months with plates are offered
+  It has no music: Apple doesn't allow song previews behind photos (guideline 5.2.5). **Months** has one shareable card a month, the size of a phone story: your best plate, a calendar with a photo on each day you posted (tap one to make it the cover), and what stood out. Quiet months show larger photos instead of a calendar. Only years and months with plates are offered
 - Weekly digest — a Sunday push with your circle's week: plates, new spots, top-rated spot
 - Reports queue — app admins see Settings → admin → reports queue: open reports grouped by what was reported,
   with a preview, and **dismiss** or **remove**

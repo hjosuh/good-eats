@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,6 +9,33 @@ import { fonts, imageFade, storyInks, storyProps, type StoryInk } from '@/consta
 import { signedSource } from '@/lib/imageSource';
 import type { StoryPhoto } from '@/lib/wrapped';
 
+/** How long a photo takes to fade in. */
+const FADE_MS = 260;
+/** A photo that hasn't come by now isn't worth holding a share for. */
+const PHOTOS_MAX_MS = 4000;
+
+export type PhotoWatch = { start: (photo: object) => void; done: (photo: object) => void };
+
+/** Knows when every photo given `watch` is fully on screen, so a picture of them has no gaps. */
+export function usePhotosSettled(): { watch: PhotoWatch; settled: () => Promise<void> } {
+  const loading = useRef(new Set<object>());
+  const lastAt = useRef(0);
+  const watch = useRef<PhotoWatch>({
+    start: (photo) => loading.current.add(photo),
+    done: (photo) => {
+      if (loading.current.delete(photo)) lastAt.current = Date.now();
+    },
+  }).current;
+  const settled = useCallback(async () => {
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const giveUpAt = Date.now() + PHOTOS_MAX_MS;
+    while (loading.current.size && Date.now() < giveUpAt) await wait(50);
+    const fading = lastAt.current + FADE_MS + 40 - Date.now();
+    if (fading > 0) await wait(fading);
+  }, []);
+  return { watch, settled };
+}
+
 /**
  * Someone's own photo, filling whatever shape `style` gives it. Without one it's a plain block of color, with `word`
  * set large on it if there's something to say.
@@ -18,6 +45,7 @@ export function Photo({
   small,
   ink,
   word,
+  watch,
   style,
   children,
 }: {
@@ -26,18 +54,28 @@ export function Photo({
   small?: boolean;
   ink: StoryInk;
   word?: string;
+  watch?: PhotoWatch;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
 }) {
+  const url = photo ? (small ? photo.small : photo.url) : null;
+  const self = useRef({}).current;
+  useEffect(() => {
+    if (!url || !watch) return;
+    watch.start(self);
+    return () => watch.done(self);
+  }, [url, watch, self]);
   return (
     <View style={[styles.clip, { backgroundColor: photo ? storyInks.photo.bg : ink.shape }, style]}>
-      {photo ? (
+      {url ? (
         <Image
           {...decorative}
-          source={signedSource(small ? photo.small : photo.url)}
+          source={signedSource(url)}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
-          transition={imageFade(260)}
+          transition={imageFade(FADE_MS)}
+          onDisplay={() => watch?.done(self)}
+          onError={() => watch?.done(self)}
         />
       ) : word ? (
         <View {...decorative} style={styles.wordRoom}>
@@ -126,7 +164,15 @@ function Bite({ x, y, r, toMiddle, color }: { x: number; y: number; r: number; t
   const round = (key: number | string, cx: number, cy: number, radius: number) => (
     <View
       key={key}
-      style={{ position: 'absolute', left: cx - radius, top: cy - radius, width: radius * 2, height: radius * 2, borderRadius: radius, backgroundColor: color }}
+      style={{
+        position: 'absolute',
+        left: cx - radius,
+        top: cy - radius,
+        width: radius * 2,
+        height: radius * 2,
+        borderRadius: radius,
+        backgroundColor: color,
+      }}
     />
   );
   return (
@@ -166,7 +212,17 @@ export function TornEdge({ width, top }: { width: number; top?: boolean }) {
 }
 
 /** Scales a card drawn at one size to the room there is, so its layout is the same on every phone. */
-export function Fit({ width, height, room, children }: { width: number; height: number; room: { width: number; height: number }; children: ReactNode }) {
+export function Fit({
+  width,
+  height,
+  room,
+  children,
+}: {
+  width: number;
+  height: number;
+  room: { width: number; height: number };
+  children: ReactNode;
+}) {
   const scale = Math.min(room.width / width, room.height / height, 1.3);
   return (
     <View style={{ width: width * scale, height: height * scale }}>

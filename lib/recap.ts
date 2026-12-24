@@ -134,6 +134,18 @@ export function postedPeriods(days: string[], kind: RecapKind): { period: RecapP
   return [...counts].sort(([a], [b]) => (a < b ? 1 : -1)).map(([start, plates]) => ({ period: recapPeriod(kind, start), plates }));
 }
 
+/** A month's weeks as a calendar lays them out, Sunday first. Days outside the month are null. */
+export function monthWeeks(period: RecapPeriod): (number | null)[][] {
+  const first = new Date(`${period.start}T12:00:00Z`).getUTCDay();
+  const last = daysBetween(period.start, period.end);
+  return Array.from({ length: Math.ceil((first + last) / 7) }, (_, week) =>
+    Array.from({ length: 7 }, (_, weekday) => {
+      const day = week * 7 + weekday - first + 1;
+      return day >= 1 && day <= last ? day : null;
+    })
+  );
+}
+
 /** A period's name on a chip: "december", or "dec 2025" once it's not this year's. */
 export function shortPeriodLabel(period: RecapPeriod, today: string): string {
   const year = period.start.slice(0, 4);
