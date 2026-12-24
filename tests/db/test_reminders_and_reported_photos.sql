@@ -2,6 +2,8 @@
 reset role;
 create temp table saved_friendships_reminders as select * from public.friendships;
 delete from public.friendships;
+delete from private.foodie_request_log;
+delete from private.alert_log;
 delete from net.calls;
 insert into public.push_tokens (user_id, token, platform) values
   ('b0000000-0000-4000-8000-000000000002', 'ExponentPushToken[ben-reminder]', 'ios');
