@@ -155,8 +155,8 @@ async function cut(job){
   scene(f,photo,cx,top,FLAT/2,y,s);
   return{pop:pop.toDataURL('image/png'),flat:flat.toDataURL('image/jpeg',0.88)};
 }
-// The live camera. Rougher than a finished cutout, so it keeps up.
-const LIVE=480;
+// The live camera. Rougher than a finished cutout, so it keeps up: the models get a small copy of each frame.
+const LIVE=480,SMALL=0.54;
 let turn=0,stream=null,video=null,at=null;
 function dark(){turn++;if(stream)for(const t of stream.getTracks())t.stop();stream=null;at=null;if(video){video.srcObject=null;video.remove();video=null;}document.querySelector('canvas')?.remove();}
 async function live(want){
@@ -174,6 +174,7 @@ async function live(want){
 function watch(mine,flip){
   const v=video,k=LIVE/Math.max(v.videoWidth,v.videoHeight),w=Math.round(v.videoWidth*k),h=Math.round(v.videoHeight*k);
   const photo=canvas(w,h),pc=photo.getContext('2d',{willReadFrequently:true}),person=canvas(w,h),qc=person.getContext('2d');
+  const small=canvas(Math.round(w*SMALL),Math.round(h*SMALL)),sc=small.getContext('2d',{willReadFrequently:true});
   const out=canvas(POP,TALL),c=out.getContext('2d');document.body.append(out);
   let cutout=null,cc,pixels,face=null,g=null,n=0,missing=0,told=null,same=0,last=null;
   function tell(view){same=view===last?same+1:0;last=view;if(view!==told&&(told===null||same>4)){told=view;send({type:'live',view});}}
@@ -183,11 +184,14 @@ function watch(mine,flip){
     if(v.readyState<2)return;
     // Selfies are shown, and kept, the way a mirror would.
     pc.save();if(flip){pc.translate(w,0);pc.scale(-1,1);}pc.drawImage(v,0,0,w,h);pc.restore();
-    if(n++%3===0){const seen=faces.detect(photo).detections.map(d=>d.boundingBox).sort((a,b)=>b.height-a.height)[0];if(seen){face=seen;missing=0;}else if(++missing>3){face=null;g=null;}}
+    sc.drawImage(photo,0,0,small.width,small.height);
+    // Once a face is found it only needs checking on now and then.
+    if(n++%(face&&!missing?8:3)===0){const seen=faces.detect(small).detections.map(d=>d.boundingBox).sort((a,b)=>b.height-a.height)[0];
+      if(seen){face={originX:seen.originX/SMALL,originY:seen.originY/SMALL,width:seen.width/SMALL,height:seen.height/SMALL};missing=0;}else if(++missing>3){face=null;g=null;}}
     c.clearRect(0,0,POP,TALL);
     let view='nobody';
     if(face){
-      const res=segmenter.segment(photo),m=res.confidenceMasks[res.confidenceMasks.length-1],mw=m.width,mh=m.height,raw=m.getAsFloat32Array();
+      const res=segmenter.segment(small),m=res.confidenceMasks[res.confidenceMasks.length-1],mw=m.width,mh=m.height,raw=m.getAsFloat32Array();
       if(!cutout){cutout=canvas(mw,mh);cc=cutout.getContext('2d');pixels=cc.createImageData(mw,mh);}
       for(let i=0;i<mw*mh;i++){const a=(raw[i]-0.3)/0.5;pixels.data[i*4+3]=a<=0?0:a>=1?255:a*a*(3-2*a)*255;}
       const next=frameUp(raw,mw,mh,face,w/mw,h/mh);res.close();
