@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { CutoutEngine } from '@/components/CutoutEngine';
 import { ErrorLine, StackHeader } from '@/components/recs/kit';
@@ -50,6 +50,7 @@ export default function ProfilePhotoScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const window = useWindowDimensions();
+  const navigation = useNavigation();
   const { user, profile, loading, patchProfile } = useAuth();
   const welcome = useLocalSearchParams<{ welcome?: string }>().welcome === '1';
   // Chosen but not uploaded yet, so they can look at it and swap it first.
@@ -175,7 +176,8 @@ export default function ProfilePhotoScreen() {
     try {
       patchProfile({ avatar_url: await setAvatar(user.id, popped ? { uri: popped.flat, pop: popped.pop } : { uri: picked }, path) });
       buzz.success();
-      leave();
+      // They may have gone back while it was uploading.
+      if (navigation.isFocused()) leave();
     } catch (err) {
       buzz.error();
       setError(errorText(err, 'could not save your photo. try again.'));
@@ -201,7 +203,7 @@ export default function ProfilePhotoScreen() {
   }
 
   return (
-    <Screen contentStyle={styles.content}>
+    <Screen scroll contentStyle={styles.content}>
       {welcome ? (
         <View style={styles.welcome}>
           <Text style={styles.title}>add a photo of you</Text>
@@ -211,7 +213,7 @@ export default function ProfilePhotoScreen() {
         <StackHeader title="profile photo" subtitle="your circle sees it on your plates, comments, and reactions." />
       )}
 
-      <View style={styles.stage}>
+      <View style={[styles.stage, { minHeight: size * POP_RATIO + space.lg }]}>
         <PressableScale
           accessibilityRole="button"
           accessibilityLabel={hasPhoto ? 'replace photo' : 'add a photo'}
@@ -283,7 +285,7 @@ export default function ProfilePhotoScreen() {
           disabled={busy !== null}
           onPress={choose}
         />
-        {welcome && (!hasPhoto || error) ? (
+        {welcome ? (
           <Button label="skip for now" variant="plain" disabled={busy !== null} onPress={leave} />
         ) : null}
         {!welcome && path && !picked ? (
