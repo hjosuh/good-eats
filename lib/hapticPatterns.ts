@@ -17,6 +17,15 @@ export const CELEBRATE: readonly Beat[] = [
   [260, 'success'],
 ];
 
+/** A knife through something: it bites, there's a breath, then the two halves come apart. Timed to the wrapped's slice. */
+export const SLICE: readonly Beat[] = [
+  [0, 'tick'],
+  [60, 'tick'],
+  [130, 'pop'],
+  [430, 'tap'],
+  [640, 'success'],
+];
+
 /** Plays each beat at its time. Call what it returns to drop the ones still to come. */
 export function playBeats(beats: readonly Beat[], fire: (touch: Touch) => void): () => void {
   const timers: ReturnType<typeof setTimeout>[] = [];

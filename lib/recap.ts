@@ -131,9 +131,7 @@ export function buildRecap(plates: RecapPlate[], period: RecapPeriod, earlierSpo
 export function postedPeriods(days: string[], kind: RecapKind): { period: RecapPeriod; plates: number }[] {
   const counts = new Map<string, number>();
   for (const day of days) bump(counts, recapPeriod(kind, day).start);
-  return [...counts]
-    .sort(([a], [b]) => (a < b ? 1 : -1))
-    .map(([start, plates]) => ({ period: recapPeriod(kind, start), plates }));
+  return [...counts].sort(([a], [b]) => (a < b ? 1 : -1)).map(([start, plates]) => ({ period: recapPeriod(kind, start), plates }));
 }
 
 /** A period's name on a chip: "december", or "dec 2025" once it's not this year's. */
@@ -155,6 +153,36 @@ export type FoodPersonality = {
   weakness: string;
   /** Who they should eat with: another personality's title. */
   match: string;
+  profile: PersonalityProfile;
+};
+
+/** How someone like this is wired, told through how they eat. */
+export type PersonalityProfile = {
+  about: string;
+  /** Four traits, each with the habit it shows up in. */
+  traits: [name: string, note: string][];
+  /** The best and the worst of eating with them, both fondly. Short enough for one line on most phones. */
+  greenFlag: string;
+  redFlag: string;
+};
+
+/** What a profile can point to. Something is null when there isn't enough of it to say. */
+type Habits = {
+  plates: number;
+  late: number;
+  shared: number;
+  weekend: number;
+  breakfast: number;
+  spots: number;
+  newSpots: number;
+  /** Plates at the spot they went back to most; 1 when they never went back. */
+  most: number;
+  /** Names are left out when they're too long to sit in a sentence. */
+  spot: Ranked | null;
+  order: Ranked | null;
+  foodie: Ranked | null;
+  foodies: number;
+  cuisines: number;
 };
 
 /** One sliding scale of how someone eats. `value` runs from 0 (all `left`) to 1 (all `right`). */
@@ -198,6 +226,27 @@ const PERSONALITIES = {
     strength: 'knows what’s open at 1am',
     weakness: 'breakfast plans',
     match: 'the plus one',
+    profile: (h) => ({
+      about: `${h.late} of your ${h.plates} plates were late ones. you come alive when everyone else winds down, and that’s when you’re most yourself.`,
+      traits: [
+        ['spontaneous', 'a late plate is rarely a plan. you say yes first and find out what’s still open second.'],
+        ['independent', 'you eat when you’re hungry, not when the clock says to. other people’s hours are a suggestion.'],
+        [
+          'decisive',
+          h.order
+            ? `you had ${h.order.name} ${h.order.count} times. you don’t study a menu, you already know.`
+            : 'you don’t study a menu at that hour. you know what you want, and it comes with fries.',
+        ],
+        [
+          'candid',
+          h.foodie
+            ? `${h.foodie.count} plates with ${h.foodie.name}. the later it gets, the more honest the table.`
+            : 'the real talk starts around the last few fries. you’d trade any brunch for that hour.',
+        ],
+      ],
+      greenFlag: 'always down for 1am fries',
+      redFlag: '“one more stop” was four stops ago',
+    }),
   },
   plusOne: {
     title: 'the plus one',
@@ -206,6 +255,32 @@ const PERSONALITIES = {
     strength: 'gets everyone to the table',
     weakness: 'a table for one',
     match: 'the explorer',
+    profile: (h) => ({
+      about: `${h.shared} of your ${h.plates} plates were shared. the food is the excuse and the people are the point, so you order for the table and stay late.`,
+      traits: [
+        [
+          'warm',
+          h.foodies > 1
+            ? `you ate with ${h.foodies} different foodies, and there’s always room at your table for one more.`
+            : 'there’s always room for one more chair. you make people feel like the table was waiting for them.',
+        ],
+        [
+          'loyal',
+          h.foodie
+            ? `${h.foodie.count} plates with ${h.foodie.name}. once someone’s your person, they don’t eat alone.`
+            : 'once someone’s your person, you save them a seat and the last dumpling.',
+        ],
+        ['thoughtful', 'you remember who can’t do spicy and who wants the corner piece. nobody has to ask.'],
+        [
+          'agreeable',
+          h.cuisines > 2
+            ? `${h.cuisines} cuisines in one year. you go where the table wants to go, and you’re happy if they are.`
+            : 'you go where the table wants to go, and you’re happy if they are.',
+        ],
+      ],
+      greenFlag: 'already saved you a seat',
+      redFlag: 'a table for two is now for seven',
+    }),
   },
   regular: {
     title: 'the regular',
@@ -214,6 +289,24 @@ const PERSONALITIES = {
     strength: 'never needs the menu',
     weakness: 'trying the new place',
     match: 'the early bird',
+    profile: (h) => ({
+      about: h.spot
+        ? `${h.spot.count} plates at ${h.spot.name}. you found your place and kept it. you’d take one table that knows you over ten that don’t.`
+        : `one spot got ${h.most} of your ${h.plates} plates. you’d take one table that knows you over ten that don’t.`,
+      traits: [
+        [
+          'devoted',
+          h.order
+            ? `you had ${h.order.name} ${h.order.count} times and it never got old. you love things longer than most people do.`
+            : 'you don’t get bored of a good thing. you love a dish longer than most people do.',
+        ],
+        ['grounded', 'the hyped opening can wait. you don’t stand in a line when your table’s already good.'],
+        ['observant', 'you’d notice a new cook by the second bite. small changes don’t get past you.'],
+        ['dependable', 'when you pick the place, it’s good. people trust you because you don’t gamble with dinner.'],
+      ],
+      greenFlag: 'knows your order by heart, too',
+      redFlag: 'has only read one page of the menu',
+    }),
   },
   explorer: {
     title: 'the explorer',
@@ -222,6 +315,27 @@ const PERSONALITIES = {
     strength: 'finds it before the line does',
     weakness: 'picking a favorite',
     match: 'the omnivore',
+    profile: (h) => ({
+      about: `${h.newSpots} of your ${h.spots} spots were new to you. routine makes you restless, so you learn a city by eating it, one first visit at a time.`,
+      traits: [
+        [
+          'curious',
+          h.cuisines > 2
+            ? `${h.cuisines} cuisines in one year. you order the thing you can’t pronounce, then ask how it’s made.`
+            : 'you order the thing you can’t pronounce, then ask how it’s made.',
+        ],
+        ['bold', 'you’ll walk in with no reviews and no plan. a strange menu is an invitation, not a warning.'],
+        ['adaptable', 'kitchen closed? hour-long wait? you shrug, and the place next door becomes the story.'],
+        [
+          'optimistic',
+          h.most <= 2
+            ? `no spot got you more than ${h.most === 1 ? 'once' : 'twice'}. you liked them fine. you just think the next one could be even better.`
+            : 'a great meal never settles it. you’re sure the next place could be even better.',
+        ],
+      ],
+      greenFlag: '“trust me,” and it’s actually good',
+      redFlag: '“we’ve been there” counts as a no',
+    }),
   },
   earlyBird: {
     title: 'the early bird',
@@ -230,6 +344,22 @@ const PERSONALITIES = {
     strength: 'beats the brunch line',
     weakness: 'a 9pm reservation',
     match: 'the regular',
+    profile: (h) => ({
+      about: `${h.breakfast} of your ${h.plates} plates were breakfast. you like a clear head, a quiet table and first pick of the pastries, before the day gets loud.`,
+      traits: [
+        ['disciplined', 'you’re up and fed while others hit snooze. you do the good thing first, so it’s done.'],
+        ['calm', 'morning tables are quiet and so are you. you’d trade a loud dinner for that first coffee.'],
+        [
+          'practical',
+          h.spot && h.spot.count > 2
+            ? `${h.spot.count} plates at ${h.spot.name}. it works, so you don’t fix it.`
+            : 'you know what a good morning tastes like, and you don’t overcomplicate it.',
+        ],
+        ['hopeful', 'every morning is a clean plate. whatever yesterday was, eggs make it better.'],
+      ],
+      greenFlag: 'shows up with a coffee for you',
+      redFlag: 'texts you at 7am. on a sunday.',
+    }),
   },
   weekender: {
     title: 'the weekender',
@@ -238,6 +368,27 @@ const PERSONALITIES = {
     strength: 'makes brunch an event',
     weakness: 'tuesday’s lunch',
     match: 'the plus one',
+    profile: (h) => ({
+      about: `${h.weekend} of your ${h.plates} plates landed on a weekend. you save your appetite, then you really use it: long tables, second rounds, no rush.`,
+      traits: [
+        ['patient', 'you’ll wait an hour for a good table and call it part of the meal. rushing is for weekdays.'],
+        ['balanced', 'weekday food is fuel and weekend food is the reward. you know which one you’re having.'],
+        [
+          'generous',
+          h.foodie
+            ? `${h.foodie.count} plates with ${h.foodie.name}. you order for the whole table, then fight for the check.`
+            : 'you order like the whole table’s hungry, and you never count who had what.',
+        ],
+        [
+          'sentimental',
+          h.spot && h.spot.count > 2
+            ? `${h.spot.count} plates at ${h.spot.name}. twice is a habit, but more than that is a tradition.`
+            : 'do something twice and it’s a tradition. you’ll remember who sat where.',
+        ],
+      ],
+      greenFlag: 'turns brunch into a whole day',
+      redFlag: 'a “quick bite” takes three hours',
+    }),
   },
   omnivore: {
     title: 'the omnivore',
@@ -246,25 +397,80 @@ const PERSONALITIES = {
     strength: 'happy with any menu',
     weakness: 'choosing just one thing',
     match: 'the explorer',
+    profile: (h) => ({
+      about: `we looked for one habit in your ${h.plates} plates and you wouldn’t pick. any hour, any menu, any company: you meet food where it is and find the good in it.`,
+      traits: [
+        [
+          'open-minded',
+          h.cuisines > 2
+            ? `${h.cuisines} cuisines in one year. you try it first and decide later.`
+            : 'you try it first and decide later. “i don’t like that” is a last resort.',
+        ],
+        ['easygoing', '“anywhere’s fine” is usually a trap. from you it’s the truth, and everyone’s relieved.'],
+        [
+          'versatile',
+          h.spots > 2
+            ? `${h.spots} spots, and you fit in at every one: paper plates, white tablecloths, the hood of a car.`
+            : 'paper plates, white tablecloths, the hood of a car. you’re comfortable at all of them.',
+        ],
+        ['fair', 'you taste everyone’s order before you pick a favorite. then you pick three.'],
+      ],
+      greenFlag: 'eats anything, judges nothing',
+      redFlag: 'will finish your plate. guard it.',
+    }),
   },
-} satisfies Record<string, FoodPersonality>;
+} satisfies Record<string, Omit<FoodPersonality, 'profile'> & { profile: (habits: Habits) => PersonalityProfile }>;
 
 /** Below this many plates, percentages say more about luck than about how someone eats. */
 const PERSONALITY_MIN_PLATES = 5;
 
-/** The one-line read on how you ate. The first match wins, so the rarer habits come first. */
+/** The longest name that still reads well inside a sentence. */
+const NAME_MAX = 24;
+
+function habitsOf(plates: RecapPlate[], recap: Recap): Habits {
+  const count = (test: (plate: RecapPlate) => boolean) => plates.filter(test).length;
+  const foodies = rank(plates.flatMap((p) => [...new Set(p.with)]));
+  /** Worth naming once it has happened twice. */
+  const named = (top: Ranked | null | undefined) =>
+    top && top.count > 1 && top.name.length <= NAME_MAX ? { name: top.name.toLowerCase(), count: top.count } : null;
+  // The recap stands in "one spot" for a name it doesn't have.
+  const spotNamed = plates.some((p) => p.spotName && p.spotName === recap.topSpot?.name);
+  return {
+    plates: plates.length,
+    late: count((p) => p.late),
+    shared: count((p) => p.with.length > 0),
+    weekend: count(onWeekend),
+    breakfast: count((p) => p.meal === 'breakfast'),
+    spots: recap.spots,
+    newSpots: recap.newSpots,
+    most: recap.topSpot?.count ?? 1,
+    spot: spotNamed ? named(recap.topSpot) : null,
+    order: named(rank(plates.map((p) => p.dish))[0]),
+    foodie: named(foodies[0]),
+    foodies: foodies.length,
+    cuisines: rank(plates.map((p) => (p.cuisine === 'other' ? null : p.cuisine))).length,
+  };
+}
+
+/** The one-line read on how you ate, and what it says about you. */
 function foodPersonality(plates: RecapPlate[], recap: Recap): FoodPersonality | null {
+  if (plates.length < PERSONALITY_MIN_PLATES) return null;
+  const habits = habitsOf(plates, recap);
+  const { profile, ...rest } = PERSONALITIES[strongestHabit(plates, habits)];
+  return { ...rest, profile: profile(habits) };
+}
+
+/** The first match wins, so the rarer habits come first. */
+function strongestHabit(plates: RecapPlate[], habits: Habits): keyof typeof PERSONALITIES {
   const total = plates.length;
-  if (total < PERSONALITY_MIN_PLATES) return null;
-  const share = (test: (plate: RecapPlate) => boolean) => plates.filter(test).length / total;
   const located = plates.filter((p) => p.spot).length;
-  if (share((p) => p.late) >= 0.3) return PERSONALITIES.owl;
-  if (share((p) => p.with.length > 0) >= 0.5) return PERSONALITIES.plusOne;
-  if (recap.topSpot && recap.topSpot.count >= 4 && recap.topSpot.count / located >= 0.3) return PERSONALITIES.regular;
-  if (recap.newSpots >= 5 && recap.newSpots / located >= 0.6) return PERSONALITIES.explorer;
-  if (share((p) => p.meal === 'breakfast') >= 0.4) return PERSONALITIES.earlyBird;
-  if (share(onWeekend) >= 0.5) return PERSONALITIES.weekender;
-  return PERSONALITIES.omnivore;
+  if (habits.late / total >= 0.3) return 'owl';
+  if (habits.shared / total >= 0.5) return 'plusOne';
+  if (habits.most >= 4 && habits.most / located >= 0.3) return 'regular';
+  if (habits.newSpots >= 5 && habits.newSpots / located >= 0.6) return 'explorer';
+  if (habits.breakfast / total >= 0.4) return 'earlyBird';
+  if (habits.weekend / total >= 0.5) return 'weekender';
+  return 'omnivore';
 }
 
 function onWeekend(plate: RecapPlate) {
@@ -287,7 +493,7 @@ function foodTraits(plates: RecapPlate[]): FoodTrait[] {
     traits.push({ left: 'loyal', right: 'adventurous', value });
   }
   traits.push({ left: 'solo', right: 'social', value: mean((p) => (p.with.length ? 1 : 0)) });
-  traits.push({ left: 'early', right: 'late', value: mean((p) => (p.late ? 1 : LATENESS[p.meal] ?? 0.5)) });
+  traits.push({ left: 'early', right: 'late', value: mean((p) => (p.late ? 1 : (LATENESS[p.meal] ?? 0.5))) });
   // Two days in seven are the weekend, so eating the same every day lands in the middle.
   const weekend = mean((p) => (onWeekend(p) ? 1 : 0));
   const even = 2 / 7;
@@ -332,7 +538,10 @@ export function buildYearRecap(plates: RecapPlate[], period: RecapPeriod, earlie
 
   return {
     ...recap,
-    months: postedPeriods(inPeriod.map((p) => p.eaten_on), 'month')
+    months: postedPeriods(
+      inPeriod.map((p) => p.eaten_on),
+      'month'
+    )
       .reverse()
       .map((month) => ({ name: MONTHS[Number(month.period.start.slice(5, 7)) - 1], count: month.plates })),
     topSpots: [...spots.entries()]
@@ -349,18 +558,7 @@ export function buildYearRecap(plates: RecapPlate[], period: RecapPeriod, earlie
 }
 
 export type StorySlide =
-  | 'cover'
-  | 'plates'
-  | 'months'
-  | 'meal'
-  | 'spots'
-  | 'taste'
-  | 'people'
-  | 'loved'
-  | 'photos'
-  | 'personality'
-  | 'traits'
-  | 'card';
+  'cover' | 'plates' | 'months' | 'meal' | 'spots' | 'taste' | 'people' | 'loved' | 'photos' | 'personality' | 'traits' | 'profile' | 'card';
 
 /** Fewest photos worth a stack of their own. */
 export const STACK_MIN = 3;
@@ -379,6 +577,7 @@ export function storySlides(year: YearRecap, photos: { loved: boolean; stack: nu
     ['photos', photos.stack >= STACK_MIN],
     ['personality', !!year.personality],
     ['traits', !!year.personality && year.traits.length > 0],
+    ['profile', !!year.personality],
     ['card', true],
   ];
   return slides.flatMap(([slide, shown]) => (shown ? [slide] : []));

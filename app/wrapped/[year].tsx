@@ -24,6 +24,7 @@ import {
   SLIDE_WAITS,
   StorySlideView,
 } from '@/components/wrapped/StorySlides';
+import { Arrive, softly, Turning, TURN_MS } from '@/components/wrapped/motion';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useAuth } from '@/contexts/AuthContext';
@@ -39,12 +40,16 @@ import { loadYearStory, type YearStory } from '@/lib/wrapped';
 
 /** How long a slide stays up on its own. */
 const SLIDE_MS = 7000;
+/** Slides with more to read stay longer. */
+const READING_MS: Partial<Record<StorySlide, number>> = { profile: 20000 };
 
 /** Time for a slide to spread into the room the controls leave when it's shared. */
 const FRAMED_MS = 150;
 
 /** How far a finger can wander and still be tapping. */
 const TAP_SLOP = 12;
+
+type Deck = { index: number; layers: number[]; direction: 1 | -1 };
 
 function close() {
   if (router.canGoBack()) router.back();
@@ -62,7 +67,8 @@ export default function WrappedStoryScreen() {
   const [story, setStory] = useState<YearStory | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [index, setIndex] = useState(0);
+  // `layers` are the slides on screen, the last to come in on top. Ones on their way out stay until the turning stops.
+  const [{ index, layers, direction }, setAt] = useState<Deck>({ index: 0, layers: [0], direction: 1 });
   const [holding, setHolding] = useState(false);
   // Kept apart from holding: a drag takes the touch over, which ends the hold while the finger is still down.
   const [dragging, setDragging] = useState(false);
@@ -91,7 +97,10 @@ export default function WrappedStoryScreen() {
         const photos = [cover, ...stack.slice(0, 6), ...months, ...Object.values(meals), ...spots, taste, ...people, ...stack];
         prefetchPhotos([...photos.map((photo) => photo?.url), ...[...months, ...spots, cover].map((photo) => photo?.small)]);
         setStory(loaded);
-        if (startAtCard) setIndex(slidesOf(loaded).length - 1);
+        if (startAtCard) {
+          const end = slidesOf(loaded).length - 1;
+          setAt({ index: end, layers: [end], direction: 1 });
+        }
       })
       .catch((err) => {
         if (alive) setError(errorText(err, 'could not build your wrapped.'));
@@ -125,20 +134,32 @@ export default function WrappedStoryScreen() {
     return () => sub.remove();
   }, []);
 
-  const go = useCallback(
-    (step: -1 | 1) => setIndex((i) => Math.max(0, Math.min(slides.length - 1, i + step))),
-    [slides.length]
-  );
-  const progress = useStoryTimer({
+  const turnTo = useCallback((to: (index: number) => number) => {
+    setAt((at) => {
+      const next = to(at.index);
+      if (next === at.index) return at;
+      // Turning back to a slide that's still leaving brings that one back, from wherever it got to.
+      const layers = at.layers.includes(next) ? at.layers : [...at.layers, next];
+      return { index: next, layers, direction: next > at.index ? 1 : -1 };
+    });
+  }, []);
+  const go = useCallback((step: -1 | 1) => turnTo((i) => Math.max(0, Math.min(slides.length - 1, i + step))), [turnTo, slides.length]);
+  useEffect(() => {
+    if (layers.length === 1) return;
+    const timer = setTimeout(() => setAt((at) => ({ ...at, layers: [at.index] })), TURN_MS + 60);
+    return () => clearTimeout(timer);
+  }, [index, layers]);
+  const position = useStoryTimer({
     index,
     touches,
+    length: (slide && READING_MS[slide]) ?? SLIDE_MS,
     running: !!slide && !last && !waiting && active && !holding && !dragging && !sharing && !error,
     onDone: () => go(1),
   });
 
   function replay() {
     setRevealed([]);
-    setIndex(0);
+    turnTo(() => 0);
   }
 
   async function share() {
@@ -197,19 +218,28 @@ export default function WrappedStoryScreen() {
               onTouchEnd={() => setHolding(false)}
               onTouchCancel={() => setHolding(false)}
             >
-              <StorySlideView
-                key={slide}
-                slide={slide}
-                story={story}
-                year={year}
-                soFar={year === today.slice(0, 4) && today.slice(5, 7) !== '12'}
-                name={name}
-                revealed={open}
-                onTouch={touch}
-                onDrag={setDragging}
-                card={card}
-                framed={sharing}
-              />
+              {layers.map((at, layer) => {
+                const key = slides[at];
+                const leaving = at !== index;
+                // One lying over the slide that's coming back has to clear the screen. The rest are covered.
+                const away = layer > layers.indexOf(index) ? 1 : 0.3;
+                return (
+                  <Turning key={key} leaving={leaving} from={layers.length === 1 ? 0 : direction} to={Math.sign(at - index) * away}>
+                    <StorySlideView
+                      slide={key}
+                      story={story}
+                      year={year}
+                      soFar={year === today.slice(0, 4) && today.slice(5, 7) !== '12'}
+                      name={name}
+                      revealed={revealed.includes(key)}
+                      onTouch={touch}
+                      onDrag={setDragging}
+                      card={card}
+                      framed={sharing && !leaving}
+                    />
+                  </Turning>
+                );
+              })}
             </View>
           </Pressable>
         </>
@@ -237,11 +267,14 @@ export default function WrappedStoryScreen() {
           accessible={slides.length > 0}
           accessibilityRole="adjustable"
           accessibilityLabel={`slide ${index + 1} of ${slides.length}`}
-          accessibilityActions={[{ name: 'increment', label: 'next slide' }, { name: 'decrement', label: 'previous slide' }]}
+          accessibilityActions={[
+            { name: 'increment', label: 'next slide' },
+            { name: 'decrement', label: 'previous slide' },
+          ]}
           onAccessibilityAction={(e) => go(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
         >
           {slides.map((key, i) => (
-            <Bar key={key} state={i < index || (last && i === index) ? 'done' : i === index ? 'now' : 'next'} progress={progress} ink={ink} />
+            <Bar key={key} index={i} full={last} position={position} ink={ink} />
           ))}
         </View>
         <View pointerEvents="box-none" style={styles.corner}>
@@ -286,7 +319,9 @@ export default function WrappedStoryScreen() {
               ))}
             </View>
           ) : SLIDE_HINT[slide] && !open && (slide !== 'plates' || story?.stack.length) ? (
-            <Text style={[styles.hint, { color: ink.soft }]}>{SLIDE_HINT[slide]}</Text>
+            <Arrive key={slide} delay={900} dy={6}>
+              <Text style={[styles.hint, { color: ink.soft }]}>{SLIDE_HINT[slide]}</Text>
+            </Arrive>
           ) : (
             <View style={styles.hintSpace} />
           )}
@@ -306,11 +341,25 @@ function slidesOf(story: YearStory) {
 
 /**
  * Runs one slide's clock. Pausing keeps the time already spent, playing with the slide starts it over, and with motion reduced nothing moves on by itself.
- * The clock decides when to advance; the shared value only draws the bar.
+ * The clock decides when to advance. The shared value only draws the bars: the slide's number plus how much of it has
+ * passed, so one slide ending and the next one starting are the same place.
  */
-function useStoryTimer({ index, touches, running, onDone }: { index: number; touches: number; running: boolean; onDone: () => void }) {
+function useStoryTimer({
+  index,
+  touches,
+  length,
+  running,
+  onDone,
+}: {
+  index: number;
+  touches: number;
+  /** How long this slide stays up, in milliseconds. */
+  length: number;
+  running: boolean;
+  onDone: () => void;
+}) {
   const still = useReducedMotion();
-  const progress = useSharedValue(0);
+  const position = useSharedValue(index);
   const spent = useRef({ index, touches, ms: 0 });
   const done = useRef(onDone);
   useEffect(() => {
@@ -321,39 +370,39 @@ function useStoryTimer({ index, touches, running, onDone }: { index: number; tou
     if (spent.current.index !== index || spent.current.touches !== touches) spent.current = { index, touches, ms: 0 };
     const clock = spent.current;
     if (still) {
-      progress.value = 1;
+      position.value = index + 1;
       return;
     }
     if (!running) {
-      progress.value = clock.ms / SLIDE_MS;
+      position.value = withTiming(index + clock.ms / length, { duration: 180 });
       return;
     }
-    const left = Math.max(0, SLIDE_MS - clock.ms);
+    const left = Math.max(0, length - clock.ms);
     const startedAt = Date.now();
-    progress.value = withSequence(
-      withTiming(clock.ms / SLIDE_MS, { duration: 0 }),
-      withTiming(1, { duration: left, easing: Easing.linear })
+    // Starting over runs back quickly instead of blinking empty.
+    const back = Math.min(180, left);
+    position.value = withSequence(
+      withTiming(index + clock.ms / length, { duration: back }),
+      withTiming(index + 1, { duration: left - back, easing: Easing.linear })
     );
     const timer = setTimeout(() => done.current(), left);
     return () => {
       clearTimeout(timer);
-      cancelAnimation(progress);
-      clock.ms = Math.min(SLIDE_MS, clock.ms + Date.now() - startedAt);
+      cancelAnimation(position);
+      clock.ms = Math.min(length, clock.ms + Date.now() - startedAt);
     };
-  }, [index, touches, running, still, progress]);
+  }, [index, touches, length, running, still, position]);
 
-  return progress;
+  return position;
 }
 
-function Bar({ state, progress, ink }: { state: 'done' | 'now' | 'next'; progress: SharedValue<number>; ink: StoryInk }) {
+function Bar({ index, full, position, ink }: { index: number; full: boolean; position: SharedValue<number>; ink: StoryInk }) {
   const styles = useStyles();
-  const fill = useAnimatedStyle(() => ({
-    width: `${(state === 'done' ? 1 : state === 'now' ? progress.value : 0) * 100}%`,
-  }));
+  const fill = useAnimatedStyle(() => ({ transform: [{ scaleX: full ? 1 : Math.max(0, Math.min(1, position.value - index)) }] }));
   return (
     <View style={styles.bar}>
-      <View style={[styles.barTrack, { backgroundColor: ink.text }]} />
-      <Animated.View style={[styles.barFill, { backgroundColor: ink.text }, fill]} />
+      <Animated.View style={[styles.barTrack, softly('backgroundColor'), { backgroundColor: ink.text }]} />
+      <Animated.View style={[styles.barFill, softly('backgroundColor'), { backgroundColor: ink.text }, fill]} />
     </View>
   );
 }
@@ -451,6 +500,7 @@ const useStyles = makeStyles(() => ({
   },
   barFill: {
     height: 3,
+    transformOrigin: 'left',
   },
   corner: {
     flexDirection: 'row',
