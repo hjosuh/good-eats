@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { decorative } from '@/components/tutorial/motion';
+import { Arrive, GLIDE } from '@/components/wrapped/motion';
 import { fonts, imageFade, storyInks, storyProps, type StoryInk } from '@/constants/theme';
 import { signedSource } from '@/lib/imageSource';
 import type { StoryPhoto } from '@/lib/wrapped';
@@ -35,7 +37,7 @@ export function Photo({
           source={signedSource(small ? photo.small : photo.url)}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
-          transition={imageFade(160)}
+          transition={imageFade(260)}
         />
       ) : word ? (
         <View {...decorative} style={styles.wordRoom}>
@@ -57,12 +59,12 @@ export function Backdrop({ photo, blurred }: { photo: StoryPhoto | null | undefi
       {blurred ? (
         <>
           {/* Grown a little, so the blur's soft edge stays out of sight. */}
-          <Image source={signedSource(photo.small)} style={styles.blurred} contentFit="cover" blurRadius={24} />
+          <Image source={signedSource(photo.small)} style={styles.blurred} contentFit="cover" blurRadius={24} transition={imageFade(400)} />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: storyProps.veil }]} />
         </>
       ) : (
         <>
-          <Image source={signedSource(photo.url)} style={StyleSheet.absoluteFill} contentFit="cover" />
+          <Image source={signedSource(photo.url)} style={StyleSheet.absoluteFill} contentFit="cover" transition={imageFade(260)} />
           <Shade from="top" height="24%" />
           <Shade height="58%" />
         </>
@@ -98,24 +100,44 @@ export const BITES_TO_FINISH = BITES.length + 1;
 
 /** Bites out of the photo this is laid over, `size` wide, painted in the color behind it. They run past its edges, so none of the edge is left. */
 export function Bites({ size, bites, color }: { size: number; bites: number; color: string }) {
-  const round = (key: string | number, x: number, y: number, r: number) => (
+  return (
+    <View {...decorative} pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {BITES.slice(0, bites).map(([x, y, r], i) => (
+        <Bite key={i} x={x * size} y={y * size} r={r * size} toMiddle={Math.atan2(0.5 - y, 0.5 - x)} color={color} />
+      ))}
+      {bites >= BITES_TO_FINISH ? (
+        <Arrive dy={0} duration={260} style={styles.eaten}>
+          <View style={[styles.full, { backgroundColor: color }]} />
+        </Arrive>
+      ) : null}
+    </View>
+  );
+}
+
+function Bite({ x, y, r, toMiddle, color }: { x: number; y: number; r: number; toMiddle: number; color: string }) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    p.value = withTiming(1, { duration: 260, easing: GLIDE });
+  }, [p]);
+  // It closes in from the edge of the photo rather than growing out of its middle.
+  const closing = useAnimatedStyle(() => ({
+    transform: [{ translateX: -Math.cos(toMiddle) * r * (1 - p.value) }, { translateY: -Math.sin(toMiddle) * r * (1 - p.value) }, { scale: p.value }],
+  }));
+  const round = (key: number | string, cx: number, cy: number, radius: number) => (
     <View
       key={key}
-      style={{ position: 'absolute', left: size * (x - r), top: size * (y - r), width: size * r * 2, height: size * r * 2, borderRadius: size * r, backgroundColor: color }}
+      style={{ position: 'absolute', left: cx - radius, top: cy - radius, width: radius * 2, height: radius * 2, borderRadius: radius, backgroundColor: color }}
     />
   );
   return (
-    <View {...decorative} pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {BITES.slice(0, bites).flatMap(([x, y, r], i) => [
-        round(i, x, y, r),
+    <Animated.View style={[{ position: 'absolute', left: x - r, top: y - r, width: r * 2, height: r * 2 }, closing]}>
+      {round('bite', r, r, r)}
+      {[-2, -1, 0, 1, 2].map((tooth) => {
         // Teeth marks run along the side of the bite that faces the middle.
-        ...[-2, -1, 0, 1, 2].map((tooth) => {
-          const toMiddle = Math.atan2(0.5 - y, 0.5 - x) + tooth * 0.5;
-          return round(`${i}-${tooth}`, x + Math.cos(toMiddle) * r * 0.86, y + Math.sin(toMiddle) * r * 0.86, r * 0.27);
-        }),
-      ])}
-      {bites >= BITES_TO_FINISH ? <View style={[styles.eaten, { backgroundColor: color }]} /> : null}
-    </View>
+        const at = toMiddle + tooth * 0.5;
+        return round(tooth, r + Math.cos(at) * r * 0.86, r + Math.sin(at) * r * 0.86, r * 0.27);
+      })}
+    </Animated.View>
   );
 }
 
@@ -178,6 +200,7 @@ const styles = StyleSheet.create({
   word: { fontFamily: fonts.serifMedium, fontSize: 34, lineHeight: 38, letterSpacing: -0.9, textAlign: 'center' },
   blurred: { position: 'absolute', top: -40, bottom: -40, left: -40, right: -40 },
   eaten: { position: 'absolute', top: -2, bottom: -2, left: -2, right: -2 },
+  full: { flex: 1 },
   shade: { position: 'absolute', left: 0, right: 0 },
   atTop: { top: 0 },
   atBottom: { bottom: 0 },

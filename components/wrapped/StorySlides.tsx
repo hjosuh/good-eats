@@ -1,27 +1,27 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
-  FadeIn,
-  FadeInDown,
   interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
-import { Bump, Burst, Land } from '@/components/tutorial/motion';
+import { Bump, Burst } from '@/components/tutorial/motion';
 import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useContentWidth } from '@/components/ui/Screen';
 import { Backdrop, Bites, BITES_TO_FINISH, lifted, Photo, Shade } from '@/components/wrapped/art';
 import { FinalCard, type CardDesign } from '@/components/wrapped/FinalCards';
+import { Arrive, beat, Fade, GLIDE, LIVELY, REST, softly, SWEEP, Unroll } from '@/components/wrapped/motion';
 import { fonts, gutter, maxContentWidth, radii, space, storyInks, storyProps, type, type StoryInk } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { shortDate } from '@/lib/meals';
@@ -86,8 +86,6 @@ export type SlideProps = {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 const mealName = (meal: string) => (meal === 'late night grubby' ? 'late night' : meal);
-/** Each part of a slide lands a beat after the one before it. Reanimated skips this when motion is reduced. */
-const rise = (step: number) => FadeInDown.delay(140 + step * 130).duration(480);
 
 /** One full-screen page of the yearly wrapped. Everything in it is part of the picture when the slide is shared. */
 export function StorySlideView({ slide, ...props }: SlideProps & { slide: StorySlide }) {
@@ -96,7 +94,13 @@ export function StorySlideView({ slide, ...props }: SlideProps & { slide: StoryS
 }
 
 /** A slide's color, whatever fills the screen behind it, and the brand line over its content. */
-function Page({ name, year, framed, back, children }: Pick<SlideProps, 'year' | 'framed'> & { name: StorySlide; back?: ReactNode; children?: ReactNode }) {
+function Page({
+  name,
+  year,
+  framed,
+  back,
+  children,
+}: Pick<SlideProps, 'year' | 'framed'> & { name: StorySlide; back?: ReactNode; children?: ReactNode }) {
   const styles = useInkStyles(SLIDE_INK[name]);
   const insets = useSafeAreaInsets();
   return (
@@ -131,11 +135,13 @@ function Cover(slide: SlideProps) {
   const styles = useInkStyles(SLIDE_INK.cover);
   const { height } = useWindowDimensions();
   const lid = useSharedValue(revealed ? 1 : 0);
+  const near = useSharedValue(revealed ? 1 : 0);
   useEffect(() => {
-    lid.value = revealed ? withTiming(1, { duration: 620, easing: Easing.inOut(Easing.cubic) }) : 0;
-  }, [revealed, lid]);
+    lid.value = revealed ? withTiming(1, { duration: 900, easing: SWEEP }) : 0;
+    near.value = revealed ? withTiming(1, { duration: 1500, easing: GLIDE }) : 0;
+  }, [revealed, lid, near]);
   const lifting = useAnimatedStyle(() => ({ transform: [{ translateY: -lid.value * height }] }));
-  const settling = useAnimatedStyle(() => ({ transform: [{ scale: 1.14 - lid.value * 0.14 }] }));
+  const settling = useAnimatedStyle(() => ({ transform: [{ scale: 1.14 - near.value * 0.14 }] }));
   const words = (
     <>
       <Text style={styles.lead}>
@@ -175,9 +181,9 @@ function Cover(slide: SlideProps) {
       >
         <Animated.View style={[styles.lidWords, lifting]}>{words}</Animated.View>
         {revealed ? (
-          <Animated.View entering={rise(3)} style={styles.atBottom}>
+          <Arrive delay={520} dy={28} duration={900} style={styles.atBottom}>
             {words}
-          </Animated.View>
+          </Arrive>
         ) : null}
       </PressableScale>
     </Page>
@@ -198,22 +204,21 @@ const SEATS: [x: number, y: number, size: number, tilt: number][] = [
 function Plates(slide: SlideProps) {
   const { recap, stack } = slide.story;
   const styles = useInkStyles(SLIDE_INK.plates);
-  const shown = useCountUp(recap.plates);
   const room = useSlideRoom('plates', false);
   const seats = stack.length > 3 ? SEATS.slice(0, stack.length) : [SEATS[0], SEATS[5], SEATS[1]].slice(0, stack.length);
   return (
     <Page {...slide} name="plates">
       <View pointerEvents="none" style={styles.center}>
-        <Text style={styles.giant} numberOfLines={1} adjustsFontSizeToFit accessibilityLabel={`${recap.plates}`}>
-          {shown.toLocaleString()}
-        </Text>
-        <Animated.Text entering={rise(1)} style={styles.headline}>
-          {recap.plates === 1 ? 'plate' : 'plates'}
-        </Animated.Text>
-        <Animated.Text entering={rise(3)} style={[styles.note, styles.centered]}>
-          over {plural(recap.days, 'day')}
-          {recap.spots ? ` at ${plural(recap.spots, 'spot')}` : ''}
-        </Animated.Text>
+        <CountUp to={recap.plates} style={styles.giant} />
+        <Arrive step={1}>
+          <Text style={styles.headline}>{recap.plates === 1 ? 'plate' : 'plates'}</Text>
+        </Arrive>
+        <Arrive step={3}>
+          <Text style={[styles.note, styles.centered]}>
+            over {plural(recap.days, 'day')}
+            {recap.spots ? ` at ${plural(recap.spots, 'spot')}` : ''}
+          </Text>
+        </Arrive>
       </View>
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
         {seats.map(([x, y, share, tilt], i) => {
@@ -229,13 +234,13 @@ function Plates(slide: SlideProps) {
                 transform: [{ rotate: `${tilt}deg` }],
               }}
             >
-              <Land delay={260 + i * 110} dy={-90} from={0.7}>
+              <Arrive delay={beat(1) + i * 80} dy={-36} from={1.12} duration={760}>
                 <Draggable onTouch={slide.onTouch} onDrag={slide.onDrag}>
                   <View style={[props.tile, lifted]}>
                     <Photo photo={stack[i]} ink={SLIDE_INK.plates} style={{ width: size, height: size, borderRadius: radii.xl }} />
                   </View>
                 </Draggable>
-              </Land>
+              </Arrive>
             </View>
           );
         })}
@@ -260,7 +265,7 @@ function Draggable({ children, onTouch, onDrag }: { children: ReactNode } & Pick
     onActivate: () => {
       fromX.value = x.value;
       fromY.value = y.value;
-      up.value = withSpring(1);
+      up.value = withSpring(1, REST);
       scheduleOnRN(pick);
     },
     onUpdate: (e) => {
@@ -269,9 +274,9 @@ function Draggable({ children, onTouch, onDrag }: { children: ReactNode } & Pick
     },
     onDeactivate: (e) => {
       // It slides on a little, the way a print does on a table.
-      x.value = withSpring(x.value + e.velocityX * 0.06, { damping: 16 });
-      y.value = withSpring(y.value + e.velocityY * 0.06, { damping: 16 });
-      up.value = withSpring(0);
+      x.value = withSpring(x.value + e.velocityX * 0.08, { ...REST, velocity: e.velocityX });
+      y.value = withSpring(y.value + e.velocityY * 0.08, { ...REST, velocity: e.velocityY });
+      up.value = withSpring(0, REST);
       scheduleOnRN(buzz.soft);
     },
     onFinalize: () => {
@@ -279,7 +284,7 @@ function Draggable({ children, onTouch, onDrag }: { children: ReactNode } & Pick
     },
   });
   const moving = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.value }, { translateY: y.value }, { scale: 1 + up.value * 0.1 }, { rotate: `${x.value * 0.12}deg` }],
+    transform: [{ translateX: x.value }, { translateY: y.value }, { scale: 1 + up.value * 0.08 }, { rotate: `${x.value * 0.04}deg` }],
   }));
   return (
     <GestureDetector gesture={pan}>
@@ -304,21 +309,24 @@ function Months(slide: SlideProps) {
   const ink = photo ? storyInks.photo : storyInks.teal;
   return (
     <Page {...slide} name="months">
-      <Photo
-        key={picked}
-        photo={photo}
-        ink={ink}
-        style={[styles.hero, { height: room.height * (recap.months.length > 8 ? 0.36 : 0.44) }, !photo && { backgroundColor: ink.bg }]}
-      >
-        {photo ? <Shade height="70%" /> : null}
-        <Text style={[styles.headline, styles.onHero, { color: ink.text }]}>
-          <Text style={{ color: ink.pop }}>{month.name}</Text>
-          {picked === top ? '\nwas your hungriest month' : `\n${plural(month.count, 'plate')}`}
-        </Text>
-      </Photo>
+      <Arrive step={0}>
+        <Photo
+          photo={photo}
+          ink={ink}
+          style={[styles.hero, { height: room.height * (recap.months.length > 8 ? 0.36 : 0.44) }, !photo && { backgroundColor: ink.bg }]}
+        >
+          {photo ? <Shade height="70%" /> : null}
+          <Arrive key={picked} dy={8} duration={420} style={styles.onHero}>
+            <Text style={[styles.headline, { color: ink.text }]}>
+              <Text style={{ color: ink.pop }}>{month.name}</Text>
+              {picked === top ? '\nwas your hungriest month' : `\n${plural(month.count, 'plate')}`}
+            </Text>
+          </Arrive>
+        </Photo>
+      </Arrive>
       <View style={styles.bars}>
         {recap.months.map((entry, i) => (
-          <Animated.View key={entry.name} entering={FadeIn.delay(200 + i * 60).duration(300)} style={styles.barSlot}>
+          <Arrive key={entry.name} delay={beat(2) + i * 45} dy={8} style={styles.barSlot}>
             <PressableScale
               accessibilityRole="button"
               accessibilityLabel={`${entry.name}, ${plural(entry.count, 'plate')}`}
@@ -333,21 +341,20 @@ function Months(slide: SlideProps) {
             >
               <Text style={[styles.barLabel, i === picked && styles.barPicked]}>{entry.name.slice(0, 3)}</Text>
               <View style={styles.barTrack}>
-                <Photo
-                  photo={months[i]}
-                  small
-                  ink={SLIDE_INK.months}
-                  style={[
-                    styles.bar,
-                    { width: `${Math.max(12, (entry.count / most) * 100)}%` },
-                    !months[i] && { backgroundColor: storyInks.teal.bg },
-                    i !== picked && styles.barResting,
-                  ]}
-                />
+                <Unroll delay={beat(3) + i * 45} width={room.width} style={[styles.bar, { width: `${Math.max(12, (entry.count / most) * 100)}%` }]}>
+                  <Animated.View style={[styles.flex, softly('opacity'), { opacity: i === picked ? 1 : 0.55 }]}>
+                    <Photo
+                      photo={months[i]}
+                      small
+                      ink={SLIDE_INK.months}
+                      style={[styles.flex, !months[i] && { backgroundColor: storyInks.teal.bg }]}
+                    />
+                  </Animated.View>
+                </Unroll>
               </View>
               <Text style={styles.barCount}>{entry.count}</Text>
             </PressableScale>
-          </Animated.View>
+          </Arrive>
         ))}
       </View>
     </Page>
@@ -363,20 +370,32 @@ function Meal(slide: SlideProps) {
   const [guess, setGuess] = useState<string | null>(null);
   const top = recap.topMeal;
   if (!top) return null;
-  if (!revealed) {
-    const width = (room.width - space.md) / 2;
-    const height = Math.min(width * 1.25, (room.height - 110) / 2);
-    return (
-      <Page {...slide} name="meal">
-        <Animated.Text entering={rise(0)} style={styles.headline}>
-          which meal did you post the most?
-        </Animated.Text>
+  const width = (room.width - space.md) / 2;
+  const height = Math.min(width * 1.25, (room.height - 110) / 2);
+  const right = guess === top.meal;
+  return (
+    <Page
+      {...slide}
+      name="meal"
+      back={
+        revealed && meals[top.meal] ? (
+          <Arrive dy={0} from={1.08} duration={1100} style={StyleSheet.absoluteFill}>
+            <Backdrop photo={meals[top.meal]} />
+          </Arrive>
+        ) : null
+      }
+    >
+      <Fade shown={!revealed} style={styles.question}>
+        <Arrive step={0}>
+          <Text style={styles.headline}>which meal did you post the most?</Text>
+        </Arrive>
         <View style={styles.choices}>
           {recap.mealChoices.map((meal, i) => (
-            <Land key={meal} delay={220 + i * 90}>
+            <Arrive key={meal} step={1 + i} from={0.96}>
               <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel={mealName(meal)}
+                disabled={revealed}
                 pressedScale={0.95}
                 onPress={() => {
                   setGuess(meal);
@@ -390,26 +409,29 @@ function Meal(slide: SlideProps) {
                   <Text style={styles.choiceLabel}>{mealName(meal)}</Text>
                 </Photo>
               </PressableScale>
-            </Land>
+            </Arrive>
           ))}
         </View>
-      </Page>
-    );
-  }
-  const right = guess === top.meal;
-  return (
-    <Page {...slide} name="meal" back={<Backdrop photo={meals[top.meal]} />}>
-      <View style={styles.middle}>
-        <Burst run={right ? 1 : 0} emoji={['🎉', '✨', '🎉', '✨', '🎉', '✨']} reach={room.width * 0.5} />
-      </View>
-      <View style={styles.words}>
-        <Text style={styles.lead}>{guess ? (right ? 'you know yourself. it’s' : 'close, but it’s') : 'your meal of the year'}</Text>
-        <BigWords ink={SLIDE_INK.meal} step={0} pop text={mealName(top.meal)} />
-        <Animated.Text entering={rise(2)} style={styles.note}>
-          {Math.round((top.count / recap.plates) * 100)}% of your plates
-          {recap.topWeekday ? `, and you eat biggest on ${recap.topWeekday.day}` : ''}.
-        </Animated.Text>
-      </View>
+      </Fade>
+      {revealed ? (
+        <>
+          <View style={styles.middle}>
+            <Burst run={right ? 1 : 0} emoji={['🎉', '✨', '🎉', '✨', '🎉', '✨']} reach={room.width * 0.5} />
+          </View>
+          <View style={styles.words}>
+            <Arrive delay={260}>
+              <Text style={styles.lead}>{guess ? (right ? 'you know yourself. it’s' : 'close, but it’s') : 'your meal of the year'}</Text>
+            </Arrive>
+            <BigWords ink={SLIDE_INK.meal} step={3} pop text={mealName(top.meal)} />
+            <Arrive step={5}>
+              <Text style={styles.note}>
+                {Math.round((top.count / recap.plates) * 100)}% of your plates
+                {recap.topWeekday ? `, and you eat biggest on ${recap.topWeekday.day}` : ''}.
+              </Text>
+            </Arrive>
+          </View>
+        </>
+      ) : null}
     </Page>
   );
 }
@@ -423,18 +445,18 @@ function Spots(slide: SlideProps) {
   const [picked, setPicked] = useState(0);
   const photo = spots[picked];
   return (
-    <Page {...slide} name="spots" back={photo ? <Backdrop key={picked} photo={photo} blurred /> : null}>
-      <Animated.Text entering={rise(0)} style={styles.headline}>
-        {shown.length === 1 ? 'your spot' : 'your top spots'}
-      </Animated.Text>
+    <Page {...slide} name="spots" back={photo ? <Backdrop photo={photo} blurred /> : null}>
+      <Arrive step={0}>
+        <Text style={styles.headline}>{shown.length === 1 ? 'your spot' : 'your top spots'}</Text>
+      </Arrive>
       {photo ? (
-        <Land key={picked} dy={16} from={0.96}>
+        <Arrive step={1}>
           <Photo photo={photo} ink={SLIDE_INK.spots} style={[styles.hero, { height: room.height * 0.4 }]} />
-        </Land>
+        </Arrive>
       ) : null}
       <View style={styles.rows}>
         {shown.map((spot, i) => (
-          <Animated.View key={spot.key} entering={rise(1 + shown.length - i)}>
+          <Arrive key={spot.key} step={2 + i}>
             <PressableScale
               accessibilityRole="button"
               accessibilityLabel={`${i + 1}, ${spot.name.toLowerCase()}, ${plural(spot.count, 'plate')}`}
@@ -452,13 +474,17 @@ function Spots(slide: SlideProps) {
               </Text>
               <Text style={[styles.rowCount, i === picked && styles.pop]}>{spot.count}</Text>
             </PressableScale>
-          </Animated.View>
+          </Arrive>
         ))}
       </View>
       {recap.newSpots ? (
-        <Text style={styles.note}>
-          {recap.newSpots === recap.spots && recap.spots > 1 ? 'every one of them new this year' : `${plural(recap.newSpots, 'new spot')} this year`}
-        </Text>
+        <Arrive step={3 + shown.length}>
+          <Text style={styles.note}>
+            {recap.newSpots === recap.spots && recap.spots > 1
+              ? 'every one of them new this year'
+              : `${plural(recap.newSpots, 'new spot')} this year`}
+          </Text>
+        </Arrive>
       ) : null}
     </Page>
   );
@@ -471,6 +497,7 @@ function Taste(slide: SlideProps) {
   const styles = useInkStyles(ink);
   const room = useSlideRoom('taste', false);
   const [bites, setBites] = useState(0);
+  const [helping, setHelping] = useState(0);
   const [first, ...rest] = recap.topCuisines;
   const dish = recap.topDish;
   const size = Math.min(room.width, room.height - 200);
@@ -486,6 +513,7 @@ function Taste(slide: SlideProps) {
             if (done) {
               buzz.success();
               setBites(0);
+              setHelping(helping + 1);
             } else {
               buzz.pop();
               setBites(bites + 1);
@@ -493,31 +521,40 @@ function Taste(slide: SlideProps) {
             slide.onTouch();
           }}
         >
-          <Photo
-            photo={taste}
-            ink={storyInks.tomato}
-            word={(first ?? dish)?.name.toLowerCase()}
-            style={[{ width: size, height: size, borderRadius: 28 }, !taste && { backgroundColor: storyInks.tomato.bg }]}
-          />
+          <Arrive key={helping} delay={helping ? 0 : beat(0)} dy={0} from={0.94}>
+            <Photo
+              photo={taste}
+              ink={storyInks.tomato}
+              word={(first ?? dish)?.name.toLowerCase()}
+              style={[{ width: size, height: size, borderRadius: 28 }, !taste && { backgroundColor: storyInks.tomato.bg }]}
+            />
+          </Arrive>
           <Bites size={size} bites={bites} color={ink.bg} />
           {done ? (
-            <View style={styles.overPhoto}>
+            <Arrive delay={160} dy={8} style={styles.overPhoto}>
               <Text style={styles.headline}>seconds?</Text>
-            </View>
+            </Arrive>
           ) : null}
         </PressableScale>
       </View>
       <View style={styles.words}>
-        <Animated.Text entering={rise(0)} style={styles.lead}>
-          {first ? 'you kept craving' : 'your go-to order'}
-        </Animated.Text>
+        <Arrive step={0}>
+          <Text style={styles.lead}>{first ? 'you kept craving' : 'your go-to order'}</Text>
+        </Arrive>
         <BigWords ink={ink} step={1} pop text={(first ?? dish)?.name.toLowerCase() ?? ''} />
         {rest.length || dish ? (
-          <Animated.Text entering={rise(3)} style={styles.note}>
-            {rest.length ? `then ${rest.slice(0, 3).map((cuisine) => cuisine.name).join(', ')}.` : ''}
-            {rest.length && first && dish ? ' ' : ''}
-            {dish ? (first ? `go-to order: ${dish.name.toLowerCase()}, ${dish.count}×.` : `you had it ${dish.count} times.`) : ''}
-          </Animated.Text>
+          <Arrive step={3}>
+            <Text style={styles.note}>
+              {rest.length
+                ? `then ${rest
+                    .slice(0, 3)
+                    .map((cuisine) => cuisine.name)
+                    .join(', ')}.`
+                : ''}
+              {rest.length && first && dish ? ' ' : ''}
+              {dish ? (first ? `go-to order: ${dish.name.toLowerCase()}, ${dish.count}×.` : `you had it ${dish.count} times.`) : ''}
+            </Text>
+          </Arrive>
         ) : null}
       </View>
     </Page>
@@ -537,23 +574,23 @@ function People(slide: SlideProps) {
   const face = Math.min(64, (room.width - space.md * (guests.length - 1)) / guests.length);
   return (
     <Page {...slide} name="people">
-      <Animated.Text entering={rise(0)} style={styles.headline}>
-        {guests.length === 1 ? 'your foodie of the year' : 'you saved them a seat'}
-      </Animated.Text>
-      <Animated.View entering={rise(1)} style={styles.flex}>
-        <Photo key={picked} photo={photo} ink={ink} style={[styles.hero, styles.flex, !photo && { backgroundColor: ink.bg }]}>
+      <Arrive step={0}>
+        <Text style={styles.headline}>{guests.length === 1 ? 'your foodie of the year' : 'you saved them a seat'}</Text>
+      </Arrive>
+      <Arrive step={1} style={styles.flex}>
+        <Photo photo={photo} ink={ink} style={[styles.hero, styles.flex, !photo && { backgroundColor: ink.bg }]}>
           {photo ? <Shade height="50%" /> : null}
-          <View style={styles.onHero}>
+          <Arrive key={picked} dy={8} duration={420} style={styles.onHero}>
             <Text style={[styles.headline, { color: ink.text }]} numberOfLines={1}>
               {guest.name}
             </Text>
             <Text style={[styles.note, { color: ink.soft }]}>{plural(guest.count, 'meal')} together</Text>
-          </View>
+          </Arrive>
         </Photo>
-      </Animated.View>
+      </Arrive>
       <View style={styles.faces}>
         {guests.map((person, i) => (
-          <Land key={person.name} delay={320 + i * 100} from={0.6}>
+          <Arrive key={person.name} step={3 + i} dy={10} from={0.9}>
             <PressableScale
               accessibilityRole="button"
               accessibilityLabel={`${person.name}, ${plural(person.count, 'meal')} together`}
@@ -564,11 +601,12 @@ function People(slide: SlideProps) {
                 setPicked(i);
                 slide.onTouch();
               }}
-              style={[styles.face, i === picked && styles.facePicked]}
             >
-              <Avatar name={person.name} path={faces[person.name]} size={face - 8} />
+              <Animated.View style={[styles.face, softly('borderColor'), i === picked && styles.facePicked]}>
+                <Avatar name={person.name} path={faces[person.name]} size={face - 8} />
+              </Animated.View>
             </PressableScale>
-          </Land>
+          </Arrive>
         ))}
       </View>
     </Page>
@@ -584,13 +622,13 @@ function Loved(slide: SlideProps) {
   if (!loved) return null;
   return (
     <Page {...slide} name="loved" back={<Backdrop photo={loved} />}>
-      <Animated.Text entering={rise(0)} style={styles.headline}>
-        your most loved plate
-      </Animated.Text>
+      <Arrive step={0}>
+        <Text style={styles.headline}>your most loved plate</Text>
+      </Arrive>
       <View style={styles.middle}>
         <Burst run={run} emoji={['❤️', '😍', '🔥', '😋', '❤️', '🤤', '🔥', '😍']} reach={room.width * 0.5} />
       </View>
-      <Animated.View entering={rise(1)} style={styles.lovedRow}>
+      <Arrive step={1} style={styles.lovedRow}>
         <View style={styles.flex}>
           <Text style={styles.headline} numberOfLines={2}>
             {loved.caption?.toLowerCase() ?? shortDate(loved.day)}
@@ -615,7 +653,7 @@ function Loved(slide: SlideProps) {
             <Icon ios="heart.fill" md="favorite" size={26} color={storyInks.tomato.bg} />
           </Bump>
         </PressableScale>
-      </Animated.View>
+      </Arrive>
     </Page>
   );
 }
@@ -651,20 +689,29 @@ function Photos(slide: SlideProps) {
   };
   return (
     <Page {...slide} name="photos">
-      <Animated.Text entering={rise(0)} style={styles.headline}>
-        your year, plate by plate
-      </Animated.Text>
-      <Animated.View entering={rise(1)} style={styles.middle}>
+      <Arrive step={0}>
+        <Text style={styles.headline}>your year, plate by plate</Text>
+      </Arrive>
+      <Arrive step={1} style={styles.middle}>
         <View style={{ width, height }}>
           {[2, 1, 0].map((depth) => {
             const at = gone + depth;
             const photo = stack[at % stack.length];
             return (
-              <Tossable key={at} photo={photo} width={width} height={height} depth={depth} onToss={toss} onTouch={slide.onTouch} onDrag={slide.onDrag} />
+              <Tossable
+                key={at}
+                photo={photo}
+                width={width}
+                height={height}
+                depth={depth}
+                onToss={toss}
+                onTouch={slide.onTouch}
+                onDrag={slide.onDrag}
+              />
             );
           })}
         </View>
-      </Animated.View>
+      </Arrive>
     </Page>
   );
 }
@@ -682,9 +729,10 @@ function Tossable({
 }: { photo: StoryPhoto; width: number; height: number; depth: number; onToss: () => void } & Pick<SlideProps, 'onTouch' | 'onDrag'>) {
   const x = useSharedValue(0);
   const y = useSharedValue(0);
-  const place = useSharedValue(depth);
+  // A photo joins the bottom of the stack from just under it, out of sight.
+  const place = useSharedValue(depth === 2 ? 3 : depth);
   useEffect(() => {
-    place.value = withSpring(depth, { damping: 18 });
+    place.value = withSpring(depth, REST);
   }, [depth, place]);
   const pick = () => {
     buzz.soft();
@@ -703,24 +751,29 @@ function Tossable({
     onDeactivate: (e) => {
       const far = Math.hypot(e.translationX, e.translationY) > width * 0.28 || Math.hypot(e.velocityX, e.velocityY) > 700;
       if (!far) {
-        x.value = withSpring(0);
-        y.value = withSpring(0);
+        x.value = withSpring(0, { ...REST, velocity: e.velocityX });
+        y.value = withSpring(0, { ...REST, velocity: e.velocityY });
         return;
       }
       scheduleOnRN(buzz.tap);
       const angle = Math.atan2(e.translationY, e.translationX);
-      y.value = withTiming(Math.sin(angle) * width * 1.8, { duration: 220 });
-      x.value = withTiming(Math.cos(angle) * width * 1.8, { duration: 220 }, () => scheduleOnRN(onToss));
+      // It leaves at about the speed it was thrown, so letting go doesn't show.
+      const speed = Math.max(900, Math.hypot(e.velocityX, e.velocityY));
+      const left = width * 1.8 - Math.hypot(e.translationX, e.translationY);
+      const leaving = { duration: Math.max(160, Math.min(340, (left / speed) * 1400)), easing: Easing.out(Easing.quad) };
+      y.value = withTiming(Math.sin(angle) * width * 1.8, leaving);
+      x.value = withTiming(Math.cos(angle) * width * 1.8, leaving, () => scheduleOnRN(onToss));
     },
     onFinalize: () => {
       scheduleOnRN(onDrag, false);
     },
   });
   const moving = useAnimatedStyle(() => ({
+    opacity: interpolate(place.value, [2, 3], [1, 0], 'clamp'),
     transform: [
       { translateX: x.value },
       { translateY: y.value + place.value * 6 },
-      { rotate: `${interpolate(place.value, [0, 1, 2], TILTS) + x.value * 0.05}deg` },
+      { rotate: `${interpolate(place.value, [0, 1, 2], TILTS, 'clamp') + x.value * 0.05}deg` },
       { scale: 1 - place.value * 0.02 },
     ],
   }));
@@ -755,15 +808,15 @@ function Personality(slide: SlideProps) {
   const wobble = useSharedValue(0);
   const still = useReducedMotion();
   useEffect(() => {
-    open.value = revealed ? withSpring(1, { damping: 13, stiffness: 110 }) : 0;
+    open.value = revealed ? withSpring(1, LIVELY) : 0;
   }, [revealed, open]);
   useEffect(() => {
     if (revealed || still) return;
     // A little shake now and then says it can be opened.
     const shake = () => {
-      wobble.value = withSequence(...[2.5, -2.5, 1.5, -1.5, 0].map((to) => withTiming(to, { duration: 80 })));
+      wobble.value = withSequence(...[1.6, -1.6, 1, 0].map((to) => withTiming(to, { duration: 150, easing: Easing.inOut(Easing.sin) })));
     };
-    const timer = setInterval(shake, 1900);
+    const timer = setInterval(shake, 2400);
     return () => clearInterval(timer);
   }, [revealed, still, wobble]);
   const shaking = useAnimatedStyle(() => ({ transform: [{ rotate: `${wobble.value}deg` }] }));
@@ -784,28 +837,30 @@ function Personality(slide: SlideProps) {
   );
   return (
     <Page {...slide} name="personality">
-      <Animated.Text entering={rise(0)} style={[styles.headline, styles.centered]}>
-        your {year} food personality
-      </Animated.Text>
+      <Arrive step={0}>
+        <Text style={[styles.headline, styles.centered]}>your {year} food personality</Text>
+      </Arrive>
       <View style={styles.middle}>
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel={revealed ? title : 'open your food personality'}
-          disabled={revealed}
-          pressedScale={0.96}
-          onPress={() => {
-            buzz.knock();
-            onTouch();
-          }}
-        >
-          <Animated.View style={[{ width, height }, shaking]}>
-            {half('left')}
-            {half('right')}
-          </Animated.View>
-        </PressableScale>
+        <Arrive step={1} from={0.96}>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={revealed ? title : 'open your food personality'}
+            disabled={revealed}
+            pressedScale={0.96}
+            onPress={() => {
+              buzz.knock();
+              onTouch();
+            }}
+          >
+            <Animated.View style={[{ width, height }, shaking]}>
+              {half('left')}
+              {half('right')}
+            </Animated.View>
+          </PressableScale>
+        </Arrive>
         {revealed ? (
           <View pointerEvents="none" style={styles.overPhoto}>
-            <Land delay={120} dy={0} from={0.4}>
+            <Arrive delay={140} dy={20} from={0.9} duration={760}>
               <View style={[props.slip, lifted, { width: room.width }]}>
                 <Text style={props.slipTitle} numberOfLines={1} adjustsFontSizeToFit>
                   {title}
@@ -813,7 +868,7 @@ function Personality(slide: SlideProps) {
                 <Text style={props.slipLine}>{line}</Text>
                 <Text style={props.slipWords}>{words.join(' · ')}</Text>
               </View>
-            </Land>
+            </Arrive>
           </View>
         ) : null}
       </View>
@@ -835,17 +890,19 @@ function Traits(slide: SlideProps) {
   ];
   return (
     <Page {...slide} name="traits">
-      <Animated.Text entering={rise(0)} style={[styles.headline, short && styles.headlineShort]}>
-        what makes you <Text style={styles.pop}>{title}</Text>
-      </Animated.Text>
+      <Arrive step={0}>
+        <Text style={[styles.headline, short && styles.headlineShort]}>
+          what makes you <Text style={styles.pop}>{title}</Text>
+        </Text>
+      </Arrive>
       <View style={[styles.traits, short && styles.traitsShort]}>
         {recap.traits.map((trait, i) => (
-          <Animated.View key={trait.right} entering={rise(1 + i)}>
-            <TraitScale trait={trait} ink={SLIDE_INK.traits} delay={400 + i * 130} />
-          </Animated.View>
+          <Arrive key={trait.right} step={1 + i}>
+            <TraitScale trait={trait} ink={SLIDE_INK.traits} delay={beat(3 + i * 1.4)} />
+          </Arrive>
         ))}
       </View>
-      <Animated.View entering={rise(6)} style={styles.facts}>
+      <Arrive step={6} style={styles.facts}>
         {facts.map(([label, value]) => (
           <View key={label} style={styles.fact}>
             <Text style={styles.factLabel}>{label}</Text>
@@ -854,38 +911,52 @@ function Traits(slide: SlideProps) {
             </Text>
           </View>
         ))}
-      </Animated.View>
+      </Arrive>
     </Page>
   );
 }
 
+/** Across a trait's knob, with the ring of background that sets it apart from its line. */
+const KNOB = 28;
+
+/** The knob glides out from the middle to where they fall, drawing a line behind it. */
 function TraitScale({ trait, ink, delay }: { trait: YearStory['recap']['traits'][number]; ink: StoryInk; delay: number }) {
   const styles = useInkStyles(ink);
   const lean = traitLean(trait);
-  const at = useSharedValue(0.5);
+  const leansRight = lean.side === trait.right;
+  const reach = (useContentWidth() - gutter * 2 - KNOB) * (Math.max(0, Math.min(1, trait.value)) - 0.5);
+  const p = useSharedValue(0);
   useEffect(() => {
-    const timer = setTimeout(() => {
-      at.value = withSpring(trait.value, { damping: 15 });
-    }, delay);
-    return () => clearTimeout(timer);
-  }, [trait.value, delay, at]);
-  const sliding = useAnimatedStyle(() => ({ left: `${Math.max(0, Math.min(1, at.value)) * 100}%` }));
+    p.value = withDelay(delay, withTiming(1, { duration: 1100, easing: GLIDE }));
+  }, [delay, p]);
+  const gliding = useAnimatedStyle(() => ({ transform: [{ translateX: reach * p.value }] }));
+  const drawing = useAnimatedStyle(() => ({ transform: [{ scaleX: p.value }] }));
+  const counted = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0.55, 1], [0, 1], 'clamp') }));
+  // It sits on the inside of its word, so the word is at the edge from the start.
+  const percent = <Animated.Text style={[styles.traitEnd, styles.traitLean, counted]}>{lean.percent}%</Animated.Text>;
   return (
     <View style={styles.trait} accessible accessibilityLabel={`${lean.percent}% ${lean.side}`}>
       <View style={styles.traitEnds}>
-        <Text style={[styles.traitEnd, lean.side === trait.left && styles.traitLean]}>
-          {lean.side === trait.left ? `${lean.percent}% ` : ''}
-          {trait.left}
-        </Text>
-        <Text style={[styles.traitEnd, lean.side === trait.right && styles.traitLean]}>
-          {lean.side === trait.right ? `${lean.percent}% ` : ''}
-          {trait.right}
-        </Text>
-      </View>
-      <View style={styles.traitTrack}>
-        <View style={styles.traitRail}>
-          <Animated.View style={[styles.traitKnob, sliding]} />
+        <View style={styles.traitSide}>
+          <Text style={[styles.traitEnd, !leansRight && styles.traitLean]}>{trait.left}</Text>
+          {leansRight ? null : percent}
         </View>
+        <View style={styles.traitSide}>
+          {leansRight ? percent : null}
+          <Text style={[styles.traitEnd, leansRight && styles.traitLean]}>{trait.right}</Text>
+        </View>
+      </View>
+      <View style={styles.traitRow}>
+        <View style={styles.traitTrack} />
+        <Animated.View
+          style={[
+            styles.traitLine,
+            reach < 0 ? { right: '50%', transformOrigin: 'right' } : { left: '50%', transformOrigin: 'left' },
+            { width: Math.abs(reach) },
+            drawing,
+          ]}
+        />
+        <Animated.View style={[styles.traitKnob, gliding]} />
       </View>
     </View>
   );
@@ -896,12 +967,13 @@ function ClosingCard(slide: SlideProps) {
   const { story, year, name, card, framed } = slide;
   const styles = useInkStyles(SLIDE_INK.card);
   const room = useSlideRoom('card', framed);
+  const [first] = useState(card);
   return (
     <Page {...slide} name="card" back={<Backdrop photo={story.cover} blurred />}>
       <View style={styles.middle}>
-        <Land key={card} dy={26} from={0.94}>
+        <Arrive key={card} delay={card === first ? beat(0) : 0} from={0.97}>
           <FinalCard design={card} story={story} year={year} name={name} room={{ width: room.width, height: room.height - 20 }} />
-        </Land>
+        </Arrive>
       </View>
     </Page>
   );
@@ -930,36 +1002,38 @@ function BigWords({ ink, text, step, pop }: { ink: StoryInk; text: string; step:
   // Newsreader's lowercase averages a little under 0.52 of the font size per letter.
   const size = Math.max(28, Math.min(68, width * 0.16, (width - gutter * 2) / (longest * 0.52)));
   return (
-    <Animated.Text
-      entering={rise(step)}
-      numberOfLines={2}
-      style={[styles.big, { fontSize: size, lineHeight: size * 1.06, letterSpacing: -size * 0.035 }, pop && styles.pop]}
-    >
-      {text}
-    </Animated.Text>
+    <Arrive step={step}>
+      <Text numberOfLines={2} style={[styles.big, { fontSize: size, lineHeight: size * 1.06, letterSpacing: -size * 0.035 }, pop && styles.pop]}>
+        {text}
+      </Text>
+    </Arrive>
   );
 }
 
-/** Counts from zero to `target` in under a second, easing out; lands at once when motion is reduced. */
-function useCountUp(target: number) {
+/** Counts up from zero, easing out; lands at once when motion is reduced. On its own, so only the number is redrawn. */
+function CountUp({ to, style }: { to: number; style: StyleProp<TextStyle> }) {
   const still = useReducedMotion();
-  const [value, setValue] = useState(still ? target : 0);
+  const [value, setValue] = useState(still ? to : 0);
   useEffect(() => {
     if (still) {
-      setValue(target);
+      setValue(to);
       return;
     }
     const start = Date.now();
     let frame = 0;
     const tick = () => {
-      const t = Math.min(1, (Date.now() - start) / 900);
-      setValue(Math.round(target * (1 - (1 - t) ** 3)));
+      const t = Math.min(1, (Date.now() - start) / 1200);
+      setValue(Math.round(to * (1 - (1 - t) ** 4)));
       if (t < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [target, still]);
-  return value;
+  }, [to, still]);
+  return (
+    <Text style={style} numberOfLines={1} adjustsFontSizeToFit accessibilityLabel={`${to}`}>
+      {value.toLocaleString()}
+    </Text>
+  );
 }
 
 function useInkStyles(ink: StoryInk) {
@@ -1002,10 +1076,20 @@ function createStyles(ink: StoryInk, width: number) {
     barPicked: { color: ink.text },
     barTrack: { flex: 1, height: '72%' },
     bar: { height: '100%', borderRadius: radii.sm },
-    barResting: { opacity: 0.55 },
     barCount: { ...type.label, minWidth: 26, textAlign: 'right', color: ink.text },
+    question: { position: 'absolute', top: space.sm, bottom: 0, left: 0, right: 0, gap: space.md },
     choices: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.md, alignContent: 'center', justifyContent: 'center' },
-    choiceLabel: { position: 'absolute', left: space.lg, right: space.sm, bottom: space.md, fontFamily: fonts.serifMedium, fontSize: 24, lineHeight: 28, letterSpacing: -0.5, color: ink.text },
+    choiceLabel: {
+      position: 'absolute',
+      left: space.lg,
+      right: space.sm,
+      bottom: space.md,
+      fontFamily: fonts.serifMedium,
+      fontSize: 24,
+      lineHeight: 28,
+      letterSpacing: -0.5,
+      color: ink.text,
+    },
     rows: { flex: 1, minHeight: 0, justifyContent: 'space-evenly' },
     row: { flexDirection: 'row', alignItems: 'baseline', gap: space.lg },
     rowName: { flex: 1, fontFamily: fonts.serifMedium, fontSize: 23, lineHeight: 28, letterSpacing: -0.3, color: ink.text },
@@ -1022,9 +1106,11 @@ function createStyles(ink: StoryInk, width: number) {
     traitEnds: { flexDirection: 'row', justifyContent: 'space-between' },
     traitEnd: { fontFamily: fonts.medium, fontSize: 15, color: ink.soft },
     traitLean: { fontFamily: fonts.bold, color: ink.text },
-    traitTrack: { height: 16, borderRadius: 8, backgroundColor: ink.shape, borderWidth: StyleSheet.hairlineWidth, borderColor: ink.soft, paddingHorizontal: 10 },
-    traitRail: { flex: 1 },
-    traitKnob: { position: 'absolute', top: -5, marginLeft: -12, width: 24, height: 24, borderRadius: 12, backgroundColor: ink.pop },
+    traitSide: { flexDirection: 'row', gap: 5 },
+    traitRow: { height: KNOB, alignItems: 'center', justifyContent: 'center' },
+    traitTrack: { position: 'absolute', left: 0, right: 0, height: 6, borderRadius: 3, backgroundColor: ink.text, opacity: 0.2 },
+    traitLine: { position: 'absolute', height: 6, backgroundColor: ink.pop },
+    traitKnob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, borderWidth: 4, borderColor: ink.bg, backgroundColor: ink.pop },
     facts: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: ink.soft, paddingTop: space.md, gap: space.sm },
     fact: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
     factLabel: { ...type.meta, width: 104, color: ink.soft },
@@ -1055,7 +1141,14 @@ const props = StyleSheet.create({
   captionNote: { ...type.meta, color: storyInks.photo.soft },
   stacked: { position: 'absolute', top: 0, left: 0 },
   half: { position: 'absolute', top: 0, bottom: 0, overflow: 'hidden' },
-  slip: { paddingVertical: space.xl, paddingHorizontal: space.lg, borderRadius: radii.xl, backgroundColor: storyProps.paper, alignItems: 'center', gap: space.xs },
+  slip: {
+    paddingVertical: space.xl,
+    paddingHorizontal: space.lg,
+    borderRadius: radii.xl,
+    backgroundColor: storyProps.paper,
+    alignItems: 'center',
+    gap: space.xs,
+  },
   slipTitle: { fontFamily: fonts.serifMedium, fontSize: 42, lineHeight: 48, letterSpacing: -1.2, color: storyInks.tomato.bg },
   slipLine: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, textAlign: 'center', color: storyProps.paperInk },
   slipWords: { ...type.label, marginTop: space.xs, textAlign: 'center', color: storyProps.paperSoft },
