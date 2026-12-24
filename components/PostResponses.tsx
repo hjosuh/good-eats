@@ -79,8 +79,15 @@ export function PostResponses({
   const [circle, setCircle] = useState<MiniProfile[] | null>(null);
   const request = useRef(0);
 
-  // Lets the viewer keep a stray swipe from throwing away a comment or reaction selfie that isn't sent yet.
-  const drafting = !!body.trim() || !!shot;
+  // Lets the viewer keep a stray swipe from throwing away a comment or reaction that isn't sent yet. One still on its
+  // way counts, since a failure puts it back in the box. One-tap emojis don't: there's nothing to write again.
+  const savedEmoji = reactions.find((reaction) => reaction.user_id === user?.id)?.emoji;
+  const drafting =
+    !!body.trim() ||
+    !!shot ||
+    photoPending ||
+    comments.some(isPendingComment) ||
+    (editingReaction && emoji !== (savedEmoji || EMOJIS[0]));
   useEffect(() => {
     if (!drafting || !onDraft) return;
     onDraft(postId, true);
