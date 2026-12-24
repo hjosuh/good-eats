@@ -72,7 +72,14 @@ $$;
 -- Foodie requests: 30 an hour, 100 a day, and 3 a day to the same person, whether or not they were cancelled.
 create or replace function private.check_foodie_request()
 returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  -- The role the API signed the caller in as; unlike current_user, it isn't changed by security definer.
+  from_app boolean := coalesce(current_setting('role', true), '') in ('authenticated', 'anon');
 begin
+  -- This runs before the insert policy, so without this the errors below would tell anyone about others' requests.
+  if from_app and (select auth.uid()) is distinct from new.requester_id then
+    raise exception 'you can only send your own requests' using errcode = '42501';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('foodie_request:' || new.requester_id::text, 0));
   if exists (
     select 1 from public.friendships f
@@ -97,7 +104,7 @@ begin
     raise exception 'that''s a lot of requests. try again in a bit.' using errcode = 'P0001';
   end if;
   -- The app can't pick its own dates: an old one would bring the reminder push forward.
-  if (select auth.uid()) is not null then
+  if from_app then
     new.created_at := now();
     new.updated_at := now();
   end if;
@@ -180,6 +187,48 @@ exception when others then
 end;
 $$;
 revoke all on function private.notify_foodie_request() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- A reminder counts as that day's request push, so cancelling and asking again right after one stays quiet. Same as
+-- 20261223081856 apart from the alert_log insert.
+create or replace function private.send_request_reminders()
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  r record;
+begin
+  for r in
+    select f.addressee_id, array_agg(f.id) as ids, count(*) as waiting,
+      (array_agg(private.display_name(f.requester_id) order by f.created_at desc))[1] as newest
+    from public.friendships f
+    where f.status = 'pending'
+      and f.created_at between now() - interval '30 days' and now() - interval '1 day'
+      and not exists (select 1 from private.request_reminders d where d.friendship_id = f.id)
+      and exists (select 1 from public.push_tokens t where t.user_id = f.addressee_id)
+      and not exists (
+        select 1 from public.user_blocks b
+        where (b.blocker_id = f.addressee_id and b.blocked_id = f.requester_id)
+           or (b.blocker_id = f.requester_id and b.blocked_id = f.addressee_id)
+      )
+    group by f.addressee_id
+  loop
+    insert into private.request_reminders (friendship_id) select unnest(r.ids) on conflict do nothing;
+    insert into private.alert_log (sender_id, recipient_id, topic)
+      select f.requester_id, f.addressee_id, 'request' from public.friendships f where f.id = any(r.ids)
+      on conflict (sender_id, recipient_id, topic) do update set sent_at = now();
+    perform private.send_push_to(
+      array[r.addressee_id],
+      'circle',
+      case when r.waiting = 1
+        then coalesce(r.newest, 'someone') || ' is waiting on you 🤝'
+        else coalesce(r.newest, 'someone') || ' and ' || (r.waiting - 1) || ' more are waiting on you 🤝'
+      end,
+      'accept to see each other''s plates',
+      jsonb_build_object('url', '/manage')
+    );
+  end loop;
+end;
+$$;
+revoke all on function private.send_request_reminders() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- List invites and plate tags could be removed and added again the same way. Same as 20261209200456 and

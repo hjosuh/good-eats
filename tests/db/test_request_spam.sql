@@ -38,6 +38,27 @@ reset role;
 select pg_temp.assert_true((select count(*) = 1 from net.calls where body->0->>'to' = 'ExponentPushToken[ben-spam]'),
   'a request the next day pushes');
 
+-- Nobody can send a request as someone else, and the error says nothing about that person's requests.
+insert into private.foodie_request_log (requester_id, addressee_id) select
+  'a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000004' from generate_series(1, 3);
+select pg_temp.as_user('c0000000-0000-4000-8000-000000000003');
+select pg_temp.expect_error($$insert into public.friendships (requester_id, addressee_id) values
+  ('a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000004')$$, '42501');
+reset role;
+
+-- Asking again right after a reminder doesn't push a second time.
+update public.friendships set created_at = now() - interval '2 days'
+  where requester_id = 'a0000000-0000-4000-8000-000000000001' and addressee_id = 'b0000000-0000-4000-8000-000000000002';
+update private.alert_log set sent_at = now() - interval '2 days';
+delete from net.calls;
+select private.send_request_reminders();
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
+delete from public.friendships where requester_id = auth.uid() and addressee_id = 'b0000000-0000-4000-8000-000000000002';
+insert into public.friendships (requester_id, addressee_id) values (auth.uid(), 'b0000000-0000-4000-8000-000000000002');
+reset role;
+select pg_temp.assert_true((select count(*) = 1 from net.calls where body->0->>'to' = 'ExponentPushToken[ben-spam]'),
+  'a reminder counts as the day''s request push');
+
 -- Accepting, removing and adding again pushes one accept.
 select pg_temp.as_user('b0000000-0000-4000-8000-000000000002');
 update public.friendships set status = 'accepted' where addressee_id = auth.uid();
