@@ -53,5 +53,10 @@ test('a country code typed without its + is not added again, but a local number 
 test('signing in needs a whole number and a country code', () => {
   assert.equal(toE164('+1', '555'), null);
   assert.equal(toE164('+', '555 123 4567'), null);
+  // A US number without its area code, one digit short, and one digit over.
+  assert.equal(toE164('+1', '123 4567'), null);
+  assert.equal(toE164('+1', '555 123 456'), null);
+  assert.equal(toE164('+1', '555 123 45678'), null);
+  assert.equal(toE164('+44', '+1 123 4567'), null);
   assert.equal(toE164('+1', '+1 555 123 4567 8901 234'), null);
 });

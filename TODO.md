@@ -49,9 +49,10 @@
 ### Store blockers (`claude/project-thread-1fcjpf`)
 
 - [x] Apply `20261223184400_word_filter_bans_poll_plan_reports.sql` to production before shipping the update that goes with it, and redeploy `invite` (`--no-verify-jwt`).
-- [ ] On a phone: share an invite and copy the link (both give the TestFlight and Android links); try a blocked word in a caption, comment and display name; report a plan and a poll from a second account; remove a reported review and check its photo link stops working; ban and unban a test account.
+- [ ] On a phone: share an invite and copy the link (both give the download page); try a blocked word in a caption, comment and display name; report a plan and a poll from a second account; remove a reported review and check its photo link stops working; ban and unban a test account.
 - [ ] The age check needs new builds on both phones, and the first iPhone build with it may need an Apple sign-in to add the Declared Age Range capability. Expo SDK 58 ships Play Age Signals 0.0.4, which answers only in some regions; move to 0.0.6 when Expo does.
-- [ ] On launch day: put the App Store and Google Play links in `get/index.html` and `get/android/index.html` in `hourzn/good-eats-policy`, then set `GET_APP` to `DOWNLOAD_PAGE` in `lib/invite.ts` and send an over-the-air update.
+- [ ] Before submitting: in Supabase, Authentication → Sign In / Providers → Phone, turn on **Enable phone confirmations**. While it's off, the sign-up API gives anyone an account under any phone number without a code. The app already sends and checks codes, so it needs no change. Then sign in with a new number to check.
+- [ ] On launch day: put the App Store and Google Play links in `get/index.html` and `get/android/index.html` in `hourzn/good-eats-policy`. The app needs no change.
 
 ### Review votes, tutorial and beta invites (`claude/project-thread-yol8xz`)
 

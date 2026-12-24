@@ -3,6 +3,7 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import { makeRedirectUri } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import type { User } from '@supabase/supabase-js';
+import { textingProblem } from '@/lib/copy';
 import { supabase } from '@/lib/supabase';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -104,11 +105,10 @@ export async function signInWithApple() {
 export async function sendPhoneCode(phone: string) {
   const { error } = await supabase.auth.signInWithOtp({ phone });
   if (!error) return;
-  if (/provider/i.test(error.message)) {
-    console.warn('SMS provider error', error.message);
-    throw new Error('we couldn’t text that number right now. try again in a bit.');
-  }
-  throw error;
+  const problem = textingProblem(error);
+  if (!problem) throw error;
+  console.warn('SMS error', error.message);
+  throw new Error(problem);
 }
 
 export async function verifyPhoneCode(phone: string, token: string) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  GET_APP,
+  DOWNLOAD_PAGE,
   homeRoute,
   inviteFromUrl,
   inviteMessage,
@@ -41,18 +41,17 @@ test('a pending invite lands sign-in on the circle once, then home is the feed a
 
 test('invites carry the link to get the app and who to add, never a server address', () => {
   const message = inviteMessage('josh_1');
-  assert.ok(message.includes(GET_APP));
+  assert.ok(message.includes(DOWNLOAD_PAGE));
   assert.match(message, /add me: @josh_1/);
   assert.doesNotMatch(message, /supabase/);
   assert.doesNotMatch(inviteMessage(null), /@/);
 });
 
-test('until launch, invites give TestFlight for iPhone and the newest APK for Android', () => {
+test('invites give one link and name no app store, beta or phone, which App Review can reject', () => {
   assert.equal(
     inviteMessage('josh_1'),
     'come eat with me on good eats 🍽️\n' +
-      'iphone: https://testflight.apple.com/join/CtNGVHmZ\n' +
-      'android: https://hourzn.github.io/good-eats-policy/get/android/\n' +
+      'https://hourzn.github.io/good-eats-policy/get/\n' +
       'then add me: @josh_1'
   );
 });

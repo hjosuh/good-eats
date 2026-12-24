@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { errorText } from '../lib/copy.ts';
+import { errorText, textingProblem } from '../lib/copy.ts';
 
 test('error text is lower-case and falls back for anything that is not an error', () => {
   assert.equal(errorText(new Error('Camera Access Is Off.'), 'fallback'), 'camera access is off.');
@@ -16,4 +16,12 @@ test('messages our own database functions wrote are shown, and raw database erro
 
 test('a banned account hears why it cannot sign in', () => {
   assert.match(errorText(new Error('User is banned'), 'sign-in failed.'), /removed for breaking our rules/);
+});
+
+test('a sign-in text that could not go out is explained in our words, and other sign-in errors keep theirs', () => {
+  const hook = textingProblem({ message: 'Unexpected status code returned from hook: 500', code: 'unexpected_failure', status: 500 });
+  assert.match(hook, /check it, or sign in with apple or google/);
+  assert.match(textingProblem({ message: 'Error sending confirmation OTP to provider', status: 422 }), /try again in a bit/);
+  assert.match(textingProblem({ message: 'Bad gateway', status: 502 }), /try again in a bit/);
+  assert.equal(textingProblem({ message: 'For security purposes, you can only request this after 30 seconds.', status: 429 }), null);
 });

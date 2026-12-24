@@ -85,5 +85,7 @@ export function toE164(countryCode: string, number: string): string | null {
   } else if (!digits.startsWith(cc) || digits.length <= (LONGEST_MOBILE[cc] ?? Infinity)) {
     digits = cc + (KEEPS_LEADING_ZERO.has(cc) ? digits : digits.replace(/^0/, ''));
   }
+  // US and Canadian numbers are always 10 digits after the 1. A code sent to anything else can't arrive.
+  if (digits.startsWith('1') && digits.length !== 11) return null;
   return /^[1-9]\d{6,14}$/.test(digits) ? `+${digits}` : null;
 }
