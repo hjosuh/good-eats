@@ -19,7 +19,7 @@ export const POP_RATIO = 1.22;
 export type CutoutProblem = 'nobody' | 'sideways' | 'cropped' | 'failed';
 
 /** What the live camera sees. */
-export type LiveView = 'good' | 'nobody' | 'cropped';
+export type LiveView = 'good' | 'nobody' | 'sideways' | 'cropped';
 
 export type CutoutReply =
   | { type: 'ready' }
@@ -88,8 +88,8 @@ function findFaces(photo){
       part.getContext('2d').drawImage(photo,-x,-y);found=found.concat(look(part,x,y));}}
   return found.sort((a,b)=>b.height-a.height);
 }
-// Where they are, from a mask whose pixels are sx by sy of the photo's.
-function frameUp(alpha,mw,mh,face,sx,sy){
+// Where they are, from a mask whose pixels are sx by sy of the photo's. The live camera keeps a square of this size.
+function frameUp(alpha,mw,mh,face,sx,sy,side=Infinity){
   const w=mw*sx,h=mh*sy,cx=face.originX+face.width/2;
   // The top of their hair is the first row with some of them in it, straight above the face.
   const from=Math.max(0,Math.round((cx-face.width*0.7)/sx)),to=Math.min(mw,Math.round((cx+face.width*0.7)/sx));
@@ -101,7 +101,7 @@ function frameUp(alpha,mw,mh,face,sx,sy){
   if(top<0||top*sy>face.originY+face.height)return{why:'nobody'};
   if(top<=mh*0.012)return{why:'cropped'};
   // Head and shoulders of a full-length photo, all of a closer one.
-  const tall=Math.min((bottom-top+1)*sy,face.height*3.3);
+  const tall=Math.min((bottom-top+1)*sy,face.height*3.3,side-Math.min(top*sy,side*HEADROOM));
   // A photo edge that slices through a shoulder has to land outside the disc.
   let zoom=1/tall;
   if(left<=1)zoom=Math.max(zoom,Math.min(0.5/RATIO/Math.max(cx,1),1.3/tall));
@@ -156,7 +156,7 @@ async function cut(job){
   return{pop:pop.toDataURL('image/png'),flat:flat.toDataURL('image/jpeg',0.88)};
 }
 // The live camera. Rougher than a finished cutout, so it keeps up: the models get a small copy of each frame.
-const LIVE=480,SMALL=0.54;
+const LIVE=480,SMALL=0.54,HEADROOM=0.14;
 let turn=0,stream=null,video=null,at=null;
 function dark(){turn++;if(stream)for(const t of stream.getTracks())t.stop();stream=null;at=null;if(video){video.srcObject=null;video.remove();video=null;}document.querySelector('canvas')?.remove();}
 async function live(want){
@@ -186,15 +186,15 @@ function watch(mine,flip){
     pc.save();if(flip){pc.translate(w,0);pc.scale(-1,1);}pc.drawImage(v,0,0,w,h);pc.restore();
     sc.drawImage(photo,0,0,small.width,small.height);
     // Once a face is found it only needs checking on now and then.
-    if(n++%(face&&!missing?8:3)===0){const seen=faces.detect(small).detections.map(d=>d.boundingBox).sort((a,b)=>b.height-a.height)[0];
-      if(seen){face={originX:seen.originX/SMALL,originY:seen.originY/SMALL,width:seen.width/SMALL,height:seen.height/SMALL};missing=0;}else if(++missing>3){face=null;g=null;}}
+    if(n++%(face&&!missing?8:3)===0){const seen=faces.detect(small).detections.map(d=>({...d.boundingBox,upright:upright(d.keypoints,small.width,small.height)})).sort((a,b)=>b.height-a.height)[0];
+      if(seen){face={originX:seen.originX/SMALL,originY:seen.originY/SMALL,width:seen.width/SMALL,height:seen.height/SMALL,upright:seen.upright};if(!seen.upright)g=null;missing=0;}else if(++missing>3){face=null;g=null;}}
     c.clearRect(0,0,POP,TALL);
-    let view='nobody';
-    if(face){
+    let view=face?'sideways':'nobody';
+    if(face&&face.upright){
       const res=segmenter.segment(small),m=res.confidenceMasks[res.confidenceMasks.length-1],mw=m.width,mh=m.height,raw=m.getAsFloat32Array();
       if(!cutout){cutout=canvas(mw,mh);cc=cutout.getContext('2d');pixels=cc.createImageData(mw,mh);}
       for(let i=0;i<mw*mh;i++){const a=(raw[i]-0.3)/0.5;pixels.data[i*4+3]=a<=0?0:a>=1?255:a*a*(3-2*a)*255;}
-      const next=frameUp(raw,mw,mh,face,w/mw,h/mh);res.close();
+      const next=frameUp(raw,mw,mh,face,w/mw,h/mh,Math.min(w,h));res.close();
       view=next.why||'good';
       // Eased, so the picture glides instead of twitching.
       if(!next.why)g=g?{cx:g.cx+(next.cx-g.cx)*0.25,top:g.top+(next.top-g.top)*0.25,zoom:g.zoom+(next.zoom-g.zoom)*0.12}:next;
@@ -208,7 +208,7 @@ function watch(mine,flip){
     at=()=>{
       // A square of the full-size picture, with room above their head.
       const W=v.videoWidth,H=v.videoHeight,side=Math.min(W,H),fit=(n,max)=>Math.max(0,Math.min(max,n));
-      let x=fit(g?g.cx/k-side/2:(W-side)/2,W-side),y=fit(view==='cropped'?0:g?g.top/k-side*0.14:(H-side)/2,H-side);
+      let x=fit(g?g.cx/k-side/2:(W-side)/2,W-side),y=fit(view==='cropped'?0:g?g.top/k-side*HEADROOM:(H-side)/2,H-side);
       if(flip)x=W-x-side;
       const shot=canvas(side,side),t=shot.getContext('2d');
       if(flip){t.translate(side,0);t.scale(-1,1);}

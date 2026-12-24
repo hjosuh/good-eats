@@ -49,6 +49,7 @@ const NO_CUTOUT: Record<CutoutProblem, string> = {
 const LIVE_HINT: Record<LiveView, string> = {
   good: 'looking good. take it whenever you like.',
   nobody: 'get your face in the circle.',
+  sideways: 'turn your phone so you’re upright.',
   cropped: 'leave some space above your head.',
 };
 
