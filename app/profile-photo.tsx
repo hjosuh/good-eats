@@ -15,7 +15,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { motion, space, type } from '@/constants/theme';
-import { avatarUrl, clearAvatar, originalPhoto, photoForCutout, popWebp, setAvatar } from '@/lib/avatars';
+import { avatarUrl, clearAvatar, originalPhoto, photoForCutout, popWebp, quarterTurn, setAvatar } from '@/lib/avatars';
 import { popPath } from '@/lib/avatarPaths';
 import { errorText } from '@/lib/copy';
 import { POP_RATIO, type CutoutJob, type CutoutProblem, type CutoutReply } from '@/lib/cutoutPage';
@@ -34,6 +34,7 @@ const LOOKS: { value: Look; label: string }[] = [
 
 const NO_CUTOUT: Record<CutoutProblem, string> = {
   nobody: 'we couldn’t find a face to cut out, so this one stays regular.',
+  sideways: 'to pop out, rotate the photo until you’re upright.',
   cropped: 'to pop out, choose a photo with some space above your head.',
   failed: 'the pop out didn’t load this time, so this one stays regular.',
 };
@@ -57,7 +58,7 @@ export default function ProfilePhotoScreen() {
   // Chosen but not uploaded yet, so they can look at it and swap it first.
   const [picked, setPicked] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'remove' | 'rotate' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef<PhotoSource | null>(null);
   const [chosenLook, setLook] = useState<Look | null>(null);
@@ -217,6 +218,29 @@ export default function ProfilePhotoScreen() {
     }
   }
 
+  /** Turns the new photo, or the one they already have, a quarter to the right. */
+  async function rotate() {
+    if (!user || busy) return;
+    buzz.tick();
+    setBusy('rotate');
+    setError(null);
+    try {
+      const from = picked ?? (popPath(path) ? await originalPhoto(user.id) : avatarUrl(path));
+      if (!from) throw new Error('No original to turn');
+      const turned = await quarterTurn(from);
+      relooking.current = false;
+      setLook(look);
+      setPicked(turned);
+      startCutout(turned);
+    } catch (err) {
+      console.warn('Could not rotate the photo:', err);
+      buzz.error();
+      setError('could not rotate that photo. choose it again and retry.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function save() {
     if (!picked) {
       leave();
@@ -267,7 +291,7 @@ export default function ProfilePhotoScreen() {
         <StackHeader title="profile photo" subtitle="your circle sees it on your plates, comments, and reactions." />
       )}
 
-      <View style={[styles.stage, { minHeight: size * POP_RATIO + space.lg }]}>
+      <View style={[styles.stage, { minHeight: size * POP_RATIO + space.lg + (hasPhoto ? 2 * (44 + space.sm) : 0) }]}>
         <PressableScale
           accessibilityRole="button"
           accessibilityLabel={hasPhoto ? 'replace photo' : 'add a photo'}
@@ -315,6 +339,19 @@ export default function ProfilePhotoScreen() {
             </View>
           )}
         </PressableScale>
+        {hasPhoto ? (
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="rotate photo"
+            accessibilityState={{ busy: busy === 'rotate' }}
+            disabled={busy !== null}
+            onPress={rotate}
+            style={styles.rotate}
+          >
+            <Icon ios="rotate.right" md="rotate_right" color={colors.text} size={18} />
+            <Text style={styles.rotateLabel}>rotate</Text>
+          </PressableScale>
+        ) : null}
       </View>
 
       {hasPhoto ? (
@@ -418,6 +455,18 @@ const useStyles = makeStyles((c) => ({
     ...type.meta,
     color: c.textMuted,
     textAlign: 'center',
+  },
+  rotate: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: 44,
+    marginTop: space.sm,
+    paddingHorizontal: space.lg,
+  },
+  rotateLabel: {
+    ...type.meta,
+    color: c.text,
   },
   empty: {
     ...StyleSheet.absoluteFill,
