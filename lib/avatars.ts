@@ -16,7 +16,7 @@ export function avatarUrl(path?: string | null) {
   return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
-async function squareJpeg(uri: string, size = SIZE) {
+async function squareJpeg(uri: string) {
   const loaded = await ImageManipulator.manipulate(uri).renderAsync();
   const side = Math.min(loaded.width, loaded.height);
   const ctx = ImageManipulator.manipulate(loaded).crop({
@@ -25,24 +25,28 @@ async function squareJpeg(uri: string, size = SIZE) {
     width: side,
     height: side,
   });
-  if (side > size) ctx.resize({ width: size, height: size });
+  if (side > SIZE) ctx.resize({ width: SIZE, height: SIZE });
   const image = await ctx.renderAsync();
   loaded.release();
   const saved = await image.saveAsync({ compress: 0.85, format: SaveFormat.JPEG });
   return saved.uri;
 }
 
-/** A small JPEG of the picked photo for the cutout page, as a `data:` address. */
-export async function photoForCutout(uri: string) {
+/** The whole photo, no bigger than an original is kept. */
+async function wholeJpeg(uri: string, base64 = false) {
   const loaded = await ImageManipulator.manipulate(uri).renderAsync();
   const ctx = ImageManipulator.manipulate(loaded);
-  if (Math.max(loaded.width, loaded.height) > 1024) {
-    ctx.resize(loaded.width >= loaded.height ? { width: 1024 } : { height: 1024 });
+  if (Math.max(loaded.width, loaded.height) > ORIGINAL_SIZE) {
+    ctx.resize(loaded.width >= loaded.height ? { width: ORIGINAL_SIZE } : { height: ORIGINAL_SIZE });
   }
   const image = await ctx.renderAsync();
   loaded.release();
-  const saved = await image.saveAsync({ compress: 0.9, format: SaveFormat.JPEG, base64: true });
-  return `data:image/jpeg;base64,${saved.base64}`;
+  return image.saveAsync({ compress: 0.9, format: SaveFormat.JPEG, base64 });
+}
+
+/** A small JPEG of the picked photo for the cutout page, as a `data:` address. */
+export async function photoForCutout(uri: string) {
+  return `data:image/jpeg;base64,${(await wholeJpeg(uri, true)).base64}`;
 }
 
 /** The photo turned a quarter to the right. */
@@ -87,7 +91,7 @@ async function removeOriginals(userId: string, keep?: string) {
 
 async function saveOriginal(userId: string, uri: string) {
   const path = `${userId}/${Crypto.randomUUID()}-src.jpg`;
-  const { error } = await supabase.storage.from(BUCKET).upload(path, await readBytes(await squareJpeg(uri, ORIGINAL_SIZE)), {
+  const { error } = await supabase.storage.from(BUCKET).upload(path, await readBytes((await wholeJpeg(uri)).uri), {
     contentType: 'image/jpeg',
     cacheControl: '31536000',
     upsert: false,

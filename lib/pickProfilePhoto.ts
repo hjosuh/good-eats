@@ -9,12 +9,14 @@ const PICKER: ImagePicker.ImagePickerOptions = {
   quality: 1,
 };
 
+export async function askForCamera() {
+  const permission = await ImagePicker.requestCameraPermissionsAsync();
+  if (!permission.granted) throw new Error('camera access is off. turn it on in settings to take a profile photo.');
+}
+
 /** Takes or chooses a square photo. Null when they back out. */
 export async function pickProfilePhoto(source: PhotoSource) {
-  if (source === 'camera') {
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) throw new Error('camera access is off. turn it on in settings to take a profile photo.');
-  }
+  if (source === 'camera') await askForCamera();
   const result = await (source === 'camera'
     ? ImagePicker.launchCameraAsync({ ...PICKER, cameraType: ImagePicker.CameraType.front })
     : ImagePicker.launchImageLibraryAsync(PICKER));
