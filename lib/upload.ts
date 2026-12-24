@@ -10,7 +10,10 @@ const THUMB_WIDTH = 360;
 export type Shot = { uri: string; width?: number };
 export type Bucket = 'food-posts' | 'post-reactions' | 'review-photos';
 
-/** Resizes a photo to at most 1080 px wide and saves it as a JPEG; returns the new file's uri. */
+/**
+ * Resizes a photo to at most 1080 px wide and saves it as a JPEG; returns the new file's uri. Throws if it can't:
+ * the original may carry where it was taken, so it's never uploaded in the new file's place.
+ */
 export async function prepareJpeg({ uri, width }: Shot) {
   try {
     const ctx = ImageManipulator.manipulate(uri);
@@ -18,8 +21,9 @@ export async function prepareJpeg({ uri, width }: Shot) {
     const image = await ctx.renderAsync();
     const saved = await image.saveAsync({ compress: 0.78, format: SaveFormat.JPEG });
     return saved.uri;
-  } catch {
-    return uri;
+  } catch (err) {
+    console.warn('Could not prepare a photo:', err);
+    throw new Error('could not get that photo ready. try again or pick another one.');
   }
 }
 

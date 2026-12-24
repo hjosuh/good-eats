@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { readPrefs, type NotificationKind, type NotificationPrefs } from '@/lib/notificationPrefs';
+import { PREF_COLUMNS, readPrefs, type NotificationKind, type NotificationPrefs } from '@/lib/notificationPrefs';
 import { supabase } from '@/lib/supabase';
 
 const TOKEN_KEY = 'goodeats.pushToken';
@@ -79,7 +79,7 @@ export async function canPromptForPush(): Promise<boolean> {
 export async function loadNotificationPrefs(userId: string): Promise<NotificationPrefs> {
   const { data, error } = await supabase
     .from('notification_prefs')
-    .select('posts, nudges, responses, recs, circle')
+    .select(PREF_COLUMNS)
     .eq('user_id', userId)
     .maybeSingle();
   if (error) throw error;

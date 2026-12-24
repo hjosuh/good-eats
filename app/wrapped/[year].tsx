@@ -27,7 +27,6 @@ import {
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useAuth } from '@/contexts/AuthContext';
-import { useSongPreview } from '@/contexts/SongPreviewContext';
 import { makeStyles } from '@/contexts/ThemeContext';
 import { fonts, gutter, maxContentWidth, radii, space, storyInks, type StoryInk } from '@/constants/theme';
 import { errorText } from '@/lib/copy';
@@ -36,7 +35,6 @@ import { localDate } from '@/lib/meals';
 import { prefetchPhotos } from '@/lib/prefetchPhotos';
 import { recapPeriod, storySlides, type StorySlide } from '@/lib/recap';
 import { shareView } from '@/lib/shareView';
-import { useStorySong } from '@/lib/useStorySong';
 import { loadYearStory, type YearStory } from '@/lib/wrapped';
 
 /** How long a slide stays up on its own. */
@@ -79,7 +77,6 @@ export default function WrappedStoryScreen() {
   // Goes up each time a slide is played with, to give it a fresh stretch of time.
   const [touches, setTouches] = useState(0);
   const [card, setCard] = useState<CardDesign>('receipt');
-  const { muted, toggleMuted } = useSongPreview();
   const startAtCard = params.at === 'card';
 
   useEffect(() => {
@@ -109,7 +106,6 @@ export default function WrappedStoryScreen() {
   const ink = slide ? SLIDE_INK[slide] : storyInks.teal;
   const last = index === slides.length - 1;
 
-  const song = useStorySong(story?.songs, index);
   const open = !!slide && revealed.includes(slide);
   const waiting = !!slide && SLIDE_WAITS.includes(slide) && !open;
 
@@ -249,26 +245,6 @@ export default function WrappedStoryScreen() {
           ))}
         </View>
         <View pointerEvents="box-none" style={styles.corner}>
-          {song ? (
-            <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel={muted ? 'turn the music on' : 'turn the music off'}
-              hitSlop={8}
-              pressedScale={0.9}
-              onPress={() => {
-                buzz.tick();
-                toggleMuted();
-              }}
-              style={styles.cornerButton}
-            >
-              <Icon
-                ios={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'}
-                md={muted ? 'volume_off' : 'volume_up'}
-                size={18}
-                color={ink.text}
-              />
-            </PressableScale>
-          ) : null}
           <PressableScale
             accessibilityRole="button"
             accessibilityLabel="close wrapped"

@@ -14,7 +14,7 @@ test('vibes toggle on and off, up to five', () => {
 });
 
 test('the app and the database agree on the vibes', () => {
-  const sql = readFileSync(new URL('../supabase/migrations/20261222080000_helpful_reviews_vibes_dishes_digests.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../supabase/migrations/20261222235716_helpful_reviews_vibes_dishes_digests.sql', import.meta.url), 'utf8');
   const allowed = /vibes <@ array\[([^\]]+)\]/.exec(sql)[1].match(/'([a-z_]+)'/g).map((s) => s.slice(1, -1)).sort();
   assert.deepEqual(VIBES.map((v) => v.value).sort(), allowed);
 });

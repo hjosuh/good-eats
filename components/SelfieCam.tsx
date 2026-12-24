@@ -105,7 +105,7 @@ export function SelfieCam({
           <Text style={styles.note}>camera access is off. reactions are selfies only.</Text>
           {permission?.canAskAgain ? (
             <PressableScale accessibilityRole="button" hitSlop={8} onPress={ask}>
-              <Text style={styles.link}>allow camera</Text>
+              <Text style={styles.link}>continue</Text>
             </PressableScale>
           ) : Platform.OS !== 'web' ? (
             <PressableScale accessibilityRole="button" hitSlop={8} onPress={() => Linking.openSettings()}>

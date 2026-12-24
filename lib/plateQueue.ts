@@ -1,4 +1,4 @@
-import { AppState, Platform } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Network from 'expo-network';
 import { dropDraftPhoto, draftPhotoExists, keepDraftPhoto } from '@/lib/draftFiles';
@@ -7,6 +7,7 @@ import type { Song } from '@/lib/postMetadata';
 import { ensurePlace } from '@/lib/recs';
 import { isRetryable, retryDelayMs } from '@/lib/retry';
 import { postPhotoPath, supabase } from '@/lib/supabase';
+import { missedTagsText, tagEach } from '@/lib/tagEach';
 import { thumbPath } from '@/lib/imageSource';
 import { prepareThumb, uploadPrepared } from '@/lib/upload';
 
@@ -41,6 +42,8 @@ const KEY = 'goodeats.plateQueue.v1';
 let queue: PlateDraft[] = [];
 let loaded: Promise<void> | null = null;
 let flushing: Promise<void> | null = null;
+/** Who's signed in. Only their plates are sent; anyone else's wait on the phone until they're back. */
+let owner: string | null = null;
 const listeners = new Set<(plates: PlateDraft[]) => void>();
 const postedListeners = new Set<(plate: PlateDraft) => void>();
 
@@ -133,13 +136,17 @@ async function send(draft: PlateDraft) {
     throw err;
   }
   if (draft.tags.length) {
-    const { error } = await supabase
-      .from('post_tags')
-      .upsert(
-        draft.tags.map((user_id) => ({ post_id: draft.id, user_id })),
-        { onConflict: 'post_id,user_id', ignoreDuplicates: true }
-      );
-    if (error) console.warn('Could not tag foodies:', error.message);
+    const missed = await tagEach(
+      draft.tags,
+      (ids) =>
+        supabase.from('post_tags').upsert(
+          ids.map((user_id) => ({ post_id: draft.id, user_id })),
+          { onConflict: 'post_id,user_id', ignoreDuplicates: true }
+        ),
+      isRetryable
+    );
+    // The plate itself is up, so this is a heads-up rather than a failed post.
+    if (missed.length) Alert.alert('some tags didn’t go through', missedTagsText(missed.length, draft.tags.length));
   }
   if (placeId) {
     const { error } = await supabase.rpc('set_want', { p_place: placeId, p_want: false });
@@ -188,7 +195,7 @@ export function flushPlateQueue(force = false): Promise<void> {
     await load();
     for (const draft of [...queue]) {
       // A refused plate waits for someone to tap retry (retryQueuedPlate) or discard it.
-      if (draft.error) continue;
+      if (draft.error || draft.userId !== owner) continue;
       if (!force && draft.nextTryAt > Date.now()) continue;
       try {
         await send(draft);
@@ -264,16 +271,26 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 function schedule() {
   if (timer) clearTimeout(timer);
   timer = null;
-  const pending = queue.filter((d) => !d.error);
+  const pending = queue.filter((d) => !d.error && d.userId === owner);
   if (!pending.length || AppState.currentState !== 'active') return;
   const next = Math.min(...pending.map((d) => d.nextTryAt));
   timer = setTimeout(() => flushPlateQueue(), Math.max(1000, next - Date.now()));
 }
 
 let started = false;
-/** Retries waiting plates when the app comes back to the front or the phone gets a connection. */
-export function startPlateQueue() {
-  if (started || Platform.OS === 'web') return;
+/**
+ * Retries this person's waiting plates when the app comes back to the front or the phone gets a connection. Call it
+ * again when someone else signs in, or with null when nobody is.
+ */
+export function startPlateQueue(userId: string | null) {
+  if (Platform.OS === 'web') return;
+  owner = userId;
+  if (started) {
+    if (owner) flushPlateQueue(true);
+    else schedule();
+    return;
+  }
+  if (!owner) return;
   started = true;
   load().then(() => {
     listeners.forEach((fn) => fn([...queue]));

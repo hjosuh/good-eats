@@ -20,7 +20,7 @@ import { supabase } from '@/lib/supabase';
 const PAGE = 1000;
 const MAX_ROWS = 10000;
 const FIELDS =
-  'id, eaten_on, local_hour, created_at, place_id, location_name, location_lat, location_lng, food_path, dish, apple_music_url';
+  'id, eaten_on, local_hour, created_at, place_id, location_name, location_lat, location_lng, food_path, dish';
 const EXTRAS = 'post_reactions(count), post_comments(count), place:places!posts_place_id_fkey(cuisine)';
 /** Who you ate with, with their profile photo. */
 const TAGS = 'tags:post_tags(profiles:profiles!post_tags_user_id_fkey(username, display_name, avatar_url))';
@@ -40,7 +40,6 @@ type Row = {
   location_lng: number | null;
   food_path: string;
   dish: string | null;
-  apple_music_url: string | null;
   tags?: Tag[];
   post_reactions?: { count: number }[];
   post_comments?: { count: number }[];
@@ -163,8 +162,6 @@ export type YearStory = {
   taste: StoryPhoto | null;
   /** Avatar paths of the foodies you ate with, by the name the recap uses. */
   faces: Record<string, string | null>;
-  /** Apple Music links of the songs you posted plates with, each once. */
-  songs: string[];
 };
 
 const same = (a: string | null | undefined, b: string | undefined) => !!b && a?.trim().toLowerCase() === b.toLowerCase();
@@ -217,7 +214,6 @@ export async function loadYearStory(userId: string, period: RecapPeriod): Promis
     meals: Object.fromEntries(recap.mealChoices.map((meal, i) => [meal, photo(mealRows[i])])),
     taste: photo(tasteRow),
     faces: Object.fromEntries(rows.flatMap((row) => row.tags ?? []).map((tag) => [tagName(tag), tag.profiles?.avatar_url ?? null])),
-    songs: [...new Set(rows.flatMap((row) => row.apple_music_url ?? []))],
   };
 }
 

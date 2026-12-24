@@ -294,22 +294,22 @@ makes "just ate" pushes link straight to the plate, and makes reactions removabl
 `activity_reads` with the `my_activity()` and `activity_unread()` RPCs behind the activity inbox, Realtime on
 posts, comments and reactions for the live feed, and `find_foodies_by_phone()` for contact matching (SHA-256
 hashes only, 1,000 a call and 3,000 a day, honouring `profiles.findable_by_phone`).
-`20261221070000_review_votes.sql` adds `review_votes` (one ±1 vote per person per review, own-row RLS, no voting on
+`20261222235442_review_votes.sql` adds `review_votes` (one ±1 vote per person per review, own-row RLS, no voting on
 your own review or one hidden from you by a block or report) and `review_votes_for(uuid[])`, which returns up/down
 totals and your own vote for up to 100 reviews. **Apply it before shipping a build with review votes**; until then
 the thumbs simply don't load.
-`20261222080000_helpful_reviews_vibes_dishes_digests.sql` adds review "good for" vibes (`place_reviews.vibes`, up to
+`20261222235716_helpful_reviews_vibes_dishes_digests.sql` adds review "good for" vibes (`place_reviews.vibes`, up to
 5 from a fixed list) rolled up into `places.vibes` by trigger, a plate's dish (`posts.dish`), helpful-first review
 order and per-review up/down counts in `place_detail`, `reviewer_stats()`, a `p_vibe` filter on `explore_places`,
 a 7-day cap on late plates unlocking the feed, three new push kinds (`reviews`, `digest`, `plans`), a nightly
 "your reviews helped" push and a Sunday weekly digest (pg_cron, scheduled only where the extension exists), and
 revokes every default table grant from `anon`.
-`20261222080100_polls_plans_moderation.sql` adds polls (`polls`, `poll_options`, `poll_members`, `poll_votes`;
+`20261222235818_polls_plans_moderation.sql` adds polls (`polls`, `poll_options`, `poll_members`, `poll_votes`;
 members-only RLS, one vote each, only in an open poll) and plans (`plans`, `plan_members` with going / maybe / out),
 the `create_poll`, `close_poll`, `create_plan` and `invite_to_plan` RPCs (friends only, 20 people, rate-limited,
 pushed as kind `plans`), and the admin queue (`admin_reports()`, `admin_resolve()`), which only app admins can call.
 **Apply both before shipping a build from this branch.**
-`20261223080000_request_reminders_and_reported_photos.sql` gives foodie requests a playful push title picked at random
+`20261223081856_request_reminders_and_reported_photos.sql` gives foodie requests a playful push title picked at random
 (`private.notify_foodie_request`), sends one reminder for a request left unanswered for a day (pg_cron, 22:00 UTC, only
 where the extension exists), and lets app admins open a reported plate's photos while the report is open.
 **Apply it before shipping an app update from this branch**; until then admins see no photo on others' reported plates.
@@ -412,8 +412,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
   foodies for a plate from each, take bites out of your favorite cuisine, swipe through the year, and pull a plate apart for
   your food personality and its traits. It ends on a card in four designs (receipt, menu, photo, bento). Tap to move, hold
   to pause, share any slide as an image; slides with nothing to say are skipped, and a missing photo leaves plain color.
-  Previews of songs you posted with play behind it, picked at random each time (`lib/useStorySong.ts`), with a mute
-  button. **Months** has one shareable card a month. Only years and months with plates are offered
+  It has no music: Apple doesn't allow song previews behind photos (guideline 5.2.5). **Months** has one shareable card a month. Only years and months with plates are offered
 - Weekly digest — a Sunday push with your circle's week: plates, new spots, top-rated spot
 - Reports queue — app admins see Settings → admin → reports queue: open reports grouped by what was reported,
   with a preview, and **dismiss** or **remove**
@@ -430,7 +429,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
   switch to stop people finding you by your number.
 - Food map — from the You tab: a heat map of where you eat most (MapLibre in a web view on both phones,
   since Apple Maps has no heat layer) and your spots ranked by plates, for this month, this year or all time.
-- Settings — a borderless list: username, display name (edit in place), appearance, push alerts (a sheet with a switch per kind), song previews (sound on or off), blocked foodies, help (replay the tour, invite friends to the TestFlight beta), legal links + delete account (confirm sheet), sign out, app version and when the running over-the-air update was published
+- Settings — a borderless list: username, display name (edit in place), appearance, push alerts (a sheet with a switch per kind), song previews (sound on or off), blocked foodies, help (replay the tour, invite friends), legal links + delete account (confirm sheet), sign out, app version and when the running over-the-air update was published
 
 On startup, auth routing waits for both the saved session and that user's profile before choosing
 home or username onboarding. The launch screen matches the app icon (the white "good eats." wordmark on
@@ -501,22 +500,21 @@ with title, artist and artwork on iOS and Android. Tap **search apple music** on
 then select a song to attach it. Searching and preview playback do not require the Apple
 Music app or a subscription. Tapping the song on a plate opens it in Apple Music (or the web).
 
-On iOS and Android the song's Apple preview plays (looped, faded in) while its plate fills the screen,
+On iOS and Android the song's Apple preview plays (looped, faded in) while its plate fills the screen, once someone has turned the sound on,
 in the feed and in the plate viewer; `SongPreviewProvider` keeps one shared `expo-audio` player and the
 newest screen to claim a song wins. The clip URL is looked up at play time with the iTunes lookup API
 (`lib/songPreview.ts`, cached per song), so nothing extra is stored. Previews follow the iPhone silent switch,
 stop in the background and pause other audio while playing; the speaker / mute button next to the song (and
-Settings → song previews) turns the sound off, and the choice is remembered on the phone. Android uses media volume even when the ringer is silent or on vibrate. Some songs or regions have no preview.
+Settings → song previews) turns the sound on or off (it starts off), and the choice is remembered on the phone. Android uses media volume even when the ringer is silent or on vibrate. Some songs or regions have no preview.
 Builds made before `expo-audio` was added cannot play previews.
 
-**Invites** — "invite a foodie" on the Circle tab shares
-`<EXPO_PUBLIC_SUPABASE_URL>/functions/v1/invite?u=<username>` (or copies it). That public edge function
-(`supabase/functions/invite`, deployed through MCP with `verify_jwt` off) only redirects, because Supabase
-serves function HTML as plain text: iPhones go to `goodeats://invite/<username>`, Android to an intent that
-opens the app (Play Store fallback), and desktops/link-preview crawlers to the App Store. The message also
-carries the App Store link, since the iPhone redirect can't open an app that isn't installed.
-`app/+native-intent.tsx` turns the invite into the Circle tab with that username searched, after sign-in and
-onboarding if needed. A no-redirect setup would need a custom domain with universal/app links.
+**Invites** — "invite a foodie" on the Circle tab shares (or copies) one link for every phone, `GET_APP` in
+`lib/invite.ts`: https://hourzn.github.io/good-eats-policy/get/, plus the username to add. That page lives in
+`hourzn/good-eats-policy` (`get/index.html`) and holds the TestFlight and Android links, so switching to the store
+listings on launch day is a change to that page only, with no app update. Links from older versions go through the
+`invite` edge function (`verify_jwt` off), which opens the app on Android when it's installed and otherwise sends
+people to the same page. `app/+native-intent.tsx` turns `goodeats://invite/<username>` into the Circle tab with that
+username searched, after sign-in and onboarding if needed.
 
 ### Android maps
 

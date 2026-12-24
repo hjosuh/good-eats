@@ -54,7 +54,7 @@ export function PostResponses({
   /** Once loaded, opens the selfie reaction camera or puts the cursor in the comment box. */
   startAction?: ResponseAction;
   /** Closes whatever modal this is shown in before opening someone's profile. */
-  onLeave?: () => void;
+  onLeave?: (then: () => void) => void;
   /** Whether something typed or snapped here is still unsent. Pass a stable function. */
   onDraft?: (postId: string, drafting: boolean) => void;
 }) {
@@ -105,8 +105,9 @@ export function PostResponses({
     if (!userId || userId === user?.id) return;
     buzz.tick();
     const go = () => {
-      onLeave?.();
-      router.push({ pathname: '/foodie/[id]', params: { id: userId } });
+      const open = () => router.push({ pathname: '/foodie/[id]', params: { id: userId } });
+      if (onLeave) onLeave(open);
+      else open();
     };
     if (!fromPeek) {
       go();
