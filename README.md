@@ -313,6 +313,11 @@ pushed as kind `plans`), and the admin queue (`admin_reports()`, `admin_resolve(
 (`private.notify_foodie_request`), sends one reminder for a request left unanswered for a day (pg_cron, 22:00 UTC, only
 where the extension exists), and lets app admins open a reported plate's photos while the report is open.
 **Apply it before shipping an app update from this branch**; until then admins see no photo on others' reported plates.
+`20261224060000_stop_request_spam.sql` stops add, cancel, add again from spamming someone. Requests are counted from
+`private.foodie_request_log`, which cancelling doesn't touch (still 30 an hour and 100 a day, plus 3 a day to the same
+person), and `private.first_alert_today` limits request, accept, list invite and plate tag pushes to one a day per
+person and thing. Both logs clear after a day (pg_cron, hourly). It also holds the request and accept push lines. It
+needs no app update.
 **Apply `20261215010100` and `20261215010200` before shipping a build from this branch**; the app selects their
 columns and calls their functions. The four `20261210…` files from the editorial redesign define different objects
 from these three, so they can be applied before or after them.
@@ -345,7 +350,7 @@ How scores work:
 Privacy:
 - Reviews and the scores attached to them are public to signed-in users.
 - Ratings are public: any signed-in foodie can see anyone's scores, on their profile and on each spot's page, whether or not you are foodies. Only the owner can change or remove a rating.
-- Foodie requests can be declined, and a request you sent can be cancelled. Both delete the pending request, so nothing is left behind for either side. Removing a foodie deletes the friendship the same way, without telling them. Only your circle's taste match stays private to foodies.
+- Foodie requests can be declined, and a request you sent can be cancelled. Both delete the pending request, so neither side sees it anymore; the server only remembers for about a day that it was sent, to limit repeats. Removing a foodie deletes the friendship the same way, without telling them. Only your circle's taste match stays private to foodies.
 - Rating a spot removes it from your want-to-try list.
 - Deleting a review keeps your score.
 

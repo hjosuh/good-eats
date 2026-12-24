@@ -1,7 +1,11 @@
 -- One reminder per unanswered foodie request, and admins see a reported plate's photos only while it's reported.
 reset role;
+-- No signed-in user, so requests keep the old dates given here.
+select set_config('request.jwt.claim.sub', '', true);
 create temp table saved_friendships_reminders as select * from public.friendships;
 delete from public.friendships;
+delete from private.foodie_request_log;
+delete from private.alert_log;
 delete from net.calls;
 insert into public.push_tokens (user_id, token, platform) values
   ('b0000000-0000-4000-8000-000000000002', 'ExponentPushToken[ben-reminder]', 'ios');
