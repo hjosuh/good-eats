@@ -1046,11 +1046,24 @@ function Traits(slide: SlideProps) {
   );
 }
 
-/** What someone like this is like beyond the plate: how they are, trait by trait, and with other people. */
+const PROFILE_MAX_SCALE = 1.15;
+const PROFILE_TYPE = {
+  large: { about: { fontSize: 17, lineHeight: 24 }, name: { fontSize: 25, lineHeight: 30 }, note: { fontSize: 15, lineHeight: 20 } },
+  medium: { about: { fontSize: 15, lineHeight: 20 }, name: { fontSize: 20, lineHeight: 24 }, note: { fontSize: 14, lineHeight: 18 } },
+  small: { about: { fontSize: 13.5, lineHeight: 18 }, name: { fontSize: 18, lineHeight: 21 }, note: { fontSize: 13, lineHeight: 16 } },
+};
+
+/** How someone like this is wired, trait by trait, each told through how they ate this year. */
 function Profile(slide: SlideProps) {
   const { recap } = slide.story;
   const styles = useInkStyles(SLIDE_INK.profile);
-  const short = useWindowDimensions().height < 620;
+  const { fontScale } = useWindowDimensions();
+  const room = useSlideRoom('profile', false);
+  // There's a lot to read here, so the type follows the room there is, and the phone's text size only up to a point.
+  const scale = Math.min(fontScale, PROFILE_MAX_SCALE);
+  const fit = room.height / scale ** 2;
+  const size = fit >= 585 ? 'large' : fit >= 480 ? 'medium' : 'small';
+  const at = PROFILE_TYPE[size];
   if (!recap.personality) return null;
   const { title, profile } = recap.personality;
   const facts: [string, string][] = [
@@ -1060,25 +1073,33 @@ function Profile(slide: SlideProps) {
   return (
     <Page {...slide} name="profile">
       <Arrive step={0}>
-        <Text style={[styles.headline, short && styles.headlineShort]}>
+        <Text maxFontSizeMultiplier={PROFILE_MAX_SCALE} style={[styles.headline, size !== 'large' && styles.headlineShort]}>
           how <Text style={styles.pop}>{title}</Text>
-          {short ? ' ' : '\n'}is wired
+          {size === 'large' ? '\n' : ' '}is wired
         </Text>
       </Arrive>
       <Arrive step={1}>
-        <Text style={[styles.about, short && styles.aboutShort]}>{profile.about}</Text>
+        <Text maxFontSizeMultiplier={PROFILE_MAX_SCALE} style={[styles.about, at.about]}>
+          {profile.about}
+        </Text>
       </Arrive>
       <View style={styles.rows}>
         {profile.traits.map(([name, note], i) => (
           <Arrive key={name} step={2 + i * 1.4}>
-            <Text style={[styles.natureName, short && styles.natureNameShort]}>{name}</Text>
-            <Text style={[styles.natureNote, short && styles.natureNoteShort]}>{note}</Text>
+            <Text maxFontSizeMultiplier={PROFILE_MAX_SCALE} style={[styles.natureName, at.name]}>
+              {name}
+            </Text>
+            <Text maxFontSizeMultiplier={PROFILE_MAX_SCALE} style={[styles.natureNote, at.note]}>
+              {note}
+            </Text>
           </Arrive>
         ))}
       </View>
-      <Arrive step={8}>
-        <Facts facts={facts} ink={SLIDE_INK.profile} short={short} />
-      </Arrive>
+      {fit >= 420 ? (
+        <Arrive step={8}>
+          <Facts facts={facts} ink={SLIDE_INK.profile} short={size !== 'large'} />
+        </Arrive>
+      ) : null}
     </Page>
   );
 }
@@ -1249,12 +1270,9 @@ function createStyles(ink: StoryInk, width: number) {
     ask: { fontFamily: fonts.serifMedium, fontSize: ask, lineHeight: ask * 1.1, letterSpacing: -ask * 0.03, color: storyInks.photo.text },
     foundLine: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: ink.text },
     foundWords: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: ink.soft },
-    about: { fontFamily: fonts.medium, fontSize: 17, lineHeight: 24, letterSpacing: -0.2, color: ink.text },
-    aboutShort: { fontSize: 13.5, lineHeight: 18 },
-    natureName: { fontFamily: fonts.serifMedium, fontSize: 25, lineHeight: 30, letterSpacing: -0.5, color: ink.text },
-    natureNameShort: { fontSize: 18, lineHeight: 21 },
-    natureNote: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 20, color: ink.soft },
-    natureNoteShort: { fontSize: 13, lineHeight: 16 },
+    about: { fontFamily: fonts.medium, letterSpacing: -0.2, color: ink.text },
+    natureName: { fontFamily: fonts.serifMedium, letterSpacing: -0.5, color: ink.text },
+    natureNote: { fontFamily: fonts.medium, color: ink.soft },
     big: { fontFamily: fonts.serifMedium, color: ink.text },
     giant: { fontFamily: fonts.serifMedium, fontSize: giant, lineHeight: giant * 0.98, letterSpacing: -giant * 0.045, color: ink.text },
     atBottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },

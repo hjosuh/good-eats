@@ -212,9 +212,33 @@ test('every food personality is complete and matched with another real one', () 
     const { about, traits, friend, growth } = one.profile;
     assert.ok(about && friend && growth);
     assert.equal(new Set(traits.map(([name]) => name)).size, 4);
-    // One line each on the smallest phone, and four or fewer for the paragraph.
-    assert.ok(traits.every(([, note]) => note.length <= 45) && about.length <= 135, title);
+    for (const text of [about, ...traits.map(([, note]) => note)]) assert.doesNotMatch(text, /undefined|null|NaN|\b[01] (plates|times|cuisines|spots)/);
   }
+});
+
+test('how someone is wired is told with their own habits, and only the ones they have', () => {
+  const wired = (extra) =>
+    buildYearRecap(Array.from({ length: 6 }, (_, i) => plate(`p${i}`, `2026-06-0${i + 1}`, extra(i))), year, new Set(), '2026-12-15').personality.profile;
+  const note = (profile, name) => profile.traits.find(([trait]) => trait === name)[1];
+
+  const roamer = wired((i) => ({ spot: `place:${i}`, spotName: `Spot ${i}`, cuisine: ['thai', 'pizza', 'korean', 'other'][i % 4] }));
+  assert.match(roamer.about, /^6 of your 6 spots were new/);
+  assert.match(note(roamer, 'curious'), /^3 cuisines/);
+  assert.match(note(roamer, 'optimistic'), /more than once/);
+  // No cuisines known, so none are claimed.
+  assert.doesNotMatch(note(wired((i) => ({ spot: `place:${i}` })), 'curious'), /cuisines/);
+
+  const loyal = wired(() => ({ spot: 'place:joe', spotName: "Joe's", dish: 'Spicy Rigatoni' }));
+  assert.match(loyal.about, /^6 plates at joe's/);
+  assert.match(note(loyal, 'devoted'), /^you had spicy rigatoni 6 times/);
+  // A spot with no name, or one too long for a sentence, isn't named.
+  for (const spotName of [null, 'The Very Long Name Of A Restaurant Downtown']) {
+    assert.match(wired(() => ({ spot: 'place:joe', spotName })).about, /^one spot got 6 of your 6 plates/);
+  }
+
+  const friendly = wired((i) => ({ with: i ? ['Maya'] : ['ben', 'Maya'] }));
+  assert.match(note(friendly, 'warm'), /2 different foodies/);
+  assert.match(note(friendly, 'loyal'), /^6 plates with maya/);
 });
 
 test('the meal guess always offers the right answer among four, in the order of the day', () => {

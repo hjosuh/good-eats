@@ -41,7 +41,7 @@ import { loadYearStory, type YearStory } from '@/lib/wrapped';
 /** How long a slide stays up on its own. */
 const SLIDE_MS = 7000;
 /** Slides with more to read stay longer. */
-const READING_MS: Partial<Record<StorySlide, number>> = { profile: 14000 };
+const READING_MS: Partial<Record<StorySlide, number>> = { profile: 20000 };
 
 /** Time for a slide to spread into the room the controls leave when it's shared. */
 const FRAMED_MS = 150;
