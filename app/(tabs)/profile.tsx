@@ -24,7 +24,6 @@ export default function ProfileScreen() {
   const [spotCount, setSpotCount] = useState<number | null>(null);
   const [helpful, setHelpful] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [photoError, setPhotoError] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -87,7 +86,7 @@ export default function ProfileScreen() {
       </View>
 
       <View style={styles.hero}>
-        <ProfilePhoto name={display || '?'} size={84} onError={setPhotoError} />
+        <ProfilePhoto name={display || '?'} size={84} />
         <View style={styles.heroText}>
           <Text style={styles.name} numberOfLines={1}>
             {display.toLowerCase()}
@@ -117,11 +116,6 @@ export default function ProfileScreen() {
           </View>
         ) : null}
       </View>
-      {photoError ? (
-        <Text accessibilityRole="alert" style={[styles.error, styles.photoError]}>
-          {photoError}
-        </Text>
-      ) : null}
 
       <TileRow>
         <Tile
@@ -253,5 +247,4 @@ const useStyles = makeStyles((c) => ({
     color: c.textFaint,
   },
   error: { ...type.meta, color: c.danger },
-  photoError: { marginTop: -space.md, textAlign: 'center' },
 }));

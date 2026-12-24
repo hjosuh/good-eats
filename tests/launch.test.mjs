@@ -22,9 +22,11 @@ test('counts down to the next calendar day', () => {
 
 test('someone new finds friends first, then goes where they were headed', () => {
   setPendingInvite('ana');
-  setWelcoming(true);
+  setWelcoming('photo');
+  assert.equal(homeRoute(), '/profile-photo?welcome=1');
+  setWelcoming('friends');
   assert.equal(homeRoute(), '/find-friends?welcome=1');
-  setWelcoming(false);
+  setWelcoming(null);
   assert.equal(homeRoute(), '/(tabs)/manage');
   takePendingInvite();
   assert.equal(homeRoute(), '/(tabs)');

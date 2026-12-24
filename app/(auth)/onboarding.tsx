@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Button } from '@/components/ui/Button';
@@ -51,8 +51,7 @@ export default function OnboardingScreen() {
       setSaving(false);
       return;
     }
-    // Contacts can only be checked on a phone.
-    setWelcoming(Platform.OS !== 'web');
+    setWelcoming('photo');
     await refreshProfile();
     buzz.success();
     router.replace(homeRoute());

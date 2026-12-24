@@ -51,16 +51,18 @@ export function takePendingInvite(): string | null {
   return username;
 }
 
-// Set while someone new still has the "find friends" step of sign-up ahead of them.
-let welcoming = false;
+// The sign-up step someone new still has ahead of them: their photo, then finding friends.
+type WelcomeStep = 'photo' | 'friends';
+let welcoming: WelcomeStep | null = null;
 
-export function setWelcoming(next: boolean) {
+export function setWelcoming(next: WelcomeStep | null) {
   welcoming = next;
 }
 
-/** Where to land once signed in: finding friends for someone new, the circle when an invite is waiting, else the feed. */
+/** Where to land once signed in: the next sign-up step for someone new, the circle when an invite is waiting, else the feed. */
 export function homeRoute() {
-  if (welcoming) return '/find-friends?welcome=1' as const;
+  if (welcoming === 'photo') return '/profile-photo?welcome=1' as const;
+  if (welcoming === 'friends') return '/find-friends?welcome=1' as const;
   return pending !== null ? ('/(tabs)/manage' as const) : ('/(tabs)' as const);
 }
 

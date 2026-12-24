@@ -196,6 +196,7 @@ function ThemedApp() {
           <Stack.Screen name="foodie/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="activity" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="find-friends" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="profile-photo" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="food-map" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="foodies" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="wrapped" options={{ animation: 'slide_from_right' }} />
