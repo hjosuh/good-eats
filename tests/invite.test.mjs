@@ -47,7 +47,12 @@ test('invites carry the link to get the app and who to add, never a server addre
   assert.doesNotMatch(inviteMessage(null), /@/);
 });
 
-test('invites use one link for every phone, not a store or beta link that can go out of date', () => {
-  assert.equal(new URL(GET_APP).protocol, 'https:');
-  assert.doesNotMatch(inviteMessage('josh_1'), /testflight|play\.google|apps\.apple/);
+test('until launch, invites give TestFlight for iPhone and the newest APK for Android', () => {
+  assert.equal(
+    inviteMessage('josh_1'),
+    'come eat with me on good eats 🍽️\n' +
+      'iphone: https://testflight.apple.com/join/CtNGVHmZ\n' +
+      'android: https://hourzn.github.io/good-eats-policy/get/android/\n' +
+      'then add me: @josh_1'
+  );
 });
