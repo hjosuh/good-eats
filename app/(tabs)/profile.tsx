@@ -126,15 +126,15 @@ export default function ProfileScreen() {
       <TileRow>
         <Tile
           first
-          stacked
+          compact
           ios="checkmark.seal.fill"
           md="verified"
           title="been"
-          meta={spotCount === null ? 'your ranking' : `${spotCount} ${spotCount === 1 ? 'spot' : 'spots'}`}
+          meta={spotCount === null ? 'ranking' : `${spotCount} ${spotCount === 1 ? 'spot' : 'spots'}`}
           onPress={() => router.push({ pathname: '/list/[id]', params: { id: 'been' } })}
         />
         <Tile
-          stacked
+          compact
           ios="list.star"
           md="list"
           title="lists"
@@ -142,7 +142,7 @@ export default function ProfileScreen() {
           onPress={() => router.push('/lists')}
         />
         <Tile
-          stacked
+          compact
           ios="map.fill"
           md="map"
           title="food map"
@@ -150,7 +150,7 @@ export default function ProfileScreen() {
           onPress={() => router.push('/food-map')}
         />
         <Tile
-          stacked
+          compact
           ios="sparkles"
           md="auto_awesome"
           title="wrapped"
