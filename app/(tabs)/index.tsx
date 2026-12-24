@@ -246,6 +246,7 @@ export default function FeedScreen() {
   // stays quiet until you've posted.
   useEffect(() => {
     if (!user) return;
+    let alive = true;
     const channel = supabase
       .channel(`feed:${user.id}`)
       .on(
@@ -264,9 +265,19 @@ export default function FeedScreen() {
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'post_reactions' }, () => {
         dirty.current = true;
-      })
-      .subscribe();
+      });
+    // The connection has to carry this person's sign-in before it joins: signed out, the server refuses the filter.
+    supabase.realtime
+      .setAuth()
+      .catch((err) => console.warn('Could not sign in to live updates:', err))
+      .then(() => {
+        if (!alive) return;
+        channel.subscribe((status, err) => {
+          if (status === 'CHANNEL_ERROR') console.warn('Live updates stopped:', err?.message);
+        });
+      });
     return () => {
+      alive = false;
       supabase.removeChannel(channel);
     };
   }, [user, day]);

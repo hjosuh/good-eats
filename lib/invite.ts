@@ -2,14 +2,10 @@ const USERNAME = /^[a-z0-9_]{3,24}$/;
 const INVITE_PATH = /^(?:[a-z][a-z0-9+.-]*:)?\/*invite(?:\/([^/?#]*))?\/?(?:[?#].*)?$/i;
 
 /**
- * Where friends get the app, by phone. Every invite uses these, so launch day is a change to these two lines (and the
- * two at the top of supabase/functions/invite): `https://apps.apple.com/app/id6843276422` for iPhone and
- * `https://play.google.com/store/apps/details?id=com.hjosuh.goodeats` for Android. A phone set to null is left out.
+ * The page friends get the app from, on iPhone and Android. It lives in hourzn/good-eats-policy (get/index.html) and
+ * holds the actual links, so launch day is a change to that page, with nothing to update in the app.
  */
-export const GET_APP: { iphone: string; android: string | null } = {
-  iphone: 'https://testflight.apple.com/join/CtNGVHmZ',
-  android: null,
-};
+export const GET_APP = 'https://hourzn.github.io/good-eats-policy/get/';
 
 /** True for `goodeats://invite/<username>` (and the bare `/invite/<username>` path). */
 export function isInviteUrl(url: string): boolean {
@@ -30,15 +26,10 @@ export function inviteFromUrl(url: string): string | null {
   return USERNAME.test(username) ? username : null;
 }
 
-/** Just the link(s) to get the app. */
-export function appLinks(links = GET_APP): string {
-  return links.android ? `iphone: ${links.iphone}\nandroid: ${links.android}` : links.iphone;
-}
-
 /** What gets shared: how to get the app and, with a username, who to add once inside. */
-export function inviteMessage(username?: string | null, links = GET_APP): string {
+export function inviteMessage(username?: string | null): string {
   const add = username ? `\nthen add me: @${username}` : '';
-  return `come eat with me on good eats 🍽️\n${appLinks(links)}${add}`;
+  return `come eat with me on good eats 🍽️\n${GET_APP}${add}`;
 }
 
 // An invite opened before the circle screen can show it (cold start, signed out, onboarding).

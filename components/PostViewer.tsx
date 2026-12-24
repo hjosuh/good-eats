@@ -205,7 +205,7 @@ export function PostViewer({
     };
   }, [revealAfter]);
 
-  /** Leaves by the X, Android's back button or someone's name, asking first if a comment or reaction isn't sent. */
+  /** Leaves by the X, Android's back button or a link to someone or somewhere, asking first if a comment or reaction isn't sent. */
   function leave(then?: () => void) {
     const go = () => {
       onClose();
@@ -329,10 +329,10 @@ export function PostViewer({
                       {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
                       <AteWith
                         tags={post.tags}
-                        onLeave={onClose}
+                        onLeave={leave}
                         onRemoveSelf={post.user_id !== user?.id ? () => leaveTag(post) : undefined}
                       />
-                      <PostMetadata post={post} onLeave={onClose} />
+                      <PostMetadata post={post} onLeave={leave} />
                     </View>
                   ) : null}
 
@@ -341,7 +341,7 @@ export function PostViewer({
                     ownerId={post.user_id}
                     onReveal={reveal}
                     onDraft={onDraft}
-                    onLeave={onClose}
+                    onLeave={leave}
                     startAction={index === 0 ? (startAction ?? undefined) : undefined}
                   />
                 </View>

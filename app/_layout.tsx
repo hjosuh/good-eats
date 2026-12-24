@@ -39,6 +39,7 @@ import { SongPreviewProvider } from '@/contexts/SongPreviewContext';
 import { homeRoute } from '@/lib/invite';
 import { reportError, setReportingUser, withCrashReporting } from '@/lib/monitoring';
 import { startPlateQueue } from '@/lib/plateQueue';
+import { backfillThumbs } from '@/lib/backfillThumbs';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
 
 /** Expo Router's error screen, plus a crash report for whatever broke the screen. */
@@ -89,7 +90,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const tooYoung = age === 'too_young';
   // Plates that couldn't post for want of a connection go up once there is one.
   useEffect(() => {
-    if (userId && age === 'open') startPlateQueue();
+    startPlateQueue(age === 'open' ? userId : null);
+    if (!userId || age !== 'open') return;
+    // Later, so it never competes with opening the feed.
+    const timer = setTimeout(() => backfillThumbs(userId), 20_000);
+    return () => clearTimeout(timer);
   }, [userId, age]);
   const target = loading ? null : redirectFor(Boolean(session), profile?.username, segments as string[]);
 

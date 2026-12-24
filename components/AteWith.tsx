@@ -17,7 +17,7 @@ export function AteWith({
   onRemoveSelf,
 }: {
   tags?: PostTag[];
-  onLeave?: () => void;
+  onLeave?: (then: () => void) => void;
   onRemoveSelf?: () => void;
 }) {
   const styles = useStyles();
@@ -46,8 +46,9 @@ export function AteWith({
                   ? onRemoveSelf
                   : () => {
                       buzz.tick();
-                      onLeave?.();
-                      router.push({ pathname: '/foodie/[id]', params: { id: person.id } });
+                      const go = () => router.push({ pathname: '/foodie/[id]', params: { id: person.id } });
+                      if (onLeave) onLeave(go);
+                      else go();
                     }
               }
             >

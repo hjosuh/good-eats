@@ -55,7 +55,7 @@ const SongPreviewContext = createContext<Value>({
  */
 export function SongPreviewProvider({ children }: { children: ReactNode }) {
   const [current, setCurrent] = useState<string | null>(null);
-  const [muted, setMutedState] = useState(false);
+  const [muted, setMutedState] = useState(true);
   const claims = useRef<Claim[]>([]);
   const audio = useRef<AudioModule | null | undefined>(undefined);
   const player = useRef<Player | null>(null);
@@ -65,16 +65,17 @@ export function SongPreviewProvider({ children }: { children: ReactNode }) {
   const loaded = useRef<string | null>(null);
   const request = useRef(0);
   const fade = useRef<ReturnType<typeof setInterval> | null>(null);
-  const mutedRef = useRef(false);
+  const mutedRef = useRef(true);
   const appActive = useRef(AppState.currentState === 'active');
 
-  // The saved choice is read once. Playback waits for it, so someone who muted never hears a blip on launch.
+  // Songs start silent: they play only once someone has tapped a speaker (or the switch in settings). That choice is
+  // read once, and playback waits for it.
   const whenRestored = useCallback(() => {
     restored.current ??= AsyncStorage.getItem(MUTED_KEY)
       .then((saved) => {
-        if (saved !== '1' || touched.current) return;
-        mutedRef.current = true;
-        setMutedState(true);
+        if (saved !== '0' || touched.current) return;
+        mutedRef.current = false;
+        setMutedState(false);
       })
       .catch(() => {});
     return restored.current;

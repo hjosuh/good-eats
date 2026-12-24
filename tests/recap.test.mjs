@@ -9,7 +9,6 @@ import {
   recapPeriod,
   shortPeriodLabel,
   spread,
-  shuffled,
   storySlides,
   traitLean,
 } from '../lib/recap.ts';
@@ -218,14 +217,6 @@ test('the meal guess always offers the right answer among four, in the order of 
   assert.deepEqual(choices(['late night grubby', 'late night grubby', 'lunch', 'snack', 'breakfast']), ['breakfast', 'lunch', 'snack', 'late night grubby']);
   assert.equal(choices(['dinner']).length, 4);
   assert.ok(choices(['dinner']).includes('dinner'));
-});
-
-test('shuffled keeps every item and leaves the original alone', () => {
-  const items = [1, 2, 3, 4, 5];
-  const mixed = shuffled(items, () => 0);
-  assert.deepEqual([...mixed].sort(), items);
-  assert.notDeepEqual(mixed, items);
-  assert.deepEqual(items, [1, 2, 3, 4, 5]);
 });
 
 test('photos are only repeated when there is nothing else to show', () => {

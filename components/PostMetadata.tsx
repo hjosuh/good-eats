@@ -35,7 +35,7 @@ type MetadataPost = Pick<
  * song opens in Apple Music. A speaker button beside the song mutes or unmutes every song preview, the same switch as
  * the one in settings. `onLeave` closes whatever modal this is shown in before navigating away.
  */
-export function PostMetadata({ post, onLeave }: { post: MetadataPost; onLeave?: () => void }) {
+export function PostMetadata({ post, onLeave }: { post: MetadataPost; onLeave?: (then: () => void) => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const preview = useSongPreview();
@@ -189,8 +189,9 @@ export function PostMetadata({ post, onLeave }: { post: MetadataPost; onLeave?: 
             post.place_id
               ? () => {
                   const id = post.place_id as string;
-                  onLeave?.();
-                  router.push({ pathname: '/place/[id]', params: { id } });
+                  const go = () => router.push({ pathname: '/place/[id]', params: { id } });
+                  if (onLeave) onLeave(go);
+                  else go();
                 }
               : undefined
           }

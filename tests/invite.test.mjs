@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  appLinks,
+  GET_APP,
   homeRoute,
   inviteFromUrl,
   inviteMessage,
@@ -41,14 +41,13 @@ test('a pending invite lands sign-in on the circle once, then home is the feed a
 
 test('invites carry the link to get the app and who to add, never a server address', () => {
   const message = inviteMessage('josh_1');
-  assert.match(message, /https:\/\/testflight\.apple\.com\/join\/CtNGVHmZ/);
+  assert.ok(message.includes(GET_APP));
   assert.match(message, /add me: @josh_1/);
   assert.doesNotMatch(message, /supabase/);
   assert.doesNotMatch(inviteMessage(null), /@/);
 });
 
-test('once both stores are set, invites carry a link for each phone', () => {
-  const links = { iphone: 'https://apps.apple.com/app/id1', android: 'https://play.google.com/store/apps/details?id=x' };
-  assert.equal(appLinks(links), `iphone: ${links.iphone}\nandroid: ${links.android}`);
-  assert.equal(appLinks({ ...links, android: null }), links.iphone);
+test('invites use one link for every phone, not a store or beta link that can go out of date', () => {
+  assert.equal(new URL(GET_APP).protocol, 'https:');
+  assert.doesNotMatch(inviteMessage('josh_1'), /testflight|play\.google|apps\.apple/);
 });

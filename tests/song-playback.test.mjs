@@ -85,7 +85,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test('a silent ringer does not mute Android media, but still silences iPhone previews', async () => {
   for (const platform of ['android', 'ios']) {
-    const audio = playback({ platform, silentRinger: true });
+    const audio = playback({ saved: '0', platform, silentRinger: true });
     try {
       audio.value.claim('feed', 'first');
       await settle();
@@ -100,7 +100,7 @@ test('a silent ringer does not mute Android media, but still silences iPhone pre
 });
 
 test('Android plays a post preview, follows the active screen, and releases playback', async () => {
-  const audio = playback();
+  const audio = playback({ saved: '0' });
   try {
     audio.value.claim('feed', 'first');
     await settle();
@@ -125,7 +125,7 @@ test('Android plays a post preview, follows the active screen, and releases play
 });
 
 test('Android preview respects mute and stops while the app is in the background', async () => {
-  const audio = playback();
+  const audio = playback({ saved: '0' });
   try {
     audio.value.claim('feed', 'first');
     await settle();
@@ -184,8 +184,9 @@ test('turning the sound on before the saved choice loads is not undone by it', a
 });
 
 test('the mute choice is saved so it survives a restart', async () => {
-  const audio = playback();
+  const audio = playback({ saved: '0' });
   try {
+    await settle();
     audio.value.toggleMuted();
     audio.value.toggleMuted();
     audio.value.setMuted(true);
@@ -195,6 +196,20 @@ test('the mute choice is saved so it survives a restart', async () => {
       ['goodeats.songMuted', '0'],
       ['goodeats.songMuted', '1'],
     ]);
+  } finally {
+    audio.cleanup();
+  }
+});
+
+test('songs stay silent until someone turns the sound on', async () => {
+  const audio = playback({ saved: null });
+  try {
+    audio.value.claim('feed', 'first');
+    await settle();
+    assert.equal(audio.player.playing, false);
+    audio.value.toggleMuted();
+    await settle();
+    assert.equal(audio.player.playing, true);
   } finally {
     audio.cleanup();
   }
