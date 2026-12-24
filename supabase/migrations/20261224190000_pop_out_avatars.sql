@@ -2,6 +2,8 @@
 -- `<user id>/<uuid>-pop.jpg` is a plain square version, which small avatars and older app versions show, and
 -- `<uuid>-pop.webp` beside it is the transparent pop-out. profiles.avatar_url always names the .jpg, so the name alone
 -- says there's a pop-out and nothing else that reads avatar_url has to change.
+-- `<another uuid>-src.jpg` is the uncut photo, kept so its owner can switch back to a regular one. Its random name
+-- isn't stored anywhere others can read, and only the owner can list the folder.
 alter table public.profiles drop constraint if exists profiles_avatar_path;
 alter table public.profiles
   add constraint profiles_avatar_path check (
@@ -15,10 +17,10 @@ create policy avatars_insert_own on storage.objects for insert to authenticated
   with check (
     bucket_id = 'avatars'
     and (storage.foldername(name))[1] = (select auth.uid())::text
-    and name ~ '^[0-9a-f-]{36}/[a-f0-9-]{36}((-pop)?[.]jpg|-pop[.]webp)$'
+    and name ~ '^[0-9a-f-]{36}/[a-f0-9-]{36}((-pop|-src)?[.]jpg|-pop[.]webp)$'
   );
 
--- Removing a reported profile photo removes its pop-out too.
+-- Removing a reported profile photo removes its pop-out and the uncut photo too.
 create or replace function private.report_files(p_type text, p_target uuid, p_user uuid)
 returns table (bucket text, name text)
 language sql stable security definer set search_path = '' as $$
@@ -44,5 +46,9 @@ language sql stable security definer set search_path = '' as $$
   where p_type = 'profile' and pr.id = p_target and pr.avatar_url is not null
   union all
   select 'avatars', regexp_replace(pr.avatar_url, '-pop[.]jpg$', '-pop.webp') from public.profiles pr
-  where p_type = 'profile' and pr.id = p_target and pr.avatar_url like '%-pop.jpg';
+  where p_type = 'profile' and pr.id = p_target and pr.avatar_url like '%-pop.jpg'
+  union all
+  select 'avatars', o.name from storage.objects o
+  where p_type = 'profile' and o.bucket_id = 'avatars' and split_part(o.name, '/', 1) = p_target::text
+    and o.name like '%-src.jpg';
 $$;

@@ -15,7 +15,8 @@ import { Sheet } from '@/components/ui/Sheet';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { motion, space, storyInks, type } from '@/constants/theme';
-import { clearAvatar, photoForCutout, popWebp, setAvatar } from '@/lib/avatars';
+import { avatarUrl, clearAvatar, originalPhoto, photoForCutout, popWebp, setAvatar } from '@/lib/avatars';
+import { popPath } from '@/lib/avatarPaths';
 import { errorText } from '@/lib/copy';
 import { POP_RATIO, type CutoutJob, type CutoutProblem, type CutoutReply } from '@/lib/cutoutPage';
 import { buzz } from '@/lib/haptics';
@@ -59,12 +60,14 @@ export default function ProfilePhotoScreen() {
   const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef<PhotoSource | null>(null);
-  const [look, setLook] = useState<Look>('pop');
+  const [chosenLook, setLook] = useState<Look | null>(null);
   const [cutout, setCutout] = useState<Cutout | null>(null);
   const [job, setJob] = useState<CutoutJob | null>(null);
   // The engine starts loading when they go to choose a photo, and stays for the next one.
   const [engine, setEngine] = useState(false);
   const jobId = useRef(0);
+  // `picked` is the photo they already have, on its way to the other look.
+  const relooking = useRef(false);
   const broken = useRef(false);
 
   const working = cutout?.status === 'working';
@@ -77,6 +80,8 @@ export default function ProfilePhotoScreen() {
   if (!loading && !user) return <Redirect href="/(auth)/login" />;
 
   const path = profile?.avatar_url ?? null;
+  const currentLook: Look = path && !popPath(path) ? 'regular' : 'pop';
+  const look = chosenLook ?? currentLook;
   const name = profile?.display_name || profile?.username || '?';
   const hasPhoto = Boolean(picked || path);
   const popped = look === 'pop' && cutout?.status === 'done' ? cutout : null;
@@ -96,12 +101,54 @@ export default function ProfilePhotoScreen() {
     // Anything still on its way is for a photo we've given up on.
     jobId.current += 1;
     setCutout({ status: 'none', why });
+    // Their current photo is already regular, so there's nothing to save.
+    if (relooking.current) keepCurrent();
+  }
+
+  function keepCurrent() {
+    jobId.current += 1;
+    relooking.current = false;
+    setPicked(null);
+    setLook(null);
+  }
+
+  /** Switches between pop out and regular, for a new photo or the one they already have. */
+  async function changeLook(next: Look) {
+    setError(null);
+    if (picked && !relooking.current) {
+      setLook(next);
+      return;
+    }
+    if (!user || !path) return;
+    setCutout(null);
+    if (next === currentLook) {
+      keepCurrent();
+      return;
+    }
+    setLook(next);
+    relooking.current = true;
+    if (next === 'pop') {
+      const uri = avatarUrl(path)!;
+      broken.current = false;
+      setEngine(true);
+      setPicked(uri);
+      startCutout(uri);
+      return;
+    }
+    const id = ++jobId.current;
+    const original = await originalPhoto(user.id).catch(() => null);
+    if (id !== jobId.current) return;
+    if (original) setPicked(original);
+    else {
+      keepCurrent();
+      setError('we couldn’t load the original. choose the photo again to make it regular.');
+    }
   }
 
   async function startCutout(uri: string) {
     const id = ++jobId.current;
     if (broken.current) {
-      setCutout({ status: 'none', why: 'failed' });
+      noCutout('failed');
       return;
     }
     setCutout({ status: 'working' });
@@ -157,6 +204,8 @@ export default function ProfilePhotoScreen() {
     try {
       const uri = await pickProfilePhoto(source);
       if (!uri) return;
+      relooking.current = false;
+      setLook('pop');
       setPicked(uri);
       startCutout(uri);
     } catch (err) {
@@ -174,7 +223,7 @@ export default function ProfilePhotoScreen() {
     setBusy('save');
     setError(null);
     try {
-      patchProfile({ avatar_url: await setAvatar(user.id, popped ? { uri: popped.flat, pop: popped.pop } : { uri: picked }, path) });
+      patchProfile({ avatar_url: await setAvatar(user.id, popped ? { uri: popped.flat, pop: popped.pop, original: picked } : { uri: picked }, path) });
       buzz.success();
       // They may have gone back while it was uploading.
       if (navigation.isFocused()) leave();
@@ -192,6 +241,8 @@ export default function ProfilePhotoScreen() {
     setError(null);
     try {
       await clearAvatar(user.id, path);
+      setCutout(null);
+      setLook(null);
       patchProfile({ avatar_url: null });
       buzz.success();
     } catch (err) {
@@ -263,13 +314,15 @@ export default function ProfilePhotoScreen() {
         </PressableScale>
       </View>
 
-      {picked ? (
+      {hasPhoto ? (
         cutout?.status === 'none' ? (
           <Text accessibilityRole="alert" style={styles.note}>
             {NO_CUTOUT[cutout.why]}
           </Text>
         ) : (
-          <Segmented options={LOOKS} value={look} onChange={setLook} />
+          <View pointerEvents={busy ? 'none' : 'auto'}>
+            <Segmented options={LOOKS} value={look} onChange={changeLook} />
+          </View>
         )
       ) : null}
 
