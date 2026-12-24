@@ -43,6 +43,8 @@ const NO_CUTOUT: Record<CutoutProblem, string> = {
   nobody: 'we couldn’t find a face to cut out, so this one stays regular.',
   sideways: 'to pop out, rotate the photo until you’re upright.',
   cropped: 'to pop out, choose a photo with some space above your head.',
+  side: 'to pop out, choose a photo with your whole head in it.',
+  close: 'to pop out, choose a photo taken from a bit further back.',
   failed: 'the pop out didn’t load this time, so this one stays regular.',
 };
 
@@ -51,6 +53,8 @@ const LIVE_HINT: Record<LiveView, string> = {
   nobody: 'get your face in the circle.',
   sideways: 'turn your phone so you’re upright.',
   cropped: 'leave some space above your head.',
+  side: 'center your face.',
+  close: 'move back a little.',
 };
 
 /** After this the phone's own camera opens instead. */
