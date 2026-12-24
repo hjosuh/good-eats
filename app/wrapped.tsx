@@ -7,22 +7,22 @@ import { Chip, EmptyNote, ErrorLine, StackHeader } from '@/components/recs/kit';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Screen } from '@/components/ui/Screen';
+import { Screen, useContentWidth } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { Shade } from '@/components/wrapped/art';
-import { RecapCard } from '@/components/wrapped/RecapCard';
+import { CARD_RATIO, RecapCard } from '@/components/wrapped/RecapCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, gutter, imageFade, radii, space, storyInks } from '@/constants/theme';
+import { fonts, gutter, imageFade, radii, space, storyInks, type } from '@/constants/theme';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { signedSource } from '@/lib/imageSource';
 import { localDate } from '@/lib/meals';
 import { reportError } from '@/lib/monitoring';
-import { periodLabel, postedPeriods, shortPeriodLabel, type Recap, type RecapKind, type RecapPeriod } from '@/lib/recap';
+import { periodLabel, postedPeriods, shortPeriodLabel, type RecapKind, type RecapPeriod } from '@/lib/recap';
 import { shareView } from '@/lib/shareView';
-import { loadPostedDays, loadPosterPhoto, loadRecap } from '@/lib/wrapped';
+import { loadMonthStory, loadPostedDays, loadPosterPhoto, type MonthStory } from '@/lib/wrapped';
 
 /**
  * Your year in food as a story, and each month as a card. Only periods you posted in are offered.
@@ -173,9 +173,11 @@ function YearCover({ userId, period, year, plates }: { userId: string; period: R
 }
 
 function MonthCard({ userId, period }: { userId: string; period: RecapPeriod }) {
+  const styles = useStyles();
   const { colors } = useTheme();
   const { profile } = useAuth();
-  const [result, setResult] = useState<{ recap: Recap; photo: string | null } | null>(null);
+  const width = useContentWidth() - gutter * 2;
+  const [story, setStory] = useState<MonthStory | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const card = useRef<ComponentRef<typeof View>>(null);
@@ -185,9 +187,9 @@ function MonthCard({ userId, period }: { userId: string; period: RecapPeriod }) 
     useCallback(() => {
       let alive = true;
       setError(null);
-      loadRecap(userId, { kind, start, end })
+      loadMonthStory(userId, { kind, start, end })
         .then((loaded) => {
-          if (alive) setResult(loaded);
+          if (alive) setStory(loaded);
         })
         .catch((err) => {
           if (alive) setError(errorText(err, 'could not build your recap.'));
@@ -214,18 +216,19 @@ function MonthCard({ userId, period }: { userId: string; period: RecapPeriod }) 
   return (
     <>
       <ErrorLine text={error} />
-      {result ? (
+      {story ? (
         <>
           <RecapCard
             ref={card}
-            recap={result.recap}
-            photo={result.photo}
-            label={periodLabel(period)}
-            name={(profile?.display_name || profile?.username || '').toLowerCase()}
+            story={story}
+            period={period}
+            width={width}
+            name={(profile?.display_name || profile?.username || '').trim().split(/\s+/)[0].toLowerCase()}
           />
+          {story.days.filter((day) => day.photo).length > 1 ? <Text style={styles.hint}>tap a day to put it on the cover</Text> : null}
           {Platform.OS !== 'web' ? (
             <Button
-              label="share recap"
+              label="share this month"
               loading={sharing}
               onPress={share}
               icon={<Icon ios="square.and.arrow.up" md="ios_share" size={16} color={colors.onAccent} />}
@@ -234,7 +237,7 @@ function MonthCard({ userId, period }: { userId: string; period: RecapPeriod }) 
         </>
       ) : error ? null : (
         <Skeleton>
-          <Bone h={420} r={radii.xl} />
+          <Bone h={width * CARD_RATIO} r={radii.xl} />
         </Skeleton>
       )}
     </>
@@ -243,9 +246,14 @@ function MonthCard({ userId, period }: { userId: string; period: RecapPeriod }) 
 
 const ink = storyInks.photo;
 
-const useStyles = makeStyles(() => ({
+const useStyles = makeStyles((colors) => ({
   content: {
     gap: space.lg,
+  },
+  hint: {
+    ...type.meta,
+    textAlign: 'center',
+    color: colors.textMuted,
   },
   skeleton: {
     gap: space.lg,

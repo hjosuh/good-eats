@@ -5,6 +5,7 @@ import {
   buildRecap,
   buildYearRecap,
   periodLabel,
+  monthWeeks,
   postedPeriods,
   recapPeriod,
   shortPeriodLabel,
@@ -115,6 +116,15 @@ test('buildYearRecap ranks spots, cuisines, orders and foodies', () => {
   assert.deepEqual(recap.topCompanions, [{ name: 'maya', count: 2 }, { name: 'ben', count: 1 }]);
   assert.equal(recap.newSpots, 1);
   assert.equal(recap.personality, null);
+});
+
+test('monthWeeks lays a month out Sunday first', () => {
+  const december = monthWeeks(recapPeriod('month', '2026-12-15'));
+  assert.deepEqual(december[0], [null, null, 1, 2, 3, 4, 5]);
+  assert.deepEqual(december[4], [27, 28, 29, 30, 31, null, null]);
+  assert.equal(monthWeeks(recapPeriod('month', '2026-02-01')).length, 4);
+  assert.equal(monthWeeks(recapPeriod('month', '2026-08-01')).length, 6);
+  assert.equal(monthWeeks(recapPeriod('month', '2028-02-01')).flat().filter(Boolean).length, 29);
 });
 
 test('food personality follows the strongest habit', () => {

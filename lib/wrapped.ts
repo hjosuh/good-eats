@@ -5,12 +5,10 @@ import { reportError } from '@/lib/monitoring';
 import { signPaths } from '@/lib/photos';
 import { UNNAMED_PIN } from '@/lib/places';
 import {
-  buildRecap,
   buildYearRecap,
   freshPicker,
   postedPeriods,
   spread,
-  type Recap,
   type RecapPeriod,
   type RecapPlate,
   type YearRecap,
@@ -128,15 +126,6 @@ async function loadPlates(userId: string, period: RecapPeriod) {
   return { rows, plates: recapPlates, earlierSpots: new Set(before.flatMap((row) => spotKey(row) ?? [])) };
 }
 
-/** A month or year as the one shareable card. */
-export async function loadRecap(userId: string, period: RecapPeriod): Promise<{ recap: Recap; photo: string | null }> {
-  const { rows, plates, earlierSpots } = await loadPlates(userId, period);
-  const recap = buildRecap(plates, period, earlierSpots, localDate());
-  const loved = rows.find((row) => row.id === recap.mostLoved?.id);
-  const photo = loved ? (await signPaths([loved.food_path])).get(loved.food_path) ?? null : null;
-  return { recap, photo };
-}
-
 export type StoryPhoto = {
   url: string;
   /** The small copy, or the full photo for plates from before there were small ones. */
@@ -144,6 +133,62 @@ export type StoryPhoto = {
   day: string;
   caption: string | null;
 };
+
+/** Signs the photos of these plates, and hands back a way to look each one up. */
+async function signPhotos(rows: (Row | undefined)[]) {
+  const paths = [...new Set(rows)].flatMap((row) => (row ? [row.food_path, thumbPath(row.food_path)] : []));
+  // The numbers are the story; if photos can't be signed, it's told in plain color.
+  const urls = await signPaths(paths).catch((err) => {
+    reportError(err, { where: 'wrapped photos' });
+    return new Map<string, string>();
+  });
+  return (row: Row | undefined): StoryPhoto | null => {
+    const url = row && urls.get(row.food_path);
+    if (!url) return null;
+    return {
+      url,
+      small: urls.get(thumbPath(row.food_path)) ?? url,
+      day: row.eaten_on,
+      caption: row.dish?.trim() || row.location_name?.trim() || null,
+    };
+  };
+}
+
+/** One day of a month you posted on, with its most loved plate. */
+export type MonthDay = { date: string; plates: number; photo: StoryPhoto | null };
+
+export type MonthStory = {
+  recap: YearRecap;
+  /** The days you posted on, in order. */
+  days: MonthDay[];
+  /** The most loved plate, else the latest one. */
+  cover: StoryPhoto | null;
+  /** What the most loved plate was, when anyone reacted to one. */
+  loved: string | null;
+};
+
+/** A month as its shareable card. */
+export async function loadMonthStory(userId: string, period: RecapPeriod): Promise<MonthStory> {
+  const { rows, plates, earlierSpots } = await loadPlates(userId, period);
+  const recap = buildYearRecap(plates, period, earlierSpots, localDate());
+  const responses = new Map(plates.map((plate) => [plate.id, plate.responses]));
+  const byDay = new Map<string, Row[]>();
+  for (const row of rows) byDay.set(row.eaten_on, [...(byDay.get(row.eaten_on) ?? []), row]);
+  const best = [...byDay].map(([date, eaten]) => ({
+    date,
+    plates: eaten.length,
+    row: eaten.reduce((top, row) => ((responses.get(row.id) ?? 0) > (responses.get(top.id) ?? 0) ? row : top)),
+  }));
+  const lovedRow = rows.find((row) => row.id === recap.mostLoved?.id);
+  const coverRow = lovedRow ?? rows[rows.length - 1];
+  const photo = await signPhotos([coverRow, ...best.map((day) => day.row)]);
+  return {
+    recap,
+    days: best.map(({ row, ...day }) => ({ ...day, photo: photo(row) })),
+    cover: photo(coverRow),
+    loved: lovedRow?.dish?.trim() || lovedRow?.location_name?.trim() || null,
+  };
+}
 
 export type YearStory = {
   recap: YearRecap;
@@ -185,23 +230,7 @@ export async function loadYearStory(userId: string, period: RecapPeriod): Promis
     .map(({ period: month }) => pick((row) => row.eaten_on >= month.start && row.eaten_on < month.end));
   const stackRows = spread(rows, STACK);
 
-  const shown = new Set([coverRow, tasteRow, ...mealRows, ...spotRows, ...peopleRows, ...monthRows, ...stackRows]);
-  const paths = [...shown].flatMap((row) => (row ? [row.food_path, thumbPath(row.food_path)] : []));
-  // The numbers are the story; if photos can't be signed, it's told in plain color.
-  const urls = await signPaths(paths).catch((err) => {
-    reportError(err, { where: 'wrapped photos' });
-    return new Map<string, string>();
-  });
-  const photo = (row: Row | undefined): StoryPhoto | null => {
-    const url = row && urls.get(row.food_path);
-    if (!url) return null;
-    return {
-      url,
-      small: urls.get(thumbPath(row.food_path)) ?? url,
-      day: row.eaten_on,
-      caption: row.dish?.trim() || row.location_name?.trim() || null,
-    };
-  };
+  const photo = await signPhotos([coverRow, tasteRow, ...mealRows, ...spotRows, ...peopleRows, ...monthRows, ...stackRows]);
   const cover = photo(coverRow);
   return {
     recap,
