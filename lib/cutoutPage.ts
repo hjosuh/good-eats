@@ -13,8 +13,8 @@ const FACE = `${MODELS}/face_detector/blaze_face_short_range/float16/1/blaze_fac
 /** Height of the pop-out picture over its width. The disc fills the bottom square; the head uses the rest. */
 export const POP_RATIO = 1.22;
 
-/** Why a photo can't pop out: nobody in it, their head runs off the top, or the page couldn't load or run. */
-export type CutoutProblem = 'nobody' | 'cropped' | 'failed';
+/** Why a photo can't pop out: nobody in it, they're not upright, their head runs off the top, or the page couldn't load or run. */
+export type CutoutProblem = 'nobody' | 'sideways' | 'cropped' | 'failed';
 
 export type CutoutReply =
   | { type: 'ready' }
@@ -66,9 +66,11 @@ function sharpen(mask,px,w,h){
   for(let i=0;i<n;i++){const v=(ma[i]*g[i]+mb[i]-0.38)/0.46;out[i]=v<0?0:v>1?1:v*v*(3-2*v);}
   return out;
 }
+// Upright means the mouth (3) is below the eyes (0 and 1).
+function upright(k,w,h){const x=(k[3].x-(k[0].x+k[1].x)/2)*w,y=(k[3].y-(k[0].y+k[1].y)/2)*h;return y>Math.abs(x);}
 // The model only sees 128px, so someone standing further back needs a closer look at each part of the photo.
 function findFaces(photo){
-  const look=(c,x,y)=>faces.detect(c).detections.map(d=>({originX:d.boundingBox.originX+x,originY:d.boundingBox.originY+y,width:d.boundingBox.width,height:d.boundingBox.height}));
+  const look=(c,x,y)=>faces.detect(c).detections.map(d=>({upright:upright(d.keypoints,c.width,c.height),originX:d.boundingBox.originX+x,originY:d.boundingBox.originY+y,width:d.boundingBox.width,height:d.boundingBox.height}));
   let found=look(photo,0,0);
   if(!found.length){const w=Math.round(photo.width*0.55),h=Math.round(photo.height*0.55);
     for(const fy of [0,0.5,1])for(const fx of [0.5,0,1]){const x=Math.round((photo.width-w)*fx),y=Math.round((photo.height-h)*fy),part=canvas(w,h);
@@ -84,6 +86,7 @@ async function cut(job){
   // The selfie model will happily outline a steak, so there has to be a face. The biggest one is the subject.
   const found=findFaces(photo);
   if(!found.length)return{why:'nobody'};
+  if(!found[0].upright)return{why:'sideways'};
   const face=found[0],cx=face.originX+face.width/2;
   const res=segmenter.segment(photo);
   const m=res.confidenceMasks[res.confidenceMasks.length-1],mw=m.width,mh=m.height,raw=m.getAsFloat32Array().slice();res.close();

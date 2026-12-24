@@ -45,6 +45,12 @@ export async function photoForCutout(uri: string) {
   return `data:image/jpeg;base64,${saved.base64}`;
 }
 
+/** The photo turned a quarter to the right. */
+export async function quarterTurn(uri: string) {
+  const image = await ImageManipulator.manipulate(uri).rotate(90).renderAsync();
+  return (await image.saveAsync({ compress: 0.92, format: SaveFormat.JPEG })).uri;
+}
+
 /** WebP keeps the see-through background at about a tenth of the PNG's size. */
 export async function popWebp(uri: string) {
   const image = await ImageManipulator.manipulate(uri).renderAsync();
