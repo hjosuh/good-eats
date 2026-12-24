@@ -126,15 +126,37 @@ export default function ProfileScreen() {
       <TileRow>
         <Tile
           first
+          stacked
           ios="checkmark.seal.fill"
           md="verified"
           title="been"
           meta={spotCount === null ? 'your ranking' : `${spotCount} ${spotCount === 1 ? 'spot' : 'spots'}`}
           onPress={() => router.push({ pathname: '/list/[id]', params: { id: 'been' } })}
         />
-        <Tile ios="list.star" md="list" title="lists" meta="saved spots" onPress={() => router.push('/lists')} />
-        <Tile ios="map.fill" md="map" title="food map" meta="where you eat" onPress={() => router.push('/food-map')} />
-        <Tile ios="sparkles" md="auto_awesome" title="wrapped" meta="your year" onPress={() => router.push('/wrapped')} />
+        <Tile
+          stacked
+          ios="list.star"
+          md="list"
+          title="lists"
+          meta="saved spots"
+          onPress={() => router.push('/lists')}
+        />
+        <Tile
+          stacked
+          ios="map.fill"
+          md="map"
+          title="food map"
+          meta="top spots"
+          onPress={() => router.push('/food-map')}
+        />
+        <Tile
+          stacked
+          ios="sparkles"
+          md="auto_awesome"
+          title="wrapped"
+          meta="your year"
+          onPress={() => router.push('/wrapped')}
+        />
       </TileRow>
     </>
   );
