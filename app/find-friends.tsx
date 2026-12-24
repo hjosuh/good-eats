@@ -1,22 +1,32 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Card, EmptyNote, ErrorLine, Section, StackHeader } from '@/components/recs/kit';
 import { markContactsTipSeen } from '@/components/FirstRunCard';
+import { InviteFriends, canInvite } from '@/components/InviteFriends';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
+import { TextField } from '@/components/ui/TextField';
 import { Toggle } from '@/components/ui/Toggle';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { motion, space, type } from '@/constants/theme';
+import { fonts, motion, space, type } from '@/constants/theme';
 import { findFriendsInContacts, findableByPhone, setFindableByPhone } from '@/lib/contacts';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
-import { homeRoute, setWelcoming } from '@/lib/invite';
+import {
+  INVITE_GOAL,
+  cleanUsername,
+  homeRoute,
+  inviteMessage,
+  peekPendingInvite,
+  setWelcoming,
+  takePendingInvite,
+} from '@/lib/invite';
 import { requestFoodie, type MiniProfile } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
 
@@ -26,7 +36,7 @@ type Link = 'foodies' | 'sent' | 'incoming';
 export default function FindFriendsScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const welcome = useLocalSearchParams<{ welcome?: string }>().welcome === '1';
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ checked: number; matches: MiniProfile[] } | null>(null);
@@ -34,6 +44,10 @@ export default function FindFriendsScreen() {
   const [links, setLinks] = useState<Map<string, Link>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [findable, setFindable] = useState<boolean | null>(null);
+  // Sign-up asks who sent the invite: filled in from an opened invite link, or typed from the message it came in.
+  const [handle, setHandle] = useState(() => (welcome ? (peekPendingInvite() ?? '') : ''));
+  const [inviter, setInviter] = useState<{ handle: string; person: MiniProfile | null } | null>(null);
+  const [acted, setActed] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -54,10 +68,43 @@ export default function FindFriendsScreen() {
     setLinks(next);
   }, [user]);
 
-  function finish(toCircle = false) {
+  useEffect(() => {
+    if (welcome) loadLinks();
+  }, [welcome, loadLinks]);
+
+  const wanted = welcome ? cleanUsername(handle) : null;
+  useEffect(() => {
+    if (!user || !wanted) return;
+    let alive = true;
+    const timer = setTimeout(async () => {
+      const { data } = await supabase
+        .from('profiles')
+        .select('id, username, display_name, avatar_url')
+        .eq('username', wanted)
+        .neq('id', user.id)
+        .maybeSingle();
+      if (alive) setInviter({ handle: wanted, person: (data as MiniProfile | null) ?? null });
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [user, wanted]);
+  const found = inviter && inviter.handle === wanted ? inviter : null;
+
+  async function invite() {
+    buzz.tick();
+    try {
+      await Share.share({ message: inviteMessage(profile?.username) });
+    } catch {
+      buzz.error();
+    }
+  }
+
+  function finish() {
     buzz.tick();
     setWelcoming(null);
-    router.replace(toCircle ? '/(tabs)/manage' : homeRoute());
+    router.replace(homeRoute());
   }
 
   async function check() {
@@ -86,6 +133,9 @@ export default function FindFriendsScreen() {
   async function add(person: MiniProfile) {
     if (!user) return;
     setLinks((current) => new Map(current).set(person.id, 'sent'));
+    setActed(true);
+    // The invite has done its job, so it shouldn't lead to the circle tab's search as well.
+    if (peekPendingInvite() === person.username) takePendingInvite();
     buzz.success();
     try {
       await requestFoodie(user.id, person.id);
@@ -112,17 +162,48 @@ export default function FindFriendsScreen() {
     }
   }
 
-  return (
-    <Screen scroll contentStyle={styles.content}>
-      {welcome ? (
-        <View style={styles.welcome}>
-          <Text style={styles.welcomeTitle}>find your friends</Text>
-          <Text style={styles.body}>good eats is better together. see who from your contacts is already here.</Text>
-        </View>
-      ) : (
-        <StackHeader title="find friends" subtitle="see who from your contacts is already on good eats." />
-      )}
+  const personRow = (person: MiniProfile, i: number) => {
+    const name = (person.display_name || person.username).toLowerCase();
+    const link = links.get(person.id);
+    return (
+      <View key={person.id} style={[styles.row, i > 0 && styles.divider]}>
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel={`open ${name}`}
+          pressedScale={0.98}
+          onPress={() => router.push({ pathname: '/foodie/[id]', params: { id: person.id } })}
+          style={styles.person}
+        >
+          <Avatar name={name} path={person.avatar_url} size={40} />
+          <View style={styles.personText}>
+            <Text style={styles.name} numberOfLines={1}>
+              {name}
+            </Text>
+            <Text style={styles.muted} numberOfLines={1}>
+              @{person.username}
+            </Text>
+          </View>
+        </PressableScale>
+        {link === 'foodies' ? (
+          <Text style={styles.status}>foodie</Text>
+        ) : link === 'sent' ? (
+          <Text style={styles.status}>requested</Text>
+        ) : link === 'incoming' ? (
+          <Button
+            label="accept"
+            size="sm"
+            onPress={() => router.push({ pathname: '/foodie/[id]', params: { id: person.id } })}
+          />
+        ) : (
+          <Button label="add" size="sm" variant="secondary" onPress={() => add(person)} />
+        )}
+      </View>
+    );
+  };
 
+  const matched = !!result && result.matches.length > 0;
+  const contacts = (
+    <>
       {Platform.OS === 'web' ? (
         <EmptyNote ios="iphone" md="smartphone" title="open good eats on your phone to check your contacts" />
       ) : !result ? (
@@ -146,64 +227,76 @@ export default function FindFriendsScreen() {
           ios="person.crop.circle.badge.questionmark"
           md="person_search"
           title="none of your contacts are here yet"
-          body="invite a friend from the circle tab and you'll see each other's plates."
-          action="invite a foodie"
-          onAction={() => (welcome ? finish(true) : router.replace('/(tabs)/manage'))}
+          body={
+            welcome
+              ? 'invite them below. once they join and add you, you’ll see each other’s plates.'
+              : 'send them your link. once they join and add you, you’ll see each other’s plates.'
+          }
+          // Sign-up has the invite step right under this, so one button is enough there.
+          action={welcome ? undefined : 'invite a foodie'}
+          onAction={welcome ? undefined : invite}
         />
       ) : (
         <Animated.View entering={FadeIn.duration(motion.enter)}>
           <Section label={`on good eats · ${result.matches.length}`}>
             <Card>
-              {result.matches.map((person, i) => {
-                const name = (person.display_name || person.username).toLowerCase();
-                const link = links.get(person.id);
-                return (
-                  <View key={person.id} style={[styles.row, i > 0 && styles.divider]}>
-                    <PressableScale
-                      accessibilityRole="button"
-                      accessibilityLabel={`open ${name}`}
-                      pressedScale={0.98}
-                      onPress={() => router.push({ pathname: '/foodie/[id]', params: { id: person.id } })}
-                      style={styles.person}
-                    >
-                      <Avatar name={name} path={person.avatar_url} size={40} />
-                      <View style={styles.personText}>
-                        <Text style={styles.name} numberOfLines={1}>
-                          {name}
-                        </Text>
-                        <Text style={styles.muted} numberOfLines={1}>
-                          @{person.username}
-                        </Text>
-                      </View>
-                    </PressableScale>
-                    {link === 'foodies' ? (
-                      <Text style={styles.status}>foodie</Text>
-                    ) : link === 'sent' ? (
-                      <Text style={styles.status}>requested</Text>
-                    ) : link === 'incoming' ? (
-                      <Button
-                        label="accept"
-                        size="sm"
-                        onPress={() => router.push({ pathname: '/foodie/[id]', params: { id: person.id } })}
-                      />
-                    ) : (
-                      <Button label="add" size="sm" variant="secondary" onPress={() => add(person)} />
-                    )}
-                  </View>
-                );
-              })}
+              {result.matches.map(personRow)}
             </Card>
           </Section>
         </Animated.View>
       )}
+    </>
+  );
+
+  return (
+    <Screen scroll contentStyle={styles.content}>
+      {welcome ? (
+        <View style={styles.welcome}>
+          <Text style={styles.welcomeTitle}>find your friends</Text>
+          <Text style={styles.body}>
+            good eats is better together. add who invited you, see who’s already here, then invite {INVITE_GOAL} friends.
+          </Text>
+        </View>
+      ) : (
+        <StackHeader title="find friends" subtitle="see who from your contacts is already on good eats." />
+      )}
+
+      {welcome ? (
+        <Section label="got an invite?">
+          <TextField
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={handle}
+            onChangeText={(text) => setHandle(text.toLowerCase().replace(/[^a-z0-9_@]/g, '').slice(0, 25))}
+            placeholder="their username"
+            accessibilityLabel="the username of the friend who invited you"
+            leading={<Text style={styles.at}>@</Text>}
+          />
+          {found?.person ? (
+            <Animated.View entering={FadeIn.duration(motion.enter)}>
+              <Card>{personRow(found.person, 0)}</Card>
+            </Animated.View>
+          ) : found ? (
+            <Text style={styles.muted}>no foodie called @{found.handle} yet. check the spelling in your invite.</Text>
+          ) : null}
+        </Section>
+      ) : null}
+
+      {welcome && !matched ? <Section label="already here?">{contacts}</Section> : contacts}
 
       <ErrorLine text={error} />
 
+      {welcome && canInvite(profile?.username) ? (
+        <Section label={`invite ${INVITE_GOAL} friends`}>
+          <InviteFriends username={profile?.username} onSent={() => setActed(true)} />
+        </Section>
+      ) : null}
+
       {welcome ? (
         <Button
-          label={result ? 'continue' : 'skip for now'}
-          variant={result ? 'primary' : 'secondary'}
-          onPress={() => finish()}
+          label={result || acted ? 'continue' : 'skip for now'}
+          variant={result || acted ? 'primary' : 'secondary'}
+          onPress={finish}
         />
       ) : null}
 
@@ -253,6 +346,11 @@ const useStyles = makeStyles((c) => ({
   },
   muted: {
     ...type.meta,
+    color: c.textMuted,
+  },
+  at: {
+    fontFamily: fonts.semibold,
+    fontSize: 16,
     color: c.textMuted,
   },
   row: {

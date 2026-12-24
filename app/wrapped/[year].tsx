@@ -231,6 +231,7 @@ export default function WrappedStoryScreen() {
                       year={year}
                       soFar={year === today.slice(0, 4) && today.slice(5, 7) !== '12'}
                       name={name}
+                      handle={profile?.username}
                       revealed={revealed.includes(key)}
                       onTouch={touch}
                       onDrag={setDragging}
