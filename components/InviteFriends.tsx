@@ -7,6 +7,11 @@ import { radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { INVITE_GOAL, inviteMessage } from '@/lib/invite';
 
+/** A placeholder username (`eater_…`) isn't one to hand out, so those accounts aren't asked to invite yet. */
+export function canInvite(username: string | null | undefined): username is string {
+  return !!username && !username.startsWith('eater_');
+}
+
 /**
  * Asks someone whose circle is empty to send their invite link to a few friends, so their feed isn't empty after
  * their first plate. Never required: every screen that shows it has its own way on.
@@ -22,7 +27,7 @@ export function InviteFriends({
   const styles = useStyles();
   const { colors } = useTheme();
   const [sent, setSent] = useState(0);
-  if (!username || username.startsWith('eater_')) return null;
+  if (!canInvite(username)) return null;
 
   async function share() {
     buzz.tick();
@@ -48,13 +53,18 @@ export function InviteFriends({
         </View>
         <Text style={styles.title}>{done ? 'table’s set' : 'bring your table'}</Text>
         <View
-          style={styles.dots}
+          style={styles.progress}
           accessible
           accessibilityLabel={`${Math.min(sent, INVITE_GOAL)} of ${INVITE_GOAL} invites sent`}
         >
-          {Array.from({ length: INVITE_GOAL }, (_, i) => (
-            <View key={i} style={[styles.dot, i < sent && styles.dotOn]} />
-          ))}
+          <View style={styles.dots}>
+            {Array.from({ length: INVITE_GOAL }, (_, i) => (
+              <View key={i} style={[styles.dot, i < sent && styles.dotOn]} />
+            ))}
+          </View>
+          <Text style={styles.count}>
+            {Math.min(sent, INVITE_GOAL)} of {INVITE_GOAL}
+          </Text>
         </View>
       </View>
       <Text style={styles.body}>
@@ -100,9 +110,18 @@ const useStyles = makeStyles((c) => ({
     flex: 1,
     color: c.text,
   },
+  progress: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
   dots: {
     flexDirection: 'row',
     gap: 5,
+  },
+  count: {
+    ...type.meta,
+    color: c.textMuted,
   },
   dot: {
     width: 8,

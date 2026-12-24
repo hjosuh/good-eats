@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Card, EmptyNote, ErrorLine, Section, StackHeader } from '@/components/recs/kit';
 import { markContactsTipSeen } from '@/components/FirstRunCard';
-import { InviteFriends } from '@/components/InviteFriends';
+import { InviteFriends, canInvite } from '@/components/InviteFriends';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -18,7 +18,15 @@ import { fonts, motion, space, type } from '@/constants/theme';
 import { findFriendsInContacts, findableByPhone, setFindableByPhone } from '@/lib/contacts';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
-import { cleanUsername, homeRoute, inviteMessage, peekPendingInvite, setWelcoming, takePendingInvite } from '@/lib/invite';
+import {
+  INVITE_GOAL,
+  cleanUsername,
+  homeRoute,
+  inviteMessage,
+  peekPendingInvite,
+  setWelcoming,
+  takePendingInvite,
+} from '@/lib/invite';
 import { requestFoodie, type MiniProfile } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
 
@@ -193,13 +201,60 @@ export default function FindFriendsScreen() {
     );
   };
 
+  const matched = !!result && result.matches.length > 0;
+  const contacts = (
+    <>
+      {Platform.OS === 'web' ? (
+        <EmptyNote ios="iphone" md="smartphone" title="open good eats on your phone to check your contacts" />
+      ) : !result ? (
+        <Card style={styles.intro}>
+          <View style={styles.introIcon}>
+            <Icon ios="person.2.fill" md="group" size={22} color={colors.accent} />
+          </View>
+          <Text style={styles.body}>
+            your phone scrambles each number, then sends only the scrambled versions to good eats to look for matches.
+            names are never sent, and we don’t keep any of it.
+          </Text>
+          {denied ? (
+            <Text style={styles.muted}>
+              good eats doesn’t have access to your contacts. you can turn it on in your phone’s settings.
+            </Text>
+          ) : null}
+          <Button label="check my contacts" loading={busy} onPress={check} />
+        </Card>
+      ) : result.matches.length === 0 ? (
+        <EmptyNote
+          ios="person.crop.circle.badge.questionmark"
+          md="person_search"
+          title="none of your contacts are here yet"
+          body={
+            welcome
+              ? 'invite them below. once they join and add you, you’ll see each other’s plates.'
+              : 'send them your link. once they join and add you, you’ll see each other’s plates.'
+          }
+          // Sign-up has the invite step right under this, so one button is enough there.
+          action={welcome ? undefined : 'invite a foodie'}
+          onAction={welcome ? undefined : invite}
+        />
+      ) : (
+        <Animated.View entering={FadeIn.duration(motion.enter)}>
+          <Section label={`on good eats · ${result.matches.length}`}>
+            <Card>
+              {result.matches.map(personRow)}
+            </Card>
+          </Section>
+        </Animated.View>
+      )}
+    </>
+  );
+
   return (
     <Screen scroll contentStyle={styles.content}>
       {welcome ? (
         <View style={styles.welcome}>
           <Text style={styles.welcomeTitle}>find your friends</Text>
           <Text style={styles.body}>
-            good eats is better together. add who invited you, see who’s already here, or bring your own table.
+            good eats is better together. add who invited you, see who’s already here, then invite {INVITE_GOAL} friends.
           </Text>
         </View>
       ) : (
@@ -227,46 +282,15 @@ export default function FindFriendsScreen() {
         </Section>
       ) : null}
 
-      {Platform.OS === 'web' ? (
-        <EmptyNote ios="iphone" md="smartphone" title="open good eats on your phone to check your contacts" />
-      ) : !result ? (
-        <Card style={styles.intro}>
-          <View style={styles.introIcon}>
-            <Icon ios="person.2.fill" md="group" size={22} color={colors.accent} />
-          </View>
-          <Text style={styles.body}>
-            your phone scrambles each number, then sends only the scrambled versions to good eats to look for matches.
-            names are never sent, and we don’t keep any of it.
-          </Text>
-          {denied ? (
-            <Text style={styles.muted}>
-              good eats doesn’t have access to your contacts. you can turn it on in your phone’s settings.
-            </Text>
-          ) : null}
-          <Button label="check my contacts" loading={busy} onPress={check} />
-        </Card>
-      ) : result.matches.length === 0 ? (
-        <EmptyNote
-          ios="person.crop.circle.badge.questionmark"
-          md="person_search"
-          title="none of your contacts are here yet"
-          body="send them your link. once they join and add you, you’ll see each other’s plates."
-          action="invite a foodie"
-          onAction={invite}
-        />
-      ) : (
-        <Animated.View entering={FadeIn.duration(motion.enter)}>
-          <Section label={`on good eats · ${result.matches.length}`}>
-            <Card>
-              {result.matches.map(personRow)}
-            </Card>
-          </Section>
-        </Animated.View>
-      )}
+      {welcome && !matched ? <Section label="already here?">{contacts}</Section> : contacts}
 
       <ErrorLine text={error} />
 
-      {welcome ? <InviteFriends username={profile?.username} onSent={() => setActed(true)} /> : null}
+      {welcome && canInvite(profile?.username) ? (
+        <Section label={`invite ${INVITE_GOAL} friends`}>
+          <InviteFriends username={profile?.username} onSent={() => setActed(true)} />
+        </Section>
+      ) : null}
 
       {welcome ? (
         <Button
