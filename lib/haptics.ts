@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
-import { CELEBRATE, KNOCK, playBeats, type Beat } from '@/lib/hapticPatterns';
+import { CELEBRATE, KNOCK, SLICE, playBeats, type Beat } from '@/lib/hapticPatterns';
 
 const OFF_KEY = 'goodeats.haptics.off';
 
@@ -74,12 +74,14 @@ const play = (beats: readonly Beat[]) => playBeats(beats, (touch) => touches[tou
  * - knock: a nudge went out
  * - success / error: an async result the user is waiting on
  * - celebrate: a plate is up
+ * - slice: a photo is cut in two
  */
 export const buzz = {
   ...touches,
   error: () => safe(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)),
   knock: () => play(KNOCK),
   celebrate: () => play(CELEBRATE),
+  slice: () => play(SLICE),
   play,
 };
 

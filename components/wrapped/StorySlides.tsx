@@ -12,6 +12,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Bump, Burst } from '@/components/tutorial/motion';
@@ -21,7 +22,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { useContentWidth } from '@/components/ui/Screen';
 import { Backdrop, Bites, BITES_TO_FINISH, lifted, Photo, Shade } from '@/components/wrapped/art';
 import { FinalCard, type CardDesign } from '@/components/wrapped/FinalCards';
-import { Arrive, beat, Fade, GLIDE, LIVELY, REST, softly, SWEEP, Unroll } from '@/components/wrapped/motion';
+import { Arrive, beat, Fade, GLIDE, REST, softly, SWEEP, Unroll } from '@/components/wrapped/motion';
 import { fonts, gutter, maxContentWidth, radii, space, storyInks, storyProps, type, type StoryInk } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { shortDate } from '@/lib/meals';
@@ -48,6 +49,7 @@ export const SLIDE_INK: Record<StorySlide, StoryInk> = {
   photos: storyInks.night,
   personality: storyInks.tomato,
   traits: storyInks.teal,
+  profile: storyInks.butter,
   card: storyInks.photo,
 };
 
@@ -62,7 +64,7 @@ export const SLIDE_HINT: Partial<Record<StorySlide, string>> = {
   people: 'tap a foodie',
   loved: 'tap the heart',
   photos: 'swipe through your plates',
-  personality: 'tap to open it up',
+  personality: 'swipe or tap to slice it open',
 };
 
 /** Slides that hold something back until it's touched. They wait for that instead of moving on by themselves. */
@@ -73,7 +75,7 @@ export type SlideProps = {
   year: string;
   soFar: boolean;
   name: string;
-  /** The slide's own surprise is out: the lid is off, the guess is made, the photo is pulled apart. */
+  /** The slide's own surprise is out: the lid is off, the guess is made, the photo is cut open. */
   revealed: boolean;
   /** Tells the story this slide was touched, which reveals it and gives it more time on screen. */
   onTouch: () => void;
@@ -796,85 +798,220 @@ function Tossable({
   );
 }
 
-/** A plate that pulls apart down the middle, with your food personality inside. */
+/** How far a cut can lean from level, in degrees. Any steeper and the name wouldn't fit in the gap. */
+const CUT_LEAN = 18;
+/** Where the blade goes when it's a tap, rising to the right. */
+const CUT_DEFAULT = -12;
+/** When the halves part, after the blade is through and a breath. Matches the slice's haptics. */
+const PART_MS = 430;
+
+/** One of your plates across the whole screen. A swipe or a tap cuts it in two, and your food personality is underneath. */
 function Personality(slide: SlideProps) {
   const { story, year, revealed, onTouch } = slide;
   const { recap, cover, stack } = story;
-  const styles = useInkStyles(SLIDE_INK.personality);
-  const room = useSlideRoom('personality', false);
-  const width = Math.min(room.width * 0.86, (room.height - 90) * 0.8);
-  const height = width * 1.2;
-  const open = useSharedValue(revealed ? 1 : 0);
-  const wobble = useSharedValue(0);
+  const ink = SLIDE_INK.personality;
+  const styles = useInkStyles(ink);
+  const { width, height } = useWindowDimensions();
+  const room = useContentWidth() - gutter * 2;
   const still = useReducedMotion();
+  // The cut follows the swipe that made it.
+  const [cut, setCut] = useState<{ lean: number; direction: 1 | -1 }>({ lean: CUT_DEFAULT, direction: 1 });
+  const blade = useSharedValue(0);
+  const nick = useSharedValue(revealed ? 1 : 0);
+  const part = useSharedValue(revealed ? 1 : 0);
+  const flash = useSharedValue(0);
+  const glint = useSharedValue(0);
   useEffect(() => {
-    open.value = revealed ? withSpring(1, LIVELY) : 0;
-  }, [revealed, open]);
+    if (!revealed) {
+      nick.value = 0;
+      part.value = 0;
+      return;
+    }
+    // Already open when it's turned back to.
+    if (part.value === 1) return;
+    glint.value = 0;
+    blade.value = 0;
+    blade.value = withTiming(1, { duration: 300, easing: Easing.inOut(Easing.quad) });
+    nick.value = withDelay(130, withTiming(1, { duration: 140, easing: GLIDE }));
+    flash.value = withDelay(110, withSequence(withTiming(0.3, { duration: 50 }), withTiming(0, { duration: 320 })));
+    part.value = withDelay(PART_MS, withTiming(1, { duration: 900, easing: GLIDE }));
+  }, [revealed, blade, nick, part, flash, glint]);
   useEffect(() => {
     if (revealed || still) return;
-    // A little shake now and then says it can be opened.
-    const shake = () => {
-      wobble.value = withSequence(...[1.6, -1.6, 1, 0].map((to) => withTiming(to, { duration: 150, easing: Easing.inOut(Easing.sin) })));
+    // Light runs along where the knife would go, to say it can be cut.
+    const shine = () => {
+      glint.value = 0;
+      glint.value = withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) });
     };
-    const timer = setInterval(shake, 2400);
-    return () => clearInterval(timer);
-  }, [revealed, still, wobble]);
-  const shaking = useAnimatedStyle(() => ({ transform: [{ rotate: `${wobble.value}deg` }] }));
-  const left = useAnimatedStyle(() => ({ transform: [{ translateX: -open.value * width * 0.16 }, { rotate: `${-open.value * 9}deg` }] }));
-  const right = useAnimatedStyle(() => ({ transform: [{ translateX: open.value * width * 0.16 }, { rotate: `${open.value * 9}deg` }] }));
+    const first = setTimeout(shine, 900);
+    const timer = setInterval(shine, 2800);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [revealed, still, glint]);
+
+  const slice = (dx: number, dy: number) => {
+    if (dx || dy) {
+      const lean = (Math.atan2(dy, Math.abs(dx)) * 180 * (dx < 0 ? -1 : 1)) / Math.PI;
+      setCut({ lean: Math.max(-CUT_LEAN, Math.min(CUT_LEAN, lean)), direction: dx < 0 ? -1 : 1 });
+    }
+    buzz.slice();
+    onTouch();
+  };
+  const swiped = useSharedValue(false);
+  const pan = usePanGesture({
+    enabled: !revealed,
+    minDistance: 14,
+    onActivate: () => {
+      swiped.value = false;
+    },
+    onUpdate: (e) => {
+      if (swiped.value || Math.hypot(e.translationX, e.translationY) < 44) return;
+      swiped.value = true;
+      scheduleOnRN(slice, e.translationX, e.translationY);
+    },
+  });
+
+  const title = recap.personality?.title ?? '';
+  const size = Math.min(66, room / (title.length * 0.47));
+  // Enough of a gap for the words, wherever the cut's ends are.
+  const slope = Math.tan((Math.abs(cut.lean) * Math.PI) / 180);
+  const gap = Math.max(size / 2 + 74 + (slope * Math.min(width, maxContentWidth)) / 2, height * 0.19);
+  const { lean, direction } = cut;
+  const above = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: -nick.value * 4 - part.value * gap },
+      { translateX: -direction * (nick.value * 3 + part.value * 12) },
+      { rotate: `${lean}deg` },
+    ],
+  }));
+  const below = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: nick.value * 4 + part.value * gap },
+      { translateX: direction * (nick.value * 3 + part.value * 12) },
+      { rotate: `${lean}deg` },
+    ],
+  }));
+  const cutting = useAnimatedStyle(() => ({
+    opacity: interpolate(blade.value, [0, 0.08, 0.8, 1], [0, 1, 1, 0]),
+    transform: [{ rotate: `${lean}deg` }, { translateX: direction * (blade.value * 2 - 1) * width }, { scaleX: direction }],
+  }));
+  const shining = useAnimatedStyle(() => ({
+    opacity: interpolate(glint.value, [0, 0.3, 0.7, 1], [0, 0.55, 0.55, 0]),
+    transform: [{ rotate: `${lean}deg` }, { translateX: (glint.value * 2 - 1) * width }],
+  }));
+  const flashing = useAnimatedStyle(() => ({ opacity: flash.value }));
+  const edging = useAnimatedStyle(() => ({ opacity: nick.value }));
+  const asking = useAnimatedStyle(() => ({ opacity: interpolate(part.value, [0, 0.35], [1, 0], 'clamp') }));
   if (!recap.personality) return null;
-  const { title, line, words } = recap.personality;
+  const { line, words } = recap.personality;
   // Not the plate that opened the story, when there's another.
   const photo = stack.findLast((item) => item.url !== cover?.url) ?? cover;
-  const half = (side: 'left' | 'right') => (
-    <Animated.View style={[props.half, { [side]: 0, width: width / 2 }, side === 'left' ? left : right]}>
-      <Photo
-        photo={photo}
-        ink={storyInks.teal}
-        style={[{ position: 'absolute', [side]: 0, width, height, borderRadius: 28 }, !photo && { backgroundColor: storyInks.teal.bg }]}
-      />
+  // Each half is the whole picture seen through a box that ends at the cut. The box leans; the picture in it doesn't.
+  const reach = Math.hypot(width, height) + 40;
+  const half = (side: 'above' | 'below') => (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityElementsHidden={side === 'below'}
+      importantForAccessibility={side === 'below' ? 'no-hide-descendants' : 'auto'}
+      style={[
+        props.half,
+        { left: (width - reach) / 2, width: reach, height: reach / 2 },
+        side === 'above' ? { top: (height - reach) / 2, transformOrigin: 'bottom' } : { top: height / 2, transformOrigin: 'top' },
+        side === 'above' ? above : below,
+      ]}
+    >
+      <View
+        style={{
+          position: 'absolute',
+          left: (reach - width) / 2 - 20,
+          top: (side === 'above' ? reach / 2 : 0) - height / 2,
+          width: width + 40,
+          height,
+          transform: [{ rotate: `${-lean}deg` }],
+        }}
+      >
+        {photo ? <Backdrop photo={photo} /> : <View style={[styles.flex, { backgroundColor: storyInks.teal.bg }]} />}
+        <Animated.View style={[styles.overPhoto, props.ask, !!photo && props.askVeil, asking]}>
+          <Text style={[styles.ask, styles.centered]}>
+            your {year}
+            {'\n'}food personality
+          </Text>
+        </Animated.View>
+      </View>
+      <Animated.View style={[props.cutEdge, side === 'above' ? { bottom: 0 } : { top: 0 }, edging]} />
     </Animated.View>
   );
   return (
-    <Page {...slide} name="personality">
-      <Arrive step={0}>
-        <Text style={[styles.headline, styles.centered]}>your {year} food personality</Text>
-      </Arrive>
-      <View style={styles.middle}>
-        <Arrive step={1} from={0.96}>
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel={revealed ? title : 'open your food personality'}
-            disabled={revealed}
-            pressedScale={0.96}
-            onPress={() => {
-              buzz.knock();
-              onTouch();
-            }}
-          >
-            <Animated.View style={[{ width, height }, shaking]}>
-              {half('left')}
-              {half('right')}
-            </Animated.View>
-          </PressableScale>
-        </Arrive>
-        {revealed ? (
-          <View pointerEvents="none" style={styles.overPhoto}>
-            <Arrive delay={140} dy={20} from={0.9} duration={760}>
-              <View style={[props.slip, lifted, { width: room.width }]}>
-                <Text style={props.slipTitle} numberOfLines={1} adjustsFontSizeToFit>
+    <Page
+      {...slide}
+      name="personality"
+      back={
+        <>
+          {revealed ? (
+            <View pointerEvents="none" style={[styles.overPhoto, props.found]}>
+              <Arrive delay={PART_MS + 40} dy={0} duration={560}>
+                <Text style={[styles.lead, styles.centered]}>your {year} food personality</Text>
+              </Arrive>
+              <Arrive delay={PART_MS + 90} dy={0} from={0.8} duration={860}>
+                <Text
+                  style={[styles.big, styles.centered, { fontSize: size, lineHeight: size * 1.12, letterSpacing: -size * 0.03 }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
                   {title}
                 </Text>
-                <Text style={props.slipLine}>{line}</Text>
-                <Text style={props.slipWords}>{words.join(' · ')}</Text>
-              </View>
-            </Arrive>
-          </View>
-        ) : null}
-      </View>
+              </Arrive>
+              <Arrive delay={PART_MS + 260} dy={10}>
+                <Text style={[styles.foundLine, styles.centered]}>{line}</Text>
+              </Arrive>
+              <Arrive delay={PART_MS + 360} dy={10}>
+                <Text style={[styles.foundWords, styles.centered]}>{words.join(' · ')}</Text>
+              </Arrive>
+            </View>
+          ) : null}
+          {half('above')}
+          {half('below')}
+          {/* Stays put while the halves move, for the line at the top. */}
+          {photo ? <Shade from="top" height="20%" /> : null}
+          <Animated.View pointerEvents="none" style={[props.blade, { top: height / 2 - 2, width }, shining]}>
+            <LinearGradient colors={SHINE} start={ACROSS.start} end={ACROSS.end} style={styles.flex} />
+          </Animated.View>
+          <Animated.View pointerEvents="none" style={[props.blade, { top: height / 2 - 2, width }, cutting]}>
+            <LinearGradient colors={EDGE} start={ACROSS.start} end={ACROSS.end} style={styles.flex} />
+          </Animated.View>
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, props.flash, flashing]} />
+        </>
+      }
+    >
+      {/* Stays after the cut, so the swipe that made it can end. */}
+      <GestureDetector gesture={pan}>
+        <Animated.View
+          pointerEvents={revealed ? 'none' : 'auto'}
+          accessibilityElementsHidden={revealed}
+          importantForAccessibility={revealed ? 'no-hide-descendants' : 'auto'}
+          style={styles.flex}
+        >
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="slice open your food personality"
+            disabled={revealed}
+            pressedScale={1}
+            onPress={() => slice(0, 0)}
+            style={styles.flex}
+          />
+        </Animated.View>
+      </GestureDetector>
     </Page>
   );
 }
+
+const ACROSS = { start: { x: 0, y: 0 }, end: { x: 1, y: 0 } } as const;
+/** Light passing over: faint at both ends. */
+const SHINE = [storyProps.clear, storyInks.photo.text, storyProps.clear] as const;
+/** The blade's trail, brightest where it's cutting. */
+const EDGE = [storyProps.clear, storyInks.photo.text, storyInks.photo.text] as const;
 
 /** What the personality is made of: where they fall on each scale, and what it means at a table. */
 function Traits(slide: SlideProps) {
@@ -902,17 +1039,64 @@ function Traits(slide: SlideProps) {
           </Arrive>
         ))}
       </View>
-      <Arrive step={6} style={styles.facts}>
-        {facts.map(([label, value]) => (
-          <View key={label} style={styles.fact}>
-            <Text style={styles.factLabel}>{label}</Text>
-            <Text style={[styles.factValue, short && styles.factShort]} numberOfLines={2}>
-              {value}
-            </Text>
-          </View>
-        ))}
+      <Arrive step={6}>
+        <Facts facts={facts} ink={SLIDE_INK.traits} short={short} />
       </Arrive>
     </Page>
+  );
+}
+
+/** What someone like this is like beyond the plate: how they are, trait by trait, and with other people. */
+function Profile(slide: SlideProps) {
+  const { recap } = slide.story;
+  const styles = useInkStyles(SLIDE_INK.profile);
+  const short = useWindowDimensions().height < 620;
+  if (!recap.personality) return null;
+  const { title, profile } = recap.personality;
+  const facts: [string, string][] = [
+    ['as a friend', profile.friend],
+    ['room to grow', profile.growth],
+  ];
+  return (
+    <Page {...slide} name="profile">
+      <Arrive step={0}>
+        <Text style={[styles.headline, short && styles.headlineShort]}>
+          how <Text style={styles.pop}>{title}</Text>
+          {short ? ' ' : '\n'}is wired
+        </Text>
+      </Arrive>
+      <Arrive step={1}>
+        <Text style={[styles.about, short && styles.aboutShort]}>{profile.about}</Text>
+      </Arrive>
+      <View style={styles.rows}>
+        {profile.traits.map(([name, note], i) => (
+          <Arrive key={name} step={2 + i * 1.4}>
+            <Text style={[styles.natureName, short && styles.natureNameShort]}>{name}</Text>
+            <Text style={[styles.natureNote, short && styles.natureNoteShort]}>{note}</Text>
+          </Arrive>
+        ))}
+      </View>
+      <Arrive step={8}>
+        <Facts facts={facts} ink={SLIDE_INK.profile} short={short} />
+      </Arrive>
+    </Page>
+  );
+}
+
+/** Short answers under a rule, each beside what it's about. */
+function Facts({ facts, ink, short }: { facts: [string, string][]; ink: StoryInk; short: boolean }) {
+  const styles = useInkStyles(ink);
+  return (
+    <View style={styles.facts}>
+      {facts.map(([label, value]) => (
+        <View key={label} style={styles.fact}>
+          <Text style={styles.factLabel}>{label}</Text>
+          <Text style={[styles.factValue, short && styles.factShort]} numberOfLines={2}>
+            {value}
+          </Text>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -991,6 +1175,7 @@ const BODIES: Record<StorySlide, (props: SlideProps) => ReactNode> = {
   photos: Photos,
   personality: Personality,
   traits: Traits,
+  profile: Profile,
   card: ClosingCard,
 };
 
@@ -1043,6 +1228,7 @@ function useInkStyles(ink: StoryInk) {
 
 function createStyles(ink: StoryInk, width: number) {
   const giant = Math.min(190, width * 0.38);
+  const ask = Math.min(46, width * 0.117);
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: ink.bg, overflow: 'hidden' },
     page: { flex: 1, width: '100%', maxWidth: maxContentWidth, alignSelf: 'center', paddingHorizontal: gutter },
@@ -1060,6 +1246,15 @@ function createStyles(ink: StoryInk, width: number) {
     headline: { fontFamily: fonts.serifMedium, fontSize: 33, lineHeight: 37, letterSpacing: -0.8, color: ink.text },
     headlineShort: { fontSize: 23, lineHeight: 28, letterSpacing: -0.5 },
     factShort: { fontSize: 16, lineHeight: 20 },
+    ask: { fontFamily: fonts.serifMedium, fontSize: ask, lineHeight: ask * 1.1, letterSpacing: -ask * 0.03, color: storyInks.photo.text },
+    foundLine: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: ink.text },
+    foundWords: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: ink.soft },
+    about: { fontFamily: fonts.medium, fontSize: 17, lineHeight: 24, letterSpacing: -0.2, color: ink.text },
+    aboutShort: { fontSize: 13.5, lineHeight: 18 },
+    natureName: { fontFamily: fonts.serifMedium, fontSize: 25, lineHeight: 30, letterSpacing: -0.5, color: ink.text },
+    natureNameShort: { fontSize: 18, lineHeight: 21 },
+    natureNote: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 20, color: ink.soft },
+    natureNoteShort: { fontSize: 13, lineHeight: 16 },
     big: { fontFamily: fonts.serifMedium, color: ink.text },
     giant: { fontFamily: fonts.serifMedium, fontSize: giant, lineHeight: giant * 0.98, letterSpacing: -giant * 0.045, color: ink.text },
     atBottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
@@ -1140,16 +1335,13 @@ const props = StyleSheet.create({
   captionTitle: { fontFamily: fonts.serifMedium, fontSize: 25, lineHeight: 30, letterSpacing: -0.5, color: storyInks.photo.text },
   captionNote: { ...type.meta, color: storyInks.photo.soft },
   stacked: { position: 'absolute', top: 0, left: 0 },
-  half: { position: 'absolute', top: 0, bottom: 0, overflow: 'hidden' },
-  slip: {
-    paddingVertical: space.xl,
-    paddingHorizontal: space.lg,
-    borderRadius: radii.xl,
-    backgroundColor: storyProps.paper,
-    alignItems: 'center',
-    gap: space.xs,
-  },
-  slipTitle: { fontFamily: fonts.serifMedium, fontSize: 42, lineHeight: 48, letterSpacing: -1.2, color: storyInks.tomato.bg },
-  slipLine: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, textAlign: 'center', color: storyProps.paperInk },
-  slipWords: { ...type.label, marginTop: space.xs, textAlign: 'center', color: storyProps.paperSoft },
+  half: { position: 'absolute', overflow: 'hidden' },
+  /** Catches the light along the cut, the way a fresh edge does. */
+  cutEdge: { position: 'absolute', left: 0, right: 0, height: 2.5, backgroundColor: storyProps.paper },
+  ask: { paddingHorizontal: gutter + 20 },
+  // Dark enough for white words on a white plate.
+  askVeil: { backgroundColor: storyProps.shadeMiddle },
+  found: { paddingHorizontal: gutter, gap: space.xs },
+  blade: { position: 'absolute', left: 0, height: 4 },
+  flash: { backgroundColor: storyInks.photo.text },
 });

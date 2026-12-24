@@ -151,7 +151,7 @@ test('storySlides leaves out slides with nothing to say', () => {
     '2026-12-15'
   );
   assert.deepEqual(storySlides(full, { loved: true, stack: 6 }), [
-    'cover', 'plates', 'months', 'meal', 'spots', 'taste', 'people', 'loved', 'photos', 'personality', 'traits', 'card',
+    'cover', 'plates', 'months', 'meal', 'spots', 'taste', 'people', 'loved', 'photos', 'personality', 'traits', 'profile', 'card',
   ]);
   assert.ok(!storySlides(full, { loved: false, stack: 2 }).some((slide) => slide === 'loved' || slide === 'photos'));
 });
@@ -209,6 +209,11 @@ test('every food personality is complete and matched with another real one', () 
     assert.equal(new Set(one.words).size, 3);
     assert.ok(one.line && one.strength && one.weakness);
     assert.ok(found.has(one.match) && one.match !== title, title);
+    const { about, traits, friend, growth } = one.profile;
+    assert.ok(about && friend && growth);
+    assert.equal(new Set(traits.map(([name]) => name)).size, 4);
+    // One line each on the smallest phone, and four or fewer for the paragraph.
+    assert.ok(traits.every(([, note]) => note.length <= 45) && about.length <= 135, title);
   }
 });
 

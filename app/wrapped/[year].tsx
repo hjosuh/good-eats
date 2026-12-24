@@ -40,6 +40,8 @@ import { loadYearStory, type YearStory } from '@/lib/wrapped';
 
 /** How long a slide stays up on its own. */
 const SLIDE_MS = 7000;
+/** Slides with more to read stay longer. */
+const READING_MS: Partial<Record<StorySlide, number>> = { profile: 14000 };
 
 /** Time for a slide to spread into the room the controls leave when it's shared. */
 const FRAMED_MS = 150;
@@ -143,6 +145,7 @@ export default function WrappedStoryScreen() {
   const position = useStoryTimer({
     index,
     touches,
+    length: (slide && READING_MS[slide]) ?? SLIDE_MS,
     running: !!slide && !last && !waiting && active && !holding && !dragging && !sharing && !error,
     onDone: () => go(1),
   });
@@ -255,7 +258,10 @@ export default function WrappedStoryScreen() {
           accessible={slides.length > 0}
           accessibilityRole="adjustable"
           accessibilityLabel={`slide ${index + 1} of ${slides.length}`}
-          accessibilityActions={[{ name: 'increment', label: 'next slide' }, { name: 'decrement', label: 'previous slide' }]}
+          accessibilityActions={[
+            { name: 'increment', label: 'next slide' },
+            { name: 'decrement', label: 'previous slide' },
+          ]}
           onAccessibilityAction={(e) => go(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
         >
           {slides.map((key, i) => (
@@ -329,7 +335,20 @@ function slidesOf(story: YearStory) {
  * The clock decides when to advance. The shared value only draws the bars: the slide's number plus how much of it has
  * passed, so one slide ending and the next one starting are the same place.
  */
-function useStoryTimer({ index, touches, running, onDone }: { index: number; touches: number; running: boolean; onDone: () => void }) {
+function useStoryTimer({
+  index,
+  touches,
+  length,
+  running,
+  onDone,
+}: {
+  index: number;
+  touches: number;
+  /** How long this slide stays up, in milliseconds. */
+  length: number;
+  running: boolean;
+  onDone: () => void;
+}) {
   const still = useReducedMotion();
   const position = useSharedValue(index);
   const spent = useRef({ index, touches, ms: 0 });
@@ -346,24 +365,24 @@ function useStoryTimer({ index, touches, running, onDone }: { index: number; tou
       return;
     }
     if (!running) {
-      position.value = withTiming(index + clock.ms / SLIDE_MS, { duration: 180 });
+      position.value = withTiming(index + clock.ms / length, { duration: 180 });
       return;
     }
-    const left = Math.max(0, SLIDE_MS - clock.ms);
+    const left = Math.max(0, length - clock.ms);
     const startedAt = Date.now();
     // Starting over runs back quickly instead of blinking empty.
     const back = Math.min(180, left);
     position.value = withSequence(
-      withTiming(index + clock.ms / SLIDE_MS, { duration: back }),
+      withTiming(index + clock.ms / length, { duration: back }),
       withTiming(index + 1, { duration: left - back, easing: Easing.linear })
     );
     const timer = setTimeout(() => done.current(), left);
     return () => {
       clearTimeout(timer);
       cancelAnimation(position);
-      clock.ms = Math.min(SLIDE_MS, clock.ms + Date.now() - startedAt);
+      clock.ms = Math.min(length, clock.ms + Date.now() - startedAt);
     };
-  }, [index, touches, running, still, position]);
+  }, [index, touches, length, running, still, position]);
 
   return position;
 }

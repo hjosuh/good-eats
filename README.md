@@ -409,8 +409,8 @@ Featured lists are set with the sparkle button in the header of a public list, b
   **want to try** saves the spot in one tap
 - Wrapped — from the You tab. **Year** plays a full-screen story (`app/wrapped/[year].tsx`) told with your own food
   photos on plain colors: lift the lid off your top plate, drag plates around, guess your top meal, tap months, spots and
-  foodies for a plate from each, take bites out of your favorite cuisine, swipe through the year, and pull a plate apart for
-  your food personality and its traits. It ends on a card in four designs (receipt, menu, photo, bento). Tap to move, hold
+  foodies for a plate from each, take bites out of your favorite cuisine, swipe through the year, and slice a plate in two for
+  your food personality, what makes you it, and what someone like that is like. It ends on a card in four designs (receipt, menu, photo, bento). Tap to move, hold
   to pause, share any slide as an image; slides with nothing to say are skipped, and a missing photo leaves plain color.
   It has no music: Apple doesn't allow song previews behind photos (guideline 5.2.5). **Months** has one shareable card a month. Only years and months with plates are offered
 - Weekly digest — a Sunday push with your circle's week: plates, new spots, top-rated spot

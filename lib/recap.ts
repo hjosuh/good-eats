@@ -131,9 +131,7 @@ export function buildRecap(plates: RecapPlate[], period: RecapPeriod, earlierSpo
 export function postedPeriods(days: string[], kind: RecapKind): { period: RecapPeriod; plates: number }[] {
   const counts = new Map<string, number>();
   for (const day of days) bump(counts, recapPeriod(kind, day).start);
-  return [...counts]
-    .sort(([a], [b]) => (a < b ? 1 : -1))
-    .map(([start, plates]) => ({ period: recapPeriod(kind, start), plates }));
+  return [...counts].sort(([a], [b]) => (a < b ? 1 : -1)).map(([start, plates]) => ({ period: recapPeriod(kind, start), plates }));
 }
 
 /** A period's name on a chip: "december", or "dec 2025" once it's not this year's. */
@@ -155,6 +153,17 @@ export type FoodPersonality = {
   weakness: string;
   /** Who they should eat with: another personality's title. */
   match: string;
+  profile: PersonalityProfile;
+};
+
+/** What someone like this tends to be like away from the table too. */
+export type PersonalityProfile = {
+  about: string;
+  /** Four traits, each with what it looks like. Kept to about 45 letters, so each is one line on a small phone. */
+  traits: [name: string, note: string][];
+  friend: string;
+  /** What they could work on. */
+  growth: string;
 };
 
 /** One sliding scale of how someone eats. `value` runs from 0 (all `left`) to 1 (all `right`). */
@@ -198,6 +207,17 @@ const PERSONALITIES = {
     strength: 'knows what’s open at 1am',
     weakness: 'breakfast plans',
     match: 'the plus one',
+    profile: {
+      about: 'you come alive when everyone else winds down. no plan, no rush, and the best talks always start after midnight.',
+      traits: [
+        ['spontaneous', '“now?” is all the notice you need.'],
+        ['independent', 'you keep your own hours, happily.'],
+        ['candid', 'you say the real thing once it’s late.'],
+        ['imaginative', 'your best ideas skip business hours.'],
+      ],
+      friend: 'picks up at 2am',
+      growth: 'letting things wait',
+    },
   },
   plusOne: {
     title: 'the plus one',
@@ -206,6 +226,17 @@ const PERSONALITIES = {
     strength: 'gets everyone to the table',
     weakness: 'a table for one',
     match: 'the explorer',
+    profile: {
+      about: 'people are the point. you read a room fast, remember the little things, and make anyone feel like they were expected.',
+      traits: [
+        ['warm', 'strangers don’t stay strangers for long.'],
+        ['thoughtful', 'you know who hates cilantro.'],
+        ['expressive', 'your stories need both hands.'],
+        ['loyal', 'you show up, and you’re on the way.'],
+      ],
+      friend: 'starts the group chat',
+      growth: 'saying what you want',
+    },
   },
   regular: {
     title: 'the regular',
@@ -214,6 +245,17 @@ const PERSONALITIES = {
     strength: 'never needs the menu',
     weakness: 'trying the new place',
     match: 'the early bird',
+    profile: {
+      about: 'you know what you like, and you don’t need to prove it. people relax around you because you mean what you say.',
+      traits: [
+        ['grounded', 'trends come and go. you stay put.'],
+        ['dependable', 'if you said seven, it’s seven.'],
+        ['observant', 'you notice when one thing is off.'],
+        ['devoted', 'few favorites, held for years.'],
+      ],
+      friend: 'never cancels on you',
+      growth: 'saying yes sooner',
+    },
   },
   explorer: {
     title: 'the explorer',
@@ -222,6 +264,17 @@ const PERSONALITIES = {
     strength: 'finds it before the line does',
     weakness: 'picking a favorite',
     match: 'the omnivore',
+    profile: {
+      about: 'you learn by going first. routine makes you restless, and a wrong turn is just a story you haven’t told yet.',
+      traits: [
+        ['curious', 'you ask one more question than most.'],
+        ['bold', 'not knowing is the fun part.'],
+        ['adaptable', 'plan b was going to be better anyway.'],
+        ['optimistic', 'you expect the next one to be great.'],
+      ],
+      friend: 'knows just the place',
+      growth: 'staying a while',
+    },
   },
   earlyBird: {
     title: 'the early bird',
@@ -230,6 +283,17 @@ const PERSONALITIES = {
     strength: 'beats the brunch line',
     weakness: 'a 9pm reservation',
     match: 'the regular',
+    profile: {
+      about: 'you like a clear head and a head start. while others hit snooze, you’ve already made the day a little easier.',
+      traits: [
+        ['disciplined', 'you do it now so later is free.'],
+        ['calm', 'you keep the quiet part for yourself.'],
+        ['practical', 'the simple plan is usually yours.'],
+        ['hopeful', 'every morning is a clean plate.'],
+      ],
+      friend: 'gets everyone there',
+      growth: 'leaving a day open',
+    },
   },
   weekender: {
     title: 'the weekender',
@@ -238,6 +302,17 @@ const PERSONALITIES = {
     strength: 'makes brunch an event',
     weakness: 'tuesday’s lunch',
     match: 'the plus one',
+    profile: {
+      about: 'you work hard, then you really stop. good things deserve time, and you would rather do one thing well than five in a hurry.',
+      traits: [
+        ['patient', 'you’ll wait an hour if it’s worth it.'],
+        ['balanced', 'you know when to close the laptop.'],
+        ['generous', 'you order for the whole table.'],
+        ['sentimental', 'small traditions mean a lot to you.'],
+      ],
+      friend: 'makes it an occasion',
+      growth: 'enjoying a tuesday',
+    },
   },
   omnivore: {
     title: 'the omnivore',
@@ -246,6 +321,17 @@ const PERSONALITIES = {
     strength: 'happy with any menu',
     weakness: 'choosing just one thing',
     match: 'the explorer',
+    profile: {
+      about: 'you’re hard to label, and you like it that way. you meet people and plans where they are and find something good in both.',
+      traits: [
+        ['open-minded', 'you try it first, then decide.'],
+        ['easygoing', '“anywhere’s fine,” and you mean it.'],
+        ['versatile', 'at home in a diner or a dining room.'],
+        ['fair', 'you hear every side, and try each one.'],
+      ],
+      friend: 'gets on with everybody',
+      growth: 'picking a side',
+    },
   },
 } satisfies Record<string, FoodPersonality>;
 
@@ -287,7 +373,7 @@ function foodTraits(plates: RecapPlate[]): FoodTrait[] {
     traits.push({ left: 'loyal', right: 'adventurous', value });
   }
   traits.push({ left: 'solo', right: 'social', value: mean((p) => (p.with.length ? 1 : 0)) });
-  traits.push({ left: 'early', right: 'late', value: mean((p) => (p.late ? 1 : LATENESS[p.meal] ?? 0.5)) });
+  traits.push({ left: 'early', right: 'late', value: mean((p) => (p.late ? 1 : (LATENESS[p.meal] ?? 0.5))) });
   // Two days in seven are the weekend, so eating the same every day lands in the middle.
   const weekend = mean((p) => (onWeekend(p) ? 1 : 0));
   const even = 2 / 7;
@@ -332,7 +418,10 @@ export function buildYearRecap(plates: RecapPlate[], period: RecapPeriod, earlie
 
   return {
     ...recap,
-    months: postedPeriods(inPeriod.map((p) => p.eaten_on), 'month')
+    months: postedPeriods(
+      inPeriod.map((p) => p.eaten_on),
+      'month'
+    )
       .reverse()
       .map((month) => ({ name: MONTHS[Number(month.period.start.slice(5, 7)) - 1], count: month.plates })),
     topSpots: [...spots.entries()]
@@ -349,18 +438,7 @@ export function buildYearRecap(plates: RecapPlate[], period: RecapPeriod, earlie
 }
 
 export type StorySlide =
-  | 'cover'
-  | 'plates'
-  | 'months'
-  | 'meal'
-  | 'spots'
-  | 'taste'
-  | 'people'
-  | 'loved'
-  | 'photos'
-  | 'personality'
-  | 'traits'
-  | 'card';
+  'cover' | 'plates' | 'months' | 'meal' | 'spots' | 'taste' | 'people' | 'loved' | 'photos' | 'personality' | 'traits' | 'profile' | 'card';
 
 /** Fewest photos worth a stack of their own. */
 export const STACK_MIN = 3;
@@ -379,6 +457,7 @@ export function storySlides(year: YearRecap, photos: { loved: boolean; stack: nu
     ['photos', photos.stack >= STACK_MIN],
     ['personality', !!year.personality],
     ['traits', !!year.personality && year.traits.length > 0],
+    ['profile', !!year.personality],
     ['card', true],
   ];
   return slides.flatMap(([slide, shown]) => (shown ? [slide] : []));
