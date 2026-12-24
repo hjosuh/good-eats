@@ -474,13 +474,17 @@ export function TileRow({ children }: { children: ReactNode }) {
   return <View style={styles.tileRow}>{children}</View>;
 }
 
-/** One segment of a `TileRow`: an icon and title over a line of meta. */
+/**
+ * One segment of a `TileRow`: an icon and title over a line of meta. `compact` sizes tiles to their words instead
+ * of evenly, so four fit across a phone without wrapping.
+ */
 export function Tile({
   ios,
   md,
   title,
   meta,
   first,
+  compact,
   onPress,
 }: {
   ios: SFSymbol;
@@ -488,6 +492,7 @@ export function Tile({
   title: string;
   meta: string;
   first?: boolean;
+  compact?: boolean;
   onPress: () => void;
 }) {
   const styles = useStyles();
@@ -501,13 +506,22 @@ export function Tile({
         buzz.tick();
         onPress();
       }}
-      style={[styles.tile, !first && styles.tileDivider]}
+      style={[styles.tile, compact && styles.tileCompact, !first && styles.tileDivider]}
     >
       <View style={styles.tileHead}>
         <Icon ios={ios} md={md} size={13} color={colors.accent} />
-        <Text style={styles.tileTitle}>{title}</Text>
+        <Text
+          style={[styles.tileTitle, compact && styles.tileTitleCompact]}
+          {...(compact ? { numberOfLines: 1, adjustsFontSizeToFit: true, maxFontSizeMultiplier: 1.3 } : null)}
+        >
+          {title}
+        </Text>
       </View>
-      <Text style={styles.tileMeta} numberOfLines={1}>
+      <Text
+        style={styles.tileMeta}
+        numberOfLines={1}
+        {...(compact ? { adjustsFontSizeToFit: true, maxFontSizeMultiplier: 1.3 } : null)}
+      >
         {meta}
       </Text>
     </PressableScale>
@@ -902,6 +916,12 @@ export const useStyles = makeStyles((c) => ({
     paddingHorizontal: space.sm,
     paddingVertical: 2,
   },
+  tileCompact: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
+    paddingHorizontal: 3,
+  },
   tileDivider: {
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: c.hairline,
@@ -914,6 +934,9 @@ export const useStyles = makeStyles((c) => ({
   tileTitle: {
     ...type.name,
     color: c.text,
+  },
+  tileTitleCompact: {
+    flexShrink: 1,
   },
   tileMeta: {
     ...type.meta,
