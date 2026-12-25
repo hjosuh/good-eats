@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { makeStyles } from '@/contexts/ThemeContext';
-import { fonts, imageFade, radii } from '@/constants/theme';
+import { imageFade, radii } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { signedSource } from '@/lib/imageSource';
 
@@ -86,14 +86,13 @@ export function MealPhoto({
           <PressableScale
             accessibilityRole="button"
             accessibilityLabel={`retake ${nameOf(mainIs)}`}
-            pressedScale={0.94}
+            pressedScale={0.9}
             hitSlop={6}
             disabled={retakeDisabled}
             onPress={() => onRetake(mainIs)}
-            style={styles.retake}
+            style={[styles.arrow, styles.mainArrow]}
           >
-            <Icon ios="arrow.counterclockwise" md="replay" color="#fff" size={14} />
-            <Text style={styles.retakeText}>{`retake ${mainIs}`}</Text>
+            <Icon ios="arrow.counterclockwise" md="replay" color="#000" size={15} />
           </PressableScale>
           {canSwap ? (
             <View pointerEvents="box-none" style={styles.slot}>
@@ -104,7 +103,7 @@ export function MealPhoto({
                 hitSlop={6}
                 disabled={retakeDisabled}
                 onPress={() => onRetake(insetIs)}
-                style={styles.badge}
+                style={[styles.arrow, styles.insetArrow]}
               >
                 <Icon ios="arrow.counterclockwise" md="replay" color="#000" size={15} />
               </PressableScale>
@@ -151,11 +150,8 @@ const useStyles = makeStyles((c) => ({
     width: '24%',
     aspectRatio: 3 / 4,
   },
-  // Hangs off the inset's corner so it covers little of the face, above the inset's own shadow.
-  badge: {
+  arrow: {
     position: 'absolute',
-    right: -12,
-    bottom: -12,
     width: 34,
     height: 34,
     borderRadius: 17,
@@ -166,23 +162,14 @@ const useStyles = makeStyles((c) => ({
     borderColor: 'rgba(0,0,0,0.12)',
     elevation: 8,
   },
-  retake: {
-    position: 'absolute',
+  mainArrow: {
     right: 12,
     bottom: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(0,0,0,0.5)',
   },
-  retakeText: {
-    fontFamily: fonts.semibold,
-    color: '#fff',
-    fontSize: 13,
-    letterSpacing: -0.1,
+  // Hangs off the inset's corner so it covers little of the face, above the inset's own shadow.
+  insetArrow: {
+    right: -12,
+    bottom: -12,
   },
   pipClip: {
     flex: 1,
