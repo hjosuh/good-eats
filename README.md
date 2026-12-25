@@ -318,9 +318,9 @@ pushed as kind `plans`), and the admin queue (`admin_reports()`, `admin_resolve(
 whoever made a plan can end it once it has started, saying who came and naming up to 10 plus ones, and call it again to
 change that. Answers and invites stop once a plan has ended. The app
 reads the new columns whenever it loads a plan.
-`20261225060000_everyones_plus_ones.sql` adds `plan_members.plus_ones` and the `set_my_plus_ones` RPC, so anyone marked as
+`20261225051012_everyones_plus_ones.sql` (live) adds `plan_members.plus_ones` and the `set_my_plus_ones` RPC, so anyone marked as
 having come can name up to 10 people they brought. The planner's own stay in `plans.plus_ones`, which older app versions
-read and write. **Apply it before shipping the app update that goes with it**; without it no plan loads.
+read and write.
 `20261223081856_request_reminders_and_reported_photos.sql` gives foodie requests a playful push title picked at random
 (`private.notify_foodie_request`), sends one reminder for a request left unanswered for a day (pg_cron, 22:00 UTC, only
 where the extension exists), and lets app admins open a reported plate's photos while the report is open.
