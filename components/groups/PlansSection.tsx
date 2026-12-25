@@ -11,7 +11,7 @@ import { motion, radii, space, type } from '@/constants/theme';
 import { myGroups, type PlanSummary, type PollSummary } from '@/lib/groups';
 import { closesLabel, planCountLabel, planWhen, splitPlans } from '@/lib/together';
 
-/** Open polls and upcoming plans on the circle tab, with buttons to start either. */
+/** Open polls and plans on the circle tab, with past plans a tap away and buttons to start either. */
 export function PlansSection() {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -25,10 +25,14 @@ export function PlansSection() {
     }, [user])
   );
 
-  const upcoming = data ? splitPlans(data.plans).upcoming : [];
+  const [showPast, setShowPast] = useState(false);
+  const { upcoming, past } = splitPlans(data?.plans ?? []);
+  // Yours stay up until you've said who came.
+  const unmarked = past.filter((p) => p.mine && !p.ended_at);
+  const done = past.filter((p) => !unmarked.includes(p));
   const rows = [
     ...(data?.polls ?? []).map((p) => ({ kind: 'poll' as const, p })),
-    ...upcoming.map((p) => ({ kind: 'plan' as const, p })),
+    ...[...unmarked, ...upcoming, ...(showPast ? done : [])].map((p) => ({ kind: 'plan' as const, p })),
   ];
 
   return (
@@ -78,12 +82,16 @@ export function PlansSection() {
                     {row.p.title.toLowerCase()}
                   </Text>
                   <Text style={styles.meta} numberOfLines={1}>
-                    {[planWhen(row.p.starts_at), row.p.place?.name.toLowerCase(), planCountLabel(row.p.statuses)]
+                    {[planWhen(row.p.starts_at), row.p.place?.name.toLowerCase(), row.p.ended_at ? `${row.p.came} came` : planCountLabel(row.p.statuses)]
                       .filter(Boolean)
                       .join(' · ')}
                   </Text>
                 </View>
-                {row.p.status === 'invited' ? (
+                {unmarked.includes(row.p) ? (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>who came?</Text>
+                  </View>
+                ) : done.includes(row.p) ? null : row.p.status === 'invited' ? (
                   <View style={styles.badge}>
                     <Text style={styles.badgeText}>answer</Text>
                   </View>
@@ -96,6 +104,16 @@ export function PlansSection() {
         </View>
       ) : data ? (
         <Text style={styles.meta}>decide where to eat, together.</Text>
+      ) : null}
+      {done.length ? (
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showPast }}
+          hitSlop={8}
+          onPress={() => setShowPast(!showPast)}
+        >
+          <Text style={styles.link}>{showPast ? 'hide past plans' : 'see past plans'}</Text>
+        </PressableScale>
       ) : null}
       <View style={styles.buttons}>
         <Button
@@ -155,6 +173,10 @@ const useStyles = makeStyles((c) => ({
   meta: {
     ...type.meta,
     color: c.textMuted,
+  },
+  link: {
+    ...type.meta,
+    color: c.accent,
   },
   badge: {
     paddingHorizontal: space.sm,

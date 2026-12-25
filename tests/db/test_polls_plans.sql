@@ -81,6 +81,42 @@ select pg_temp.assert_true((select count(*) = 1 from public.plans where id = (se
 select pg_temp.assert_true((select count(*) = 3 from public.plan_members where plan_id = (select id from t_plan)),
   'non-foodies can''t be added');
 
+-- Ending: only ana can, and not before it starts. She marks who came and types in plus ones.
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
+select pg_temp.expect_error($$select public.end_plan((select id from t_plan), '{}')$$, 'P0001');
+update public.plans set starts_at = now() - interval '2 hours' where id = (select id from t_plan);
+select pg_temp.as_user('b0000000-0000-4000-8000-000000000002');
+select pg_temp.expect_error($$select public.end_plan((select id from t_plan), '{}')$$, '42501');
+select pg_temp.expect_error($$update public.plans set plus_ones = '{x}' where id = (select id from t_plan)$$, '42501');
+select pg_temp.expect_error($$update public.plan_members set attended = true where user_id = auth.uid()$$, '42501');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
+select pg_temp.expect_error($$select public.end_plan((select id from t_plan), '{}', array['kill yourself'])$$, 'P0001');
+select pg_temp.expect_error($$select public.end_plan((select id from t_plan), '{}', array_fill('x'::text, array[11]))$$, 'P0001');
+select pg_temp.expect_error($$select public.end_plan((select id from t_plan), '{}', array[repeat('x', 41)])$$, 'P0001');
+select pg_temp.assert_true((select ended_at is null from public.plans where id = (select id from t_plan)),
+  'a refused ending changes nothing');
+select public.end_plan((select id from t_plan),
+  array['a0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000004']::uuid[],
+  array['  Big   Mike ', ' ', 'Sam']);
+select pg_temp.as_user('c0000000-0000-4000-8000-000000000003');
+select pg_temp.assert_true((select ended_at is not null and plus_ones = array['Big Mike', 'Sam'] from public.plans
+  where id = (select id from t_plan)), 'everyone in the plan sees it ended, with the plus ones');
+select pg_temp.assert_true((select count(*) = 3 and count(*) filter (where attended) = 2
+    and bool_and(attended = (user_id <> auth.uid())) from public.plan_members where plan_id = (select id from t_plan)),
+  'who came is marked, and nobody outside the plan is added');
+-- Answers and invites are closed now, but ana can still fix who came.
+update public.plan_members set status = 'going' where plan_id = (select id from t_plan) and user_id = auth.uid();
+select pg_temp.assert_true((select status = 'invited' from public.plan_members
+  where plan_id = (select id from t_plan) and user_id = auth.uid()), 'no answering an ended plan');
+select pg_temp.expect_error($$select public.invite_to_plan((select id from t_plan), '{}')$$, 'P0001');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
+create temp table t_ended as select ended_at from public.plans where id = (select id from t_plan);
+select public.end_plan((select id from t_plan), array['c0000000-0000-4000-8000-000000000003']::uuid[]);
+select pg_temp.assert_true((select ended_at = (select ended_at from t_ended) and plus_ones = '{}' from public.plans
+  where id = (select id from t_plan)), 'editing who came keeps when it ended');
+select pg_temp.assert_true((select array_agg(user_id) = array['c0000000-0000-4000-8000-000000000003']::uuid[]
+  from public.plan_members where plan_id = (select id from t_plan) and attended), 'and replaces who came');
+
 -- Moderation: only admins see the queue; removing a comment closes its reports.
 reset role;
 insert into public.posts (id, user_id, eaten_on, food_path) values

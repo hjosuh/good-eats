@@ -570,13 +570,46 @@ export function buildYearRecap(plates: RecapPlate[], period: RecapPeriod, earlie
 }
 
 export type StorySlide =
-  'cover' | 'plates' | 'months' | 'meal' | 'spots' | 'taste' | 'people' | 'loved' | 'photos' | 'personality' | 'traits' | 'profile' | 'card';
+  'cover' | 'plates' | 'months' | 'meal' | 'spots' | 'taste' | 'people' | 'plans' | 'loved' | 'photos' | 'personality' | 'traits' | 'profile' | 'card';
 
 /** Fewest photos worth a stack of their own. */
 export const STACK_MIN = 3;
 
+/** A plan that ended with you marked as having come. */
+export type RecapPlan = {
+  /** You made it. */
+  mine: boolean;
+  /** Everyone else who came. */
+  with: { id: string; name: string; avatar: string | null }[];
+  plusOnes: number;
+};
+
+export type PlansRecap = {
+  count: number;
+  mine: number;
+  plusOnes: number;
+  /** Who came to the most of them. Counted by account, since two foodies can share a name. */
+  crew: (Ranked & { id: string; avatar: string | null })[];
+};
+
+/** What the yearly wrapped says about your plans. */
+export function buildPlansRecap(plans: RecapPlan[]): PlansRecap {
+  const crew = new Map<string, PlansRecap['crew'][number]>();
+  for (const person of plans.flatMap((plan) => plan.with)) {
+    const entry = crew.get(person.id);
+    if (entry) entry.count += 1;
+    else crew.set(person.id, { ...person, count: 1 });
+  }
+  return {
+    count: plans.length,
+    mine: plans.filter((plan) => plan.mine).length,
+    plusOnes: plans.reduce((sum, plan) => sum + plan.plusOnes, 0),
+    crew: [...crew.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, RANKED),
+  };
+}
+
 /** The story's slides, in order. A slide with nothing to say is left out rather than shown empty. */
-export function storySlides(year: YearRecap, photos: { loved: boolean; stack: number }): StorySlide[] {
+export function storySlides(year: YearRecap, extras: { loved: boolean; stack: number; plans: number }): StorySlide[] {
   const slides: [StorySlide, boolean][] = [
     ['cover', true],
     ['plates', true],
@@ -585,8 +618,9 @@ export function storySlides(year: YearRecap, photos: { loved: boolean; stack: nu
     ['spots', year.topSpots.length > 0],
     ['taste', year.topCuisines.length > 0 || !!year.topDish],
     ['people', year.topCompanions.length > 0],
-    ['loved', !!year.mostLoved && photos.loved],
-    ['photos', photos.stack >= STACK_MIN],
+    ['plans', extras.plans > 0],
+    ['loved', !!year.mostLoved && extras.loved],
+    ['photos', extras.stack >= STACK_MIN],
     ['personality', !!year.personality],
     ['traits', !!year.personality && year.traits.length > 0],
     ['profile', !!year.personality],

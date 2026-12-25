@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addPlusOne,
   atTime,
   closesLabel,
   defaultPlanTime,
@@ -9,6 +10,8 @@ import {
   onDay,
   planCountLabel,
   planDay,
+  planOver,
+  planStarted,
   planWhen,
   pollWinner,
   splitPlans,
@@ -64,14 +67,35 @@ test('plan day is the local calendar day', () => {
 test('splits upcoming and past plans', () => {
   const now = Date.parse('2026-12-22T12:00:00Z');
   const plans = [
-    { id: 'old', starts_at: '2026-12-01T19:00:00.000Z' },
-    { id: 'later', starts_at: '2026-12-30T19:00:00.000Z' },
-    { id: 'soon', starts_at: '2026-12-23T19:00:00.000Z' },
-    { id: 'now', starts_at: '2026-12-22T08:00:00.000Z' },
+    { id: 'old', starts_at: '2026-12-01T19:00:00.000Z', ended_at: null },
+    { id: 'later', starts_at: '2026-12-30T19:00:00.000Z', ended_at: null },
+    { id: 'soon', starts_at: '2026-12-23T19:00:00.000Z', ended_at: null },
+    { id: 'now', starts_at: '2026-12-22T08:00:00.000Z', ended_at: null },
+    { id: 'ended', starts_at: '2026-12-22T10:00:00.000Z', ended_at: '2026-12-22T11:30:00.000Z' },
   ];
   const { upcoming, past } = splitPlans(plans, now);
   assert.deepEqual(upcoming.map((p) => p.id), ['now', 'soon', 'later']);
-  assert.deepEqual(past.map((p) => p.id), ['old']);
+  assert.deepEqual(past.map((p) => p.id), ['ended', 'old']);
+});
+
+test('a plan can end once it starts, and is over when ended or six hours in', () => {
+  const plan = { starts_at: '2026-12-22T18:30:00.000Z', ended_at: null };
+  const at = (time) => Date.parse(`2026-12-${time}:00Z`);
+  assert.equal(planStarted(plan, at('22T18:29')), false);
+  assert.equal(planStarted(plan, at('22T18:30')), true);
+  assert.equal(planOver(plan, at('22T20:21')), false);
+  assert.equal(planOver(plan, at('23T00:31')), true);
+  assert.equal(planOver({ ...plan, ended_at: '2026-12-22T20:21:00.000Z' }, at('22T20:21')), true);
+});
+
+test('plus ones are tidied, never repeated and capped', () => {
+  assert.deepEqual(addPlusOne(['Sam'], '  Big   Mike '), ['Sam', 'Big Mike']);
+  const names = ['Sam'];
+  assert.equal(addPlusOne(names, 'sam '), names);
+  assert.equal(addPlusOne(names, '   '), names);
+  const full = Array.from({ length: 10 }, (_, i) => `n${i}`);
+  assert.equal(addPlusOne(full, 'one more'), full);
+  assert.equal(addPlusOne([], 'x'.repeat(60))[0].length, 40);
 });
 
 test('default plan time rounds to a quarter hour an hour out', () => {

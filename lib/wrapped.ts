@@ -5,11 +5,14 @@ import { reportError } from '@/lib/monitoring';
 import { signPaths } from '@/lib/photos';
 import { UNNAMED_PIN } from '@/lib/places';
 import {
+  buildPlansRecap,
   buildYearRecap,
   freshPicker,
   postedPeriods,
   spread,
+  type PlansRecap,
   type RecapPeriod,
+  type RecapPlan,
   type RecapPlate,
   type YearRecap,
 } from '@/lib/recap';
@@ -126,6 +129,37 @@ async function loadPlates(userId: string, period: RecapPeriod) {
   return { rows, plates: recapPlates, earlierSpots: new Set(before.flatMap((row) => spotKey(row) ?? [])) };
 }
 
+/** The plans of a period that you were marked as coming to. Ones nobody ended aren't counted. */
+async function loadPlans(userId: string, period: RecapPeriod): Promise<RecapPlan[]> {
+  // A plan belongs to the local day it started on.
+  const at = (day: string) => new Date(`${day}T00:00:00`).toISOString();
+  type PlanRow = {
+    creator_id: string;
+    plus_ones: string[];
+    members: { user_id: string; attended: boolean | null; profile: Tag['profiles'] }[];
+  };
+  const rows = await pagedRows<PlanRow>((from, to) =>
+    supabase
+      .from('plans')
+      .select('creator_id, plus_ones, members:plan_members(user_id, attended, profile:profiles(username, display_name, avatar_url))')
+      .not('ended_at', 'is', null)
+      .gte('starts_at', at(period.start))
+      .lt('starts_at', at(period.end))
+      .order('starts_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to)
+  );
+  return rows
+    .filter((plan) => plan.members.some((m) => m.user_id === userId && m.attended))
+    .map((plan) => ({
+      mine: plan.creator_id === userId,
+      with: plan.members
+        .filter((m) => m.attended && m.user_id !== userId && m.profile)
+        .map((m) => ({ id: m.user_id, name: tagName({ profiles: m.profile }), avatar: m.profile?.avatar_url ?? null })),
+      plusOnes: plan.plus_ones.length,
+    }));
+}
+
 export type StoryPhoto = {
   url: string;
   /** The small copy, or the full photo for plates from before there were small ones. */
@@ -207,13 +241,21 @@ export type YearStory = {
   taste: StoryPhoto | null;
   /** Avatar paths of the foodies you ate with, by the name the recap uses. */
   faces: Record<string, string | null>;
+  plans: PlansRecap;
 };
 
 const same = (a: string | null | undefined, b: string | undefined) => !!b && a?.trim().toLowerCase() === b.toLowerCase();
 
 /** A year as the full-screen story. */
 export async function loadYearStory(userId: string, period: RecapPeriod): Promise<YearStory> {
-  const { rows, plates, earlierSpots } = await loadPlates(userId, period);
+  const [{ rows, plates, earlierSpots }, plans] = await Promise.all([
+    loadPlates(userId, period),
+    // Without them the story just has no plans slide.
+    loadPlans(userId, period).catch((err): RecapPlan[] => {
+      reportError(err, { where: 'wrapped plans' });
+      return [];
+    }),
+  ]);
   const recap = buildYearRecap(plates, period, earlierSpots, localDate());
   const coverRow = rows.find((row) => row.id === recap.mostLoved?.id) ?? rows[rows.length - 1];
   const cuisine = recap.topCuisines[0]?.name;
@@ -243,6 +285,7 @@ export async function loadYearStory(userId: string, period: RecapPeriod): Promis
     meals: Object.fromEntries(recap.mealChoices.map((meal, i) => [meal, photo(mealRows[i])])),
     taste: photo(tasteRow),
     faces: Object.fromEntries(rows.flatMap((row) => row.tags ?? []).map((tag) => [tagName(tag), tag.profiles?.avatar_url ?? null])),
+    plans: buildPlansRecap(plans),
   };
 }
 
