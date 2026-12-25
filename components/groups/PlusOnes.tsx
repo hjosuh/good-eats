@@ -4,17 +4,16 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, motion, radii, space, type } from '@/constants/theme';
+import { motion, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 
 const ROW = 40;
 const FACE = 26;
 const LINE = 1.5;
-const TIP = 6;
 const CURVE = 10;
 
 /**
- * The people someone brought along, tucked under their row with an L-shaped arrow from their photo to each one.
+ * The people someone brought along, tucked under their row with an L-shaped line from their photo to each one.
  * Without a `face` to hang from they're a plain list.
  */
 export function PlusOnes({
@@ -27,7 +26,7 @@ export function PlusOnes({
   names: string[];
   /** Whose they are, for screen readers: "you" or a name. */
   broughtBy: string;
-  /** Size of the photo in the row above. The arrow comes down from its middle. */
+  /** Size of the photo in the row above. The line comes down from its middle. */
   face?: number;
   /** Space between that photo and these rows. */
   above?: number;
@@ -46,9 +45,7 @@ export function PlusOnes({
         return (
           <Animated.View key={name} entering={FadeInUp.duration(motion.enter)} style={[styles.row, face > 0 && { paddingLeft: face + space.md }]}>
             {face > 0 ? (
-              <View style={[styles.elbow, { left: start, width: face - start + space.xs, top: -reach, height: reach + ROW / 2 + LINE / 2 }]}>
-                <View style={styles.tip} />
-              </View>
+              <View style={[styles.elbow, { left: start, width: face - start + space.xs, top: -reach, height: reach + ROW / 2 + LINE / 2 }]} />
             ) : null}
             <View
               accessible
@@ -59,9 +56,7 @@ export function PlusOnes({
               <Text style={styles.name} numberOfLines={1}>
                 {name.toLowerCase()}
               </Text>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>+1</Text>
-              </View>
+              <Text style={styles.tag}>+1</Text>
             </View>
             {onRemove ? (
               <PressableScale
@@ -96,19 +91,7 @@ const useStyles = makeStyles((c) => ({
     borderLeftWidth: LINE,
     borderBottomWidth: LINE,
     borderBottomLeftRadius: CURVE,
-    borderColor: c.accent,
-  },
-  /** Two sides of a small square on its corner, centered on the end of the line. */
-  tip: {
-    position: 'absolute',
-    right: 0,
-    bottom: -LINE / 2 - TIP / 2,
-    width: TIP,
-    height: TIP,
-    borderTopWidth: LINE,
-    borderRightWidth: LINE,
-    borderColor: c.accent,
-    transform: [{ rotate: '45deg' }],
+    borderColor: c.textFaint,
   },
   person: {
     flex: 1,
@@ -125,16 +108,8 @@ const useStyles = makeStyles((c) => ({
     width: 24,
     alignItems: 'center',
   },
-  badge: {
-    paddingHorizontal: 7,
-    paddingVertical: 1,
-    borderRadius: radii.pill,
-    backgroundColor: c.accentSoft,
-  },
-  badgeText: {
-    fontFamily: fonts.semibold,
-    fontSize: 11,
-    lineHeight: 16,
-    color: c.accent,
+  tag: {
+    ...type.meta,
+    color: c.textFaint,
   },
 }));

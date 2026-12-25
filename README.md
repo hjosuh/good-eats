@@ -420,7 +420,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
   ships over the air), an optional spot and up to 20 foodies. Everyone answers going, maybe or can't; anyone in the
   plan can invite more of their foodies. After the plan's day, it shows the plates its people posted at that spot.
   Once it has started, whoever made it can **end plan**: check off who came and type in plus ones who aren't on the app.
-  After that, everyone who came can add their own. Each plus one sits under whoever brought them, joined by a small arrow.
+  After that, everyone who came can add their own. Each plus one sits under whoever brought them, joined by a thin line.
   A plan of theirs that was never ended stays on the Circle tab asking **who came?** for 30 days
 - Helpful reviews — reviews sort most helpful first (toggle to newest). Profiles show "n reviews · n found helpful"
   and a top reviewer label at 10 thumbs up. Reviewers get one nightly push when their reviews were voted helpful
