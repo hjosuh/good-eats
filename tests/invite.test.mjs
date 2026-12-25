@@ -5,6 +5,7 @@ import {
   cleanUsername,
   homeRoute,
   inviteLink,
+  inviteFromText,
   inviteFromUrl,
   inviteMessage,
   isInviteUrl,
@@ -115,4 +116,24 @@ test('a saved invite is only trusted while it is fresh and well formed', () => {
   for (const raw of [null, '', 'maya', 'null', '{}', '[]', saved(7, now), JSON.stringify({ username: 'maya' })]) {
     assert.equal(readSavedInvite(raw, now), null);
   }
+});
+
+test('an invite is found in copied text, whether it is the link, the app link or the whole message', () => {
+  assert.equal(inviteFromText(`${DOWNLOAD_PAGE}#Maya_2`), 'maya_2');
+  assert.equal(inviteFromText(`${DOWNLOAD_PAGE}android/#maya_2`), 'maya_2');
+  assert.equal(inviteFromText('goodeats://invite/maya_2'), 'maya_2');
+  assert.equal(inviteFromText(inviteMessage('josh_1')), 'josh_1');
+  assert.equal(inviteFromText(inviteLink('josh_1')), 'josh_1');
+});
+
+test('other copied text is never taken for an invite', () => {
+  assert.equal(inviteFromText(null), null);
+  assert.equal(inviteFromText(''), null);
+  assert.equal(inviteFromText('maya_2'), null);
+  assert.equal(inviteFromText(DOWNLOAD_PAGE), null);
+  assert.equal(inviteFromText(`${DOWNLOAD_PAGE}#ab`), null);
+  assert.equal(inviteFromText(`${DOWNLOAD_PAGE}#${'a'.repeat(25)}`), null);
+  assert.equal(inviteFromText('https://example.com/good-eats-policy/get/#maya_2'), null);
+  assert.equal(inviteFromText('my password is hunter2 https://bank.example/#maya_2'), null);
+  assert.equal(inviteFromText(`${DOWNLOAD_PAGE}#maya_2`.padEnd(2001, ' ')), null);
 });

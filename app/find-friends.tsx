@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -15,6 +15,7 @@ import { Toggle } from '@/components/ui/Toggle';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, motion, space, type } from '@/constants/theme';
+import { pasteButton, readCopiedText } from '@/lib/clipboard';
 import { findFriendsInContacts, findableByPhone, setFindableByPhone } from '@/lib/contacts';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
@@ -22,8 +23,10 @@ import {
   INVITE_GOAL,
   cleanUsername,
   homeRoute,
+  inviteFromText,
   inviteMessage,
   peekPendingInvite,
+  setPendingInvite,
   setWelcoming,
   takePendingInvite,
 } from '@/lib/invite';
@@ -48,6 +51,13 @@ export default function FindFriendsScreen() {
   const [handle, setHandle] = useState(() => (welcome ? (peekPendingInvite() ?? '') : ''));
   const [inviter, setInviter] = useState<{ handle: string; person: MiniProfile | null } | null>(null);
   const [acted, setActed] = useState(false);
+  // The username an invite link gave, as opposed to one typed in. Opening someone's link is asking to add them, so
+  // that request is sent without another tap.
+  const [linked, setLinked] = useState<string | null>(() => (welcome ? peekPendingInvite() : null));
+  const [linksLoaded, setLinksLoaded] = useState(false);
+  const [pasteNote, setPasteNote] = useState<string | null>(null);
+  const autoAdded = useRef<string | null>(null);
+  const PasteButton = useMemo(() => (welcome ? pasteButton() : null), [welcome]);
 
   useEffect(() => {
     if (!user) return;
@@ -66,11 +76,49 @@ export default function FindFriendsScreen() {
       next.set(other, row.status === 'accepted' ? 'foodies' : row.requester_id === user.id ? 'sent' : 'incoming');
     }
     setLinks(next);
+    setLinksLoaded(true);
   }, [user]);
 
   useEffect(() => {
     if (welcome) loadLinks();
   }, [welcome, loadLinks]);
+
+  const takeInvite = useCallback((username: string) => {
+    setPendingInvite(username);
+    setLinked(username);
+    setHandle(username);
+    setPasteNote(null);
+  }, []);
+
+  // The download page copies the invite link when someone taps a download button, so it is still there after the
+  // install. Android can look without asking; iPhones get Apple's paste button below instead.
+  const ownUsername = profile?.username;
+  useEffect(() => {
+    if (!welcome || peekPendingInvite()) return;
+    let alive = true;
+    readCopiedText().then((text) => {
+      const username = inviteFromText(text);
+      if (alive && username && username !== ownUsername && !peekPendingInvite()) takeInvite(username);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [welcome, ownUsername, takeInvite]);
+
+  function pasted(text: string) {
+    const fromLink = inviteFromText(text);
+    const username = fromLink ?? cleanUsername(text);
+    if (!username || username === ownUsername) {
+      setPasteNote('that isn’t a good eats invite. copy the link from your invite and try again.');
+      return;
+    }
+    buzz.tick();
+    if (fromLink) takeInvite(username);
+    else {
+      setHandle(username);
+      setPasteNote(null);
+    }
+  }
 
   const wanted = welcome ? cleanUsername(handle) : null;
   useEffect(() => {
@@ -91,6 +139,7 @@ export default function FindFriendsScreen() {
     };
   }, [user, wanted]);
   const found = inviter && inviter.handle === wanted ? inviter : null;
+  const invitedBy = found?.person && linked === found.handle ? found.person : null;
 
   async function invite() {
     buzz.tick();
@@ -149,6 +198,16 @@ export default function FindFriendsScreen() {
       setError(errorText(err, 'could not send that request.'));
     }
   }
+
+  // Runs once per person: if the request fails, the add button is there to try again.
+  const autoAdd = invitedBy && linksLoaded && !links.has(invitedBy.id) && autoAdded.current !== invitedBy.id ? invitedBy : null;
+  useEffect(() => {
+    if (!autoAdd) return;
+    autoAdded.current = autoAdd.id;
+    add(autoAdd);
+    // `add` only reads what this effect already depends on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoAdd]);
 
   async function toggleFindable(next: boolean) {
     if (!user) return;
@@ -275,9 +334,31 @@ export default function FindFriendsScreen() {
           {found?.person ? (
             <Animated.View entering={FadeIn.duration(motion.enter)}>
               <Card>{personRow(found.person, 0)}</Card>
+              {invitedBy && links.get(invitedBy.id) === 'sent' ? (
+                <Text style={styles.muted}>
+                  we sent @{invitedBy.username} your foodie request. you’ll see each other’s plates once they accept.
+                </Text>
+              ) : null}
             </Animated.View>
           ) : found ? (
             <Text style={styles.muted}>no foodie called @{found.handle} yet. check the spelling in your invite.</Text>
+          ) : PasteButton && !wanted ? (
+            <View style={styles.paste}>
+              <Text style={[styles.muted, styles.pasteText]}>
+                {pasteNote ?? 'came from an invite link? paste it and we’ll find who sent it.'}
+              </Text>
+              <PasteButton
+                acceptedContentTypes={['plain-text', 'url']}
+                displayMode="iconAndLabel"
+                cornerStyle="capsule"
+                backgroundColor={colors.accent}
+                foregroundColor={colors.onAccent}
+                style={styles.pasteButton}
+                onPress={(data) => {
+                  if (data.type === 'text') pasted(data.text);
+                }}
+              />
+            </View>
           ) : null}
         </Section>
       ) : null}
@@ -347,6 +428,18 @@ const useStyles = makeStyles((c) => ({
   muted: {
     ...type.meta,
     color: c.textMuted,
+  },
+  paste: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  pasteText: {
+    flex: 1,
+  },
+  pasteButton: {
+    width: 104,
+    height: 38,
   },
   at: {
     fontFamily: fonts.semibold,

@@ -535,6 +535,15 @@ for that (guidelines 2.3.10 and 2.2). On launch day only the pages change. Links
 people to that page. `app/+native-intent.tsx` turns `goodeats://invite/<username>` into the Circle tab with that
 username searched, after sign-in and onboarding if needed.
 
+Opening someone's invite is asking to add them, so the foodie request is sent without another tap: on the sign-up
+friends step for someone new, on the Circle tab for someone signed in (and if the inviter had already asked, it is
+accepted). A typed username still needs the **add** tap. The invite outlives an install through the clipboard: the
+page copies the invite link when a download button is tapped, Android reads it once on the friends step
+(`readCopiedText` in `lib/clipboard.ts`, `inviteFromText` in `lib/invite.ts`), and iPhones show Apple's paste button
+there instead, because reading without a tap makes iOS ask "allow paste?". Neither phone gets an install referrer from
+TestFlight or a sideloaded APK, so there is no fully silent way on iPhone; the page's "add @them" button stays as the
+fallback.
+
 ### Android maps
 
 iPhone uses Apple Maps. Android draws the place, picker and explore maps with MapLibre GL JS and

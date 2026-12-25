@@ -90,13 +90,17 @@ export default function CircleScreen() {
     }, [load, user])
   );
 
-  // An opened invite link fills in the foodie who sent it.
+  // An opened invite link fills in the foodie who sent it, and asks to add them: opening their link is the ask.
   const ownUsername = profile?.username;
+  const [invitedBy, setInvitedBy] = useState<string | null>(null);
   useFocusEffect(
     useCallback(() => {
       const apply = () => {
         const username = takePendingInvite();
-        if (username && username !== ownUsername) setQuery(username);
+        if (username && username !== ownUsername) {
+          setQuery(username);
+          setInvitedBy(username);
+        }
       };
       apply();
       return onPendingInvite(apply);
@@ -175,6 +179,20 @@ export default function CircleScreen() {
     }
     load();
   }
+
+  // Once the search has found the foodie from the invite: add them, or accept if they already asked. Tried once.
+  const inviter = invitedBy && loaded && searchedFor === invitedBy ? results.find((p) => p.username === invitedBy) : null;
+  const inviterMissing = !!invitedBy && loaded && searchedFor === invitedBy && !inviter;
+  useEffect(() => {
+    if (inviterMissing) setInvitedBy(null);
+    if (!inviter) return;
+    setInvitedBy(null);
+    const row = rows.find((r) => r.other?.id === inviter.id);
+    if (!row) add(inviter);
+    else if (row.status === 'pending' && row.addressee_id === user?.id) accept(row);
+    // `add` and `accept` only read what was current when the search came back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inviter, inviterMissing]);
 
   async function accept(row: Row) {
     loadRequest.current += 1;
