@@ -318,8 +318,7 @@ where the extension exists), and lets app admins open a reported plate's photos 
 person), and `private.first_alert_today` limits request, accept, list invite and plate tag pushes to one a day per
 person and thing. Both logs clear after a day (pg_cron, hourly). It also holds the request and accept push lines. It
 needs no app update.
-`20261225034500_gym_nudge.sql` adds the `gym` nudge ("go gym go go go 💪") to `send_nudge` and the `nudges.kind` check.
-**Apply it before shipping an app update that has the gym nudge**; until then tapping it shows "unknown nudge".
+`20261225034222_gym_nudge.sql` (live) adds the `gym` nudge ("go gym go go go 💪") to `send_nudge` and the `nudges.kind` check.
 **Apply `20261215010100` and `20261215010200` before shipping a build from this branch**; the app selects their
 columns and calls their functions. The four `20261210…` files from the editorial redesign define different objects
 from these three, so they can be applied before or after them.
