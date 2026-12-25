@@ -77,16 +77,37 @@ export function planDay(startsAt: string) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** Splits plans into upcoming (soonest first, including ones that started within the last 6 hours) and past. */
-export function splitPlans<T extends { starts_at: string }>(plans: T[], now = Date.now()) {
-  const cutoff = now - 6 * 3600_000;
-  const upcoming = plans
-    .filter((p) => new Date(p.starts_at).getTime() >= cutoff)
-    .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-  const past = plans
-    .filter((p) => new Date(p.starts_at).getTime() < cutoff)
-    .sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+/** How long after it starts a plan nobody has ended still counts as going on. */
+const PLAN_LASTS_MS = 6 * 3600_000;
+
+export type PlanTiming = { starts_at: string; ended_at: string | null };
+
+/** Whether a plan has begun, which is when whoever made it can end it. */
+export function planStarted(plan: PlanTiming, now = Date.now()) {
+  return new Date(plan.starts_at).getTime() <= now;
+}
+
+/** Whether a plan was ended, or started so long ago that it must be over. */
+export function planOver(plan: PlanTiming, now = Date.now()) {
+  return !!plan.ended_at || new Date(plan.starts_at).getTime() < now - PLAN_LASTS_MS;
+}
+
+/** Splits plans into upcoming (soonest first, including ones going on now) and past (latest first). */
+export function splitPlans<T extends PlanTiming>(plans: T[], now = Date.now()) {
+  const upcoming = plans.filter((p) => !planOver(p, now)).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const past = plans.filter((p) => planOver(p, now)).sort((a, b) => b.starts_at.localeCompare(a.starts_at));
   return { upcoming, past };
+}
+
+/** The database's limits on plus ones, the people typed in when a plan ends. */
+export const PLUS_ONES_MAX = 10;
+export const PLUS_ONE_MAX_LETTERS = 40;
+
+/** The list with a typed name added. Blanks, repeats and names past the limit leave it as it was. */
+export function addPlusOne(names: string[], typed: string) {
+  const name = typed.trim().replace(/\s+/g, ' ').slice(0, PLUS_ONE_MAX_LETTERS);
+  if (!name || names.length >= PLUS_ONES_MAX) return names;
+  return names.some((n) => n.toLowerCase() === name.toLowerCase()) ? names : [...names, name];
 }
 
 /** A starting time on the next quarter hour at least an hour out, as a default for new plans. */

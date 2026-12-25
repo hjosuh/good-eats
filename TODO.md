@@ -46,6 +46,12 @@
 
 ## Still to do
 
+### End plans and mark who came (`claude/project-thread-vgtvzm`)
+
+- [x] Apply `20261225044217_end_plans.sql` to production.
+- [ ] Publish the app update over the air. It's JavaScript only.
+- [ ] On a phone: end a plan, check off who came, type in a plus one with the keyboard up, edit it after, and see it from a second account.
+
 ### Store blockers (`claude/project-thread-1fcjpf`)
 
 - [x] Apply `20261223184400_word_filter_bans_poll_plan_reports.sql` to production before shipping the update that goes with it, and redeploy `invite` (`--no-verify-jwt`).

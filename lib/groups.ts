@@ -22,14 +22,20 @@ export type Poll = {
   votes: { option_id: string; user_id: string }[];
 };
 
+export type PlanMember = MiniProfile & { status: PlanStatus; attended: boolean | null };
+
 export type Plan = {
   id: string;
   creator_id: string;
   title: string;
   starts_at: string;
+  /** When whoever made it ended it. Until then nobody is marked as having come. */
+  ended_at: string | null;
   poll_id: string | null;
   place: PlaceBase | null;
-  members: (MiniProfile & { status: PlanStatus })[];
+  members: PlanMember[];
+  /** People who came along but aren't on the app, as typed by whoever made the plan. */
+  plus_ones: string[];
 };
 
 export type PollSummary = { id: string; question: string; closes_at: string; voted: boolean };
@@ -37,9 +43,14 @@ export type PlanSummary = {
   id: string;
   title: string;
   starts_at: string;
+  ended_at: string | null;
   place: Pick<PlaceBase, 'id' | 'name'> | null;
+  /** You made it. */
+  mine: boolean;
   status: PlanStatus;
   statuses: PlanStatus[];
+  /** How many came, plus ones included, once it has ended. */
+  came: number;
 };
 
 export async function createPoll(question: string, placeIds: string[], memberIds: string[], hours: number) {
@@ -130,20 +141,22 @@ export async function loadPlan(id: string): Promise<Plan | null> {
   const { data, error } = await supabase
     .from('plans')
     .select(
-      `id, creator_id, title, starts_at, poll_id, place:places(${PLACE}),
-       members:plan_members(status, profile:profiles(${PROFILE}))`
+      `id, creator_id, title, starts_at, ended_at, poll_id, plus_ones, place:places(${PLACE}),
+       members:plan_members(status, attended, profile:profiles(${PROFILE}))`
     )
     .eq('id', id)
     .maybeSingle();
   fail(error);
   if (!data) return null;
-  type Row = Omit<Plan, 'members'> & { members: { status: PlanStatus; profile: MiniProfile | null }[] };
+  type Row = Omit<Plan, 'members'> & {
+    members: { status: PlanStatus; attended: boolean | null; profile: MiniProfile | null }[];
+  };
   const row = data as unknown as Row;
   return {
     ...row,
     members: row.members
       .filter((m) => !!m.profile)
-      .map((m) => ({ ...(m.profile as MiniProfile), status: m.status })),
+      .map((m) => ({ ...(m.profile as MiniProfile), status: m.status, attended: m.attended })),
   };
 }
 
@@ -154,6 +167,12 @@ export async function answerPlan(planId: string, userId: string, status: Exclude
 
 export async function inviteToPlan(planId: string, memberIds: string[]) {
   const { error } = await supabase.rpc('invite_to_plan', { p_plan: planId, p_members: memberIds });
+  fail(error);
+}
+
+/** Ends a plan you made and records who came. Calling it again changes who came. */
+export async function endPlan(id: string, attendedIds: string[], plusOnes: string[]) {
+  const { error } = await supabase.rpc('end_plan', { p_plan: id, p_attended: attendedIds, p_plus_ones: plusOnes });
   fail(error);
 }
 
@@ -197,7 +216,7 @@ export async function myGroups(userId: string): Promise<{ polls: PollSummary[]; 
       .limit(20),
     supabase
       .from('plans')
-      .select('id, title, starts_at, place:places(id, name), members:plan_members(user_id, status)')
+      .select('id, creator_id, title, starts_at, ended_at, plus_ones, place:places(id, name), members:plan_members(user_id, status, attended)')
       .gte('starts_at', since)
       .order('starts_at', { ascending: true })
       .limit(40),
@@ -207,10 +226,13 @@ export async function myGroups(userId: string): Promise<{ polls: PollSummary[]; 
   type PollRow = { id: string; question: string; closes_at: string; votes: { user_id: string }[] };
   type PlanRow = {
     id: string;
+    creator_id: string;
     title: string;
     starts_at: string;
+    ended_at: string | null;
+    plus_ones: string[];
     place: { id: string; name: string } | null;
-    members: { user_id: string; status: PlanStatus }[];
+    members: { user_id: string; status: PlanStatus; attended: boolean | null }[];
   };
   return {
     polls: ((polls.data ?? []) as unknown as PollRow[]).map((p) => ({
@@ -220,15 +242,22 @@ export async function myGroups(userId: string): Promise<{ polls: PollSummary[]; 
       voted: p.votes.some((v) => v.user_id === userId),
     })),
     plans: ((plans.data ?? []) as unknown as PlanRow[])
+      .filter((p) => {
+        const you = p.members.find((m) => m.user_id === userId);
+        // One you said no to drops off once it's over, unless it's yours or you came after all.
+        return p.creator_id === userId || you?.attended || you?.status !== 'out' || new Date(p.starts_at).getTime() > Date.now();
+      })
       .map((p) => ({
         id: p.id,
         title: p.title,
         starts_at: p.starts_at,
+        ended_at: p.ended_at,
         place: p.place,
+        mine: p.creator_id === userId,
         status: p.members.find((m) => m.user_id === userId)?.status ?? 'invited',
         statuses: p.members.map((m) => m.status),
-      }))
-      .filter((p) => p.status !== 'out' || new Date(p.starts_at).getTime() > Date.now()),
+        came: p.members.filter((m) => m.attended).length + p.plus_ones.length,
+      })),
   };
 }
 

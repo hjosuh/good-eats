@@ -337,7 +337,7 @@ export default function WrappedStoryScreen() {
 }
 
 function slidesOf(story: YearStory) {
-  return storySlides(story.recap, { loved: !!story.loved, stack: story.stack.length });
+  return storySlides(story.recap, { loved: !!story.loved, stack: story.stack.length, plans: story.plans.count });
 }
 
 /**

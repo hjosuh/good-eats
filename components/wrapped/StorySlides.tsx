@@ -45,6 +45,7 @@ export const SLIDE_INK: Record<StorySlide, StoryInk> = {
   spots: storyInks.photo,
   taste: storyInks.butter,
   people: storyInks.cream,
+  plans: storyInks.teal,
   loved: storyInks.photo,
   photos: storyInks.night,
   personality: storyInks.tomato,
@@ -626,6 +627,71 @@ function People(slide: SlideProps) {
   );
 }
 
+/** The plans you showed up to, and who came to the most of them. */
+function Plans(slide: SlideProps) {
+  const { plans } = slide.story;
+  const styles = useInkStyles(SLIDE_INK.plans);
+  const room = useSlideRoom('plans', false);
+  const { crew } = plans;
+  const [picked, setPicked] = useState(0);
+  const guest = crew[picked];
+  const face = Math.min(64, (room.width - space.md * (crew.length - 1)) / Math.max(1, crew.length));
+  const facts = [
+    plans.mine ? (plans.mine === plans.count ? 'all planned by you' : `${plans.mine} planned by you`) : null,
+    plans.plusOnes ? `${plural(plans.plusOnes, 'plus one')} tagged along` : null,
+  ].filter(Boolean);
+  return (
+    <Page {...slide} name="plans">
+      <Arrive step={0}>
+        <Text style={styles.lead}>out of the group chat, into real life</Text>
+      </Arrive>
+      <View style={styles.center}>
+        <CountUp to={plans.count} style={styles.giant} />
+        <Arrive step={1}>
+          <Text style={[styles.headline, styles.centered]}>
+            {plans.count === 1 ? 'plan' : 'plans'} that <Text style={styles.pop}>actually happened</Text>
+          </Text>
+        </Arrive>
+        {facts.length ? (
+          <Arrive step={2}>
+            <Text style={[styles.note, styles.centered]}>{facts.join(' · ')}</Text>
+          </Arrive>
+        ) : null}
+      </View>
+      {guest ? (
+        <>
+          <Arrive step={3}>
+            <Text style={[styles.note, styles.centered]} numberOfLines={1}>
+              {guest.name} showed up to {guest.count === plans.count ? (plans.count === 1 ? 'it' : 'every one') : guest.count}
+            </Text>
+          </Arrive>
+          <View style={styles.faces}>
+            {crew.map((person, i) => (
+              <Arrive key={person.id} step={4 + i} dy={10} from={0.9}>
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel={`${person.name}, ${plural(person.count, 'plan')}`}
+                  accessibilityState={{ selected: i === picked }}
+                  pressedScale={0.9}
+                  onPress={() => {
+                    buzz.pop();
+                    setPicked(i);
+                    slide.onTouch();
+                  }}
+                >
+                  <Animated.View style={[styles.face, softly('borderColor'), i === picked && styles.facePicked]}>
+                    <Avatar name={person.name} path={person.avatar} size={face - 8} />
+                  </Animated.View>
+                </PressableScale>
+              </Arrive>
+            ))}
+          </View>
+        </>
+      ) : null}
+    </Page>
+  );
+}
+
 /** The plate your foodies liked most, with room to like it yourself. */
 function Loved(slide: SlideProps) {
   const { loved } = slide.story;
@@ -1203,6 +1269,7 @@ const BODIES: Record<StorySlide, (props: SlideProps) => ReactNode> = {
   spots: Spots,
   taste: Taste,
   people: People,
+  plans: Plans,
   loved: Loved,
   photos: Photos,
   personality: Personality,

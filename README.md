@@ -314,6 +314,10 @@ members-only RLS, one vote each, only in an open poll) and plans (`plans`, `plan
 the `create_poll`, `close_poll`, `create_plan` and `invite_to_plan` RPCs (friends only, 20 people, rate-limited,
 pushed as kind `plans`), and the admin queue (`admin_reports()`, `admin_resolve()`), which only app admins can call.
 **Apply both before shipping a build from this branch.**
+`20261225044217_end_plans.sql` (live) adds `plans.ended_at`, `plans.plus_ones` and `plan_members.attended`, and the `end_plan` RPC:
+whoever made a plan can end it once it has started, saying who came and naming up to 10 plus ones, and call it again to
+change that. Answers and invites stop once a plan has ended. The app
+reads the new columns whenever it loads a plan.
 `20261223081856_request_reminders_and_reported_photos.sql` gives foodie requests a playful push title picked at random
 (`private.notify_foodie_request`), sends one reminder for a request left unanswered for a day (pg_cron, 22:00 UTC, only
 where the extension exists), and lets app admins open a reported plate's photos while the report is open.
@@ -411,7 +415,9 @@ Featured lists are set with the sparkle button in the header of a public list, b
   directions. Start one from a spot page or the Circle tab's **plans & polls** section
 - Plans — a title, a time (day chips for the next two weeks and a 15-minute stepper; no native date picker, so it
   ships over the air), an optional spot and up to 20 foodies. Everyone answers going, maybe or can't; anyone in the
-  plan can invite more of their foodies. After the plan's day, it shows the plates its people posted at that spot
+  plan can invite more of their foodies. After the plan's day, it shows the plates its people posted at that spot.
+  Once it has started, whoever made it can **end plan**: check off who came and type in plus ones who aren't on the app.
+  A plan of theirs that was never ended stays on the Circle tab asking **who came?** for 30 days
 - Helpful reviews — reviews sort most helpful first (toggle to newest). Profiles show "n reviews · n found helpful"
   and a top reviewer label at 10 thumbs up. Reviewers get one nightly push when their reviews were voted helpful
 - Vibes — reviews can tag what a spot is good for (date night, vegetarian, groups, cocktails…); the spot shows its
@@ -420,7 +426,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
   **want to try** saves the spot in one tap
 - Wrapped — from the You tab. **Year** plays a full-screen story (`app/wrapped/[year].tsx`) told with your own food
   photos on plain colors: lift the lid off your top plate, drag plates around, guess your top meal, tap months, spots and
-  foodies for a plate from each, take bites out of your favorite cuisine, swipe through the year, and slice a plate in two for
+  foodies for a plate from each, see how many plans actually happened and who showed up, take bites out of your favorite cuisine, swipe through the year, and slice a plate in two for
   your food personality, what makes you it, and what someone like that is like. It ends on a card in four designs (receipt, menu, photo, bento). Tap to move, hold
   to pause, share any slide as an image; slides with nothing to say are skipped, and a missing photo leaves plain color.
   It has no music: Apple doesn't allow song previews behind photos (guideline 5.2.5). **Months** has one shareable card a month, the size of a phone story: your best plate, a calendar with a photo on each day you posted (tap one to make it the cover), and what stood out. Quiet months show larger photos instead of a calendar. Only years and months with plates are offered

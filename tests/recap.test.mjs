@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   freshPicker,
+  buildPlansRecap,
   buildRecap,
   buildYearRecap,
   periodLabel,
@@ -145,7 +146,7 @@ test('food personality follows the strongest habit', () => {
 
 test('storySlides leaves out slides with nothing to say', () => {
   const one = buildYearRecap([plate('a', '2026-06-01')], year, new Set(), '2026-12-15');
-  assert.deepEqual(storySlides(one, { loved: false, stack: 1 }), ['cover', 'plates', 'card']);
+  assert.deepEqual(storySlides(one, { loved: false, stack: 1, plans: 0 }), ['cover', 'plates', 'card']);
   const full = buildYearRecap(
     Array.from({ length: 6 }, (_, i) =>
       plate(`p${i}`, `2026-0${i + 1}-02`, {
@@ -160,10 +161,10 @@ test('storySlides leaves out slides with nothing to say', () => {
     new Set(),
     '2026-12-15'
   );
-  assert.deepEqual(storySlides(full, { loved: true, stack: 6 }), [
-    'cover', 'plates', 'months', 'meal', 'spots', 'taste', 'people', 'loved', 'photos', 'personality', 'traits', 'profile', 'card',
+  assert.deepEqual(storySlides(full, { loved: true, stack: 6, plans: 2 }), [
+    'cover', 'plates', 'months', 'meal', 'spots', 'taste', 'people', 'plans', 'loved', 'photos', 'personality', 'traits', 'profile', 'card',
   ]);
-  assert.ok(!storySlides(full, { loved: false, stack: 2 }).some((slide) => slide === 'loved' || slide === 'photos'));
+  assert.ok(!storySlides(full, { loved: false, stack: 2, plans: 0 }).some((slide) => slide === 'loved' || slide === 'photos'));
 });
 
 test('spread keeps the first and last and never repeats', () => {
@@ -266,4 +267,23 @@ test('photos are only repeated when there is nothing else to show', () => {
   assert.equal(pick(even), 2);
   assert.equal(pick(even), 4);
   assert.equal(pick((n) => n > 9), undefined);
+});
+
+test('plans recap counts yours, plus ones and who came most', () => {
+  const maya = { id: 'm', name: 'maya', avatar: null };
+  const otherMaya = { id: 'm2', name: 'maya', avatar: null };
+  const ben = { id: 'b', name: 'ben', avatar: 'b.jpg' };
+  assert.deepEqual(
+    buildPlansRecap([
+      { mine: true, with: [maya, ben], plusOnes: 2 },
+      { mine: false, with: [ben, otherMaya], plusOnes: 1 },
+    ]),
+    {
+      count: 2,
+      mine: 1,
+      plusOnes: 3,
+      crew: [{ ...ben, count: 2 }, { ...maya, count: 1 }, { ...otherMaya, count: 1 }],
+    }
+  );
+  assert.deepEqual(buildPlansRecap([]), { count: 0, mine: 0, plusOnes: 0, crew: [] });
 });

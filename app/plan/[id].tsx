@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Card, ErrorLine, StackHeader } from '@/components/recs/kit';
+import { WhoCameSheet } from '@/components/groups/WhoCameSheet';
 import { TagFoodiesSheet } from '@/components/TagFoodiesSheet';
 import { Avatar } from '@/components/ui/Avatar';
 import { useSafetySheet } from '@/components/SafetySheet';
@@ -17,12 +18,12 @@ import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { imageFade, radii, space, type } from '@/constants/theme';
 import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
-import { answerPlan, deletePlan, inviteToPlan, loadPlan, planPlates, type Plan } from '@/lib/groups';
+import { answerPlan, deletePlan, endPlan, inviteToPlan, loadPlan, planPlates, type Plan } from '@/lib/groups';
 import { buzz } from '@/lib/haptics';
 import { signedSource } from '@/lib/imageSource';
 import { openInMaps } from '@/lib/openMaps';
 import { UUID } from '@/lib/scores';
-import { GROUP_MAX_FOODIES, planCountLabel, type PlanStatus } from '@/lib/together';
+import { GROUP_MAX_FOODIES, planCountLabel, planOver, planStarted, type PlanStatus } from '@/lib/together';
 import type { PostWithPhotos } from '@/lib/types';
 
 type Answer = Exclude<PlanStatus, 'invited'>;
@@ -55,6 +56,7 @@ export default function PlanScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [marking, setMarking] = useState(false);
 
   // Reporting takes you out of the plan, and blocking whoever made it is a reason to leave the screen too.
   const safety = useSafetySheet(() => {
@@ -115,6 +117,16 @@ export default function PlanScreen() {
   const creatorName = creator?.display_name || creator?.username || 'this foodie';
   const myStatus = plan.members.find((m) => m.id === me)?.status ?? 'invited';
   const spot = plan.place;
+  const ended = !!plan.ended_at;
+  const started = planStarted(plan);
+  const over = planOver(plan);
+  const came = plan.members.filter((m) => m.attended);
+  const groups = ended
+    ? [
+        { label: 'came', people: came, plusOnes: plan.plus_ones },
+        { label: 'didn’t make it', people: plan.members.filter((m) => !m.attended), plusOnes: [] },
+      ]
+    : GROUPS.map(({ status, label }) => ({ label, people: plan.members.filter((m) => m.status === status), plusOnes: [] }));
 
   async function answer(status: Answer) {
     if (!plan) return;
@@ -143,16 +155,27 @@ export default function PlanScreen() {
     }
   }
 
+  async function saveWhoCame(ids: string[], plusOnes: string[]) {
+    if (!plan) return;
+    await endPlan(plan.id, ids, plusOnes);
+    buzz.success();
+    setMarking(false);
+    load();
+  }
+
   function remove() {
     if (!plan) return;
-    confirmDestructive('cancel this plan?', 'it disappears for everyone in it.', 'cancel plan', async () => {
+    const [title, body] = started
+      ? ['delete this plan?', 'it disappears for everyone in it, and won’t count in anyone’s wrapped.']
+      : ['cancel this plan?', 'it disappears for everyone in it.'];
+    confirmDestructive(title, body, started ? 'delete plan' : 'cancel plan', async () => {
       try {
         await deletePlan(plan.id);
         buzz.success();
         if (router.canGoBack()) router.back();
         else router.replace('/(tabs)/manage');
       } catch (err) {
-        setError(errorText(err, 'could not cancel the plan.'));
+        setError(errorText(err, started ? 'could not delete the plan.' : 'could not cancel the plan.'));
       }
     });
   }
@@ -223,41 +246,56 @@ export default function PlanScreen() {
         </Card>
       ) : null}
 
-      <View style={styles.block}>
-        <Text style={styles.label}>are you in?</Text>
-        {myStatus === 'invited' ? (
-          <View style={styles.answers}>
-            {ANSWERS.map((a) => (
-              <Button
-                key={a.value}
-                label={a.label}
-                size="sm"
-                variant={a.value === 'going' ? 'primary' : 'secondary'}
-                style={styles.answer}
-                onPress={() => answer(a.value)}
-              />
-            ))}
-          </View>
-        ) : (
-          <Segmented options={ANSWERS} value={myStatus} onChange={answer} />
-        )}
-      </View>
+      {mine && started && !ended ? (
+        <View style={styles.block}>
+          <Text style={styles.label}>all done eating?</Text>
+          <Button label="end plan" onPress={() => setMarking(true)} />
+        </View>
+      ) : null}
+
+      {over ? null : (
+        <View style={styles.block}>
+          <Text style={styles.label}>are you in?</Text>
+          {myStatus === 'invited' ? (
+            <View style={styles.answers}>
+              {ANSWERS.map((a) => (
+                <Button
+                  key={a.value}
+                  label={a.label}
+                  size="sm"
+                  variant={a.value === 'going' ? 'primary' : 'secondary'}
+                  style={styles.answer}
+                  onPress={() => answer(a.value)}
+                />
+              ))}
+            </View>
+          ) : (
+            <Segmented options={ANSWERS} value={myStatus} onChange={answer} />
+          )}
+        </View>
+      )}
 
       <View style={styles.block}>
         <View style={styles.labelRow}>
-          <Text style={styles.label}>{planCountLabel(plan.members.map((m) => m.status))}</Text>
-          {plan.members.length <= GROUP_MAX_FOODIES ? (
+          <Text style={styles.label}>
+            {ended ? `${came.length + plan.plus_ones.length} came` : planCountLabel(plan.members.map((m) => m.status))}
+          </Text>
+          {ended && mine ? (
+            <PressableScale accessibilityRole="button" hitSlop={8} onPress={() => setMarking(true)}>
+              <Text style={styles.link}>edit who came</Text>
+            </PressableScale>
+          ) : null}
+          {!over && plan.members.length <= GROUP_MAX_FOODIES ? (
             <PressableScale accessibilityRole="button" hitSlop={8} onPress={() => setInviting(true)}>
               <Text style={styles.link}>invite more</Text>
             </PressableScale>
           ) : null}
         </View>
         <Card>
-          {GROUPS.map(({ status, label }) => {
-            const people = plan.members.filter((m) => m.status === status);
-            if (!people.length) return null;
+          {groups.map(({ label, people, plusOnes }) => {
+            if (!people.length && !plusOnes.length) return null;
             return (
-              <View key={status} style={styles.group}>
+              <View key={label} style={styles.group}>
                 <Text style={styles.groupLabel}>{label}</Text>
                 {people.map((m) => {
                   const name = (m.display_name || m.username).toLowerCase();
@@ -279,6 +317,14 @@ export default function PlanScreen() {
                     </PressableScale>
                   );
                 })}
+                {plusOnes.map((name) => (
+                  <View key={name} style={styles.person}>
+                    <Avatar name={name} size={32} />
+                    <Text style={styles.personName} numberOfLines={1}>
+                      {name.toLowerCase()} · plus one
+                    </Text>
+                  </View>
+                ))}
               </View>
             );
           })}
@@ -321,7 +367,7 @@ export default function PlanScreen() {
 
       {mine ? (
         <View style={styles.footer}>
-          <Button label="cancel plan" variant="danger" onPress={remove} />
+          <Button label={started ? 'delete plan' : 'cancel plan'} variant="danger" onPress={remove} />
         </View>
       ) : null}
 
@@ -335,6 +381,7 @@ export default function PlanScreen() {
         onClose={() => setInviting(false)}
         onDone={(picked) => invite(picked.map((p) => p.id))}
       />
+      <WhoCameSheet open={marking} plan={plan} me={me} onClose={() => setMarking(false)} onSave={saveWhoCame} />
       {safety.sheet}
     </Screen>
   );
