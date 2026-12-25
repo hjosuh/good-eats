@@ -69,6 +69,13 @@ export function barFill(c: Palette) {
   return c.scheme === 'dark' ? 'rgba(18, 22, 23, 0.94)' : 'rgba(255, 255, 255, 0.94)';
 }
 
+/** A small see-through button sitting on a photo: strong enough to read on a white plate or a dark one. */
+export function photoControl(c: Palette) {
+  return c.scheme === 'dark'
+    ? { fill: 'rgba(0, 0, 0, 0.55)', edge: 'rgba(243, 245, 244, 0.14)', icon: 'rgba(226, 230, 228, 0.85)' }
+    : { fill: 'rgba(255, 255, 255, 0.66)', edge: 'rgba(13, 20, 18, 0.08)', icon: 'rgba(13, 20, 18, 0.66)' };
+}
+
 /** Tint behind a score numeral: the accent at a whisper, with a slightly stronger edge. */
 export function scoreTint(c: Palette) {
   return c.scheme === 'dark'
