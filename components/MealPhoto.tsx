@@ -11,7 +11,7 @@ import { signedSource } from '@/lib/imageSource';
 const swap = imageFade(180);
 
 /** 4:5 meal frame: tapping either photo swaps food and selfie; long-pressing (or tapping when there's no selfie) expands.
- * With `onRetake`, each photo carries its own retake button, and a missing selfie leaves a spot to add one. */
+ * With `onRetake`, each photo carries its own retake button. */
 export function MealPhoto({
   food,
   selfie,
@@ -109,19 +109,7 @@ export function MealPhoto({
                 <Icon ios="arrow.counterclockwise" md="replay" color="#000" size={15} />
               </PressableScale>
             </View>
-          ) : (
-            <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel="add a selfie"
-              pressedScale={0.94}
-              disabled={retakeDisabled}
-              onPress={() => onRetake('selfie')}
-              style={[styles.slot, styles.empty]}
-            >
-              <Icon ios="plus" md="add" color="#fff" size={18} />
-              <Text style={styles.retakeText}>selfie</Text>
-            </PressableScale>
-          )}
+          ) : null}
         </>
       ) : null}
     </View>
@@ -162,16 +150,6 @@ const useStyles = makeStyles((c) => ({
     left: 12,
     width: '24%',
     aspectRatio: 3 / 4,
-  },
-  empty: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    borderRadius: radii.sm,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(255,255,255,0.75)',
-    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   // Hangs off the inset's corner so it covers little of the face, above the inset's own shadow.
   badge: {

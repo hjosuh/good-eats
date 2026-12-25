@@ -188,7 +188,7 @@ export default function CaptureScreen() {
   }
 
   async function publish() {
-    if (!user || !food) return;
+    if (!user || !food || !selfie) return;
     setBusy(true);
     setError(null);
     try {
@@ -197,7 +197,7 @@ export default function CaptureScreen() {
       const { eatenOn } = filing;
       const [foodJpeg, selfieJpeg] = await Promise.all([
         prepareJpeg(food),
-        selfie ? prepareJpeg(selfie) : Promise.resolve(null),
+        prepareJpeg(selfie),
       ]);
       const outcome = await postPlate({
         id: Crypto.randomUUID(),
@@ -314,7 +314,6 @@ export default function CaptureScreen() {
         <View style={styles.permActions}>
           <Button label="continue" onPress={requestPermission} />
           <Button variant="secondary" label="choose from photos" onPress={pickFromLibrary} />
-          {step === 'selfie' && !retaking ? <Button variant="plain" label="skip selfie" onPress={toReview} /> : null}
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         </View>
       </Screen>
@@ -508,9 +507,7 @@ export default function CaptureScreen() {
   const stepLabel = retaking
     ? step === 'food'
       ? 'retake your food'
-      : selfie
-        ? 'retake your selfie'
-        : 'add a selfie'
+      : 'retake your selfie'
     : step === 'food'
       ? '1 / 2 · your food'
       : '2 / 2 · now you';
@@ -541,22 +538,7 @@ export default function CaptureScreen() {
           <View style={styles.stepPill}>
             <Text style={styles.stepText}>{stepLabel}</Text>
           </View>
-          {step === 'selfie' && !retaking ? (
-            <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel="skip selfie"
-              pressedScale={0.92}
-              onPress={() => {
-                buzz.tick();
-                toReview();
-              }}
-              style={styles.glassWide}
-            >
-              <Text style={styles.skip}>skip</Text>
-            </PressableScale>
-          ) : (
-            <View style={styles.glassSpacer} />
-          )}
+          <View style={styles.glassSpacer} />
         </View>
 
         {filing.backdated ? (
@@ -697,15 +679,6 @@ const useStyles = makeStyles((c) => ({
   glassSpacer: {
     width: 40,
   },
-  glassWide: {
-    height: 40,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    backgroundColor: glassBg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: glassBorder,
-    justifyContent: 'center',
-  },
   zoomRow: {
     position: 'absolute',
     bottom: space.md,
@@ -772,11 +745,6 @@ const useStyles = makeStyles((c) => ({
     color: '#fff',
     fontSize: 13,
     letterSpacing: -0.1,
-  },
-  skip: {
-    fontFamily: fonts.semibold,
-    color: '#fff',
-    fontSize: 14,
   },
   viewfinderWrap: {
     flex: 1,
