@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Card, ErrorLine, StackHeader } from '@/components/recs/kit';
+import { PlusOnes } from '@/components/groups/PlusOnes';
 import { WhoCameSheet } from '@/components/groups/WhoCameSheet';
 import { TagFoodiesSheet } from '@/components/TagFoodiesSheet';
 import { Avatar } from '@/components/ui/Avatar';
@@ -18,7 +19,7 @@ import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { imageFade, radii, space, type } from '@/constants/theme';
 import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
-import { answerPlan, deletePlan, endPlan, inviteToPlan, loadPlan, planPlates, type Plan } from '@/lib/groups';
+import { answerPlan, deletePlan, endPlan, inviteToPlan, loadPlan, planPlates, type Plan, type PlanMember } from '@/lib/groups';
 import { buzz } from '@/lib/haptics';
 import { signedSource } from '@/lib/imageSource';
 import { openInMaps } from '@/lib/openMaps';
@@ -38,6 +39,9 @@ const GROUPS: { status: PlanStatus; label: string }[] = [
   { status: 'invited', label: 'hasn’t answered' },
   { status: 'out', label: 'can’t make it' },
 ];
+
+const PERSON_ROW = 44;
+const FACE = 32;
 
 function whenLabel(iso: string) {
   const d = new Date(iso);
@@ -121,12 +125,17 @@ export default function PlanScreen() {
   const started = planStarted(plan);
   const over = planOver(plan);
   const came = plan.members.filter((m) => m.attended);
+  // The planner adds the plus ones, so they go under the planner, who goes first.
+  const planner = (m: PlanMember) => m.id === plan.creator_id;
+  // A planner who missed their own plan can still have sent people. Those are listed with whoever came.
+  const strays = came.some(planner) ? [] : plan.plus_ones;
+  const plannerName = mine ? 'you' : creatorName.toLowerCase();
   const groups = ended
     ? [
-        { label: 'came', people: came, plusOnes: plan.plus_ones },
-        { label: 'didn’t make it', people: plan.members.filter((m) => !m.attended), plusOnes: [] },
+        { label: 'came', people: [...came.filter(planner), ...came.filter((m) => !planner(m))], strays },
+        { label: 'didn’t make it', people: plan.members.filter((m) => !m.attended), strays: [] },
       ]
-    : GROUPS.map(({ status, label }) => ({ label, people: plan.members.filter((m) => m.status === status), plusOnes: [] }));
+    : GROUPS.map(({ status, label }) => ({ label, people: plan.members.filter((m) => m.status === status), strays: [] }));
 
   async function answer(status: Answer) {
     if (!plan) return;
@@ -292,39 +301,41 @@ export default function PlanScreen() {
           ) : null}
         </View>
         <Card>
-          {groups.map(({ label, people, plusOnes }) => {
-            if (!people.length && !plusOnes.length) return null;
+          {groups.map(({ label, people, strays }) => {
+            if (!people.length && !strays.length) return null;
             return (
               <View key={label} style={styles.group}>
                 <Text style={styles.groupLabel}>{label}</Text>
                 {people.map((m) => {
                   const name = (m.display_name || m.username).toLowerCase();
                   return (
-                    <PressableScale
-                      key={m.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={name}
-                      pressedScale={0.985}
-                      disabled={m.id === me}
-                      onPress={() => router.push({ pathname: '/foodie/[id]', params: { id: m.id } })}
-                      style={styles.person}
-                    >
-                      <Avatar name={name} path={m.avatar_url} size={32} />
-                      <Text style={styles.personName} numberOfLines={1}>
-                        {m.id === me ? 'you' : name}
-                        {m.id === plan.creator_id ? ' · planner' : ''}
-                      </Text>
-                    </PressableScale>
+                    <Fragment key={m.id}>
+                      <PressableScale
+                        accessibilityRole="button"
+                        accessibilityLabel={name}
+                        pressedScale={0.985}
+                        disabled={m.id === me}
+                        onPress={() => router.push({ pathname: '/foodie/[id]', params: { id: m.id } })}
+                        style={styles.person}
+                      >
+                        <Avatar name={name} path={m.avatar_url} size={FACE} />
+                        <Text style={styles.personName} numberOfLines={1}>
+                          {m.id === me ? 'you' : name}
+                          {m.id === plan.creator_id ? ' · planner' : ''}
+                        </Text>
+                      </PressableScale>
+                      {planner(m) && m.attended && plan.plus_ones.length ? (
+                        <PlusOnes
+                          names={plan.plus_ones}
+                          broughtBy={plannerName}
+                          face={FACE}
+                          above={(PERSON_ROW - FACE) / 2 + space.xs}
+                        />
+                      ) : null}
+                    </Fragment>
                   );
                 })}
-                {plusOnes.map((name) => (
-                  <View key={name} style={styles.person}>
-                    <Avatar name={name} size={32} />
-                    <Text style={styles.personName} numberOfLines={1}>
-                      {name.toLowerCase()} · plus one
-                    </Text>
-                  </View>
-                ))}
+                {strays.length ? <PlusOnes names={strays} broughtBy={plannerName} /> : null}
               </View>
             );
           })}
@@ -446,7 +457,7 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    minHeight: 44,
+    minHeight: PERSON_ROW,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.hairline,
   },

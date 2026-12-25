@@ -416,7 +416,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
 - Plans — a title, a time (day chips for the next two weeks and a 15-minute stepper; no native date picker, so it
   ships over the air), an optional spot and up to 20 foodies. Everyone answers going, maybe or can't; anyone in the
   plan can invite more of their foodies. After the plan's day, it shows the plates its people posted at that spot.
-  Once it has started, whoever made it can **end plan**: check off who came and type in plus ones who aren't on the app.
+  Once it has started, whoever made it can **end plan**: check off who came and type in plus ones who aren't on the app, shown under the planner with a small arrow.
   A plan of theirs that was never ended stays on the Circle tab asking **who came?** for 30 days
 - Helpful reviews — reviews sort most helpful first (toggle to newest). Profiles show "n reviews · n found helpful"
   and a top reviewer label at 10 thumbs up. Reviewers get one nightly push when their reviews were voted helpful

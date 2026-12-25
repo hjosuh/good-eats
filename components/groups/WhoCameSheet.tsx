@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PlusOnes } from '@/components/groups/PlusOnes';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -12,6 +13,9 @@ import { errorText } from '@/lib/copy';
 import type { Plan } from '@/lib/groups';
 import { buzz } from '@/lib/haptics';
 import { addPlusOne, PLUS_ONE_MAX_LETTERS, PLUS_ONES_MAX } from '@/lib/together';
+
+const ROW = 54;
+const FACE = 36;
 
 /** Ends a plan: check off who came and type in anyone who isn't on the app. Also edits a plan that already ended. */
 export function WhoCameSheet({
@@ -35,6 +39,8 @@ export function WhoCameSheet({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ended = !!plan.ended_at;
+  // Whoever made the plan goes first, with their plus ones right under them.
+  const people = [...plan.members].sort((a, b) => Number(b.id === plan.creator_id) - Number(a.id === plan.creator_id));
 
   useEffect(() => {
     if (!open) return;
@@ -72,52 +78,55 @@ export function WhoCameSheet({
       <Text style={styles.title}>who came?</Text>
       <Text style={styles.sub}>everyone in the plan can see this, and it counts in your wrapped.</Text>
       <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
-        {plan.members.map((person, i) => {
+        {people.map((person, i) => {
           const name = person.id === me ? 'you' : (person.display_name || person.username).toLowerCase();
           const on = here.includes(person.id);
           return (
-            <PressableScale
-              key={person.id}
-              accessibilityRole="checkbox"
-              accessibilityLabel={name}
-              accessibilityState={{ checked: on }}
-              pressedScale={0.985}
-              onPress={() => {
-                buzz.tick();
-                setHere(on ? here.filter((id) => id !== person.id) : [...here, person.id]);
-              }}
-              style={[styles.row, i > 0 && styles.divider]}
-            >
-              <Avatar name={person.display_name || person.username} path={person.avatar_url} size={36} />
-              <Text style={styles.name} numberOfLines={1}>
-                {name}
-              </Text>
-              <View style={[styles.check, on && styles.checkOn]}>
-                {on ? <Icon ios="checkmark" md="check" size={13} color={colors.onAccent} /> : null}
-              </View>
-            </PressableScale>
+            <Fragment key={person.id}>
+              <PressableScale
+                accessibilityRole="checkbox"
+                accessibilityLabel={name}
+                accessibilityState={{ checked: on }}
+                pressedScale={0.985}
+                onPress={() => {
+                  buzz.tick();
+                  setHere(on ? here.filter((id) => id !== person.id) : [...here, person.id]);
+                }}
+                style={[styles.row, i > 0 && styles.divider]}
+              >
+                <Avatar name={person.display_name || person.username} path={person.avatar_url} size={FACE} />
+                <Text style={styles.name} numberOfLines={1}>
+                  {name}
+                </Text>
+                <View style={[styles.check, on && styles.checkOn]}>
+                  {on ? <Icon ios="checkmark" md="check" size={13} color={colors.onAccent} /> : null}
+                </View>
+              </PressableScale>
+              {person.id === plan.creator_id && plusOnes.length ? (
+                <PlusOnes
+                  names={plusOnes}
+                  broughtBy={name}
+                  face={FACE}
+                  above={(ROW - FACE) / 2}
+                  action={(guest) => (
+                    <PressableScale
+                      accessibilityRole="button"
+                      accessibilityLabel={`remove ${guest}`}
+                      hitSlop={12}
+                      onPress={() => {
+                        buzz.tick();
+                        setPlusOnes(plusOnes.filter((n) => n !== guest));
+                      }}
+                      style={styles.remove}
+                    >
+                      <Icon ios="xmark" md="close" size={13} color={colors.textMuted} />
+                    </PressableScale>
+                  )}
+                />
+              ) : null}
+            </Fragment>
           );
         })}
-        {plusOnes.map((name) => (
-          <View key={name} style={[styles.row, styles.divider]}>
-            <Avatar name={name} size={36} />
-            <Text style={styles.name} numberOfLines={1}>
-              {name.toLowerCase()} · plus one
-            </Text>
-            <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel={`remove ${name}`}
-              hitSlop={12}
-              onPress={() => {
-                buzz.tick();
-                setPlusOnes(plusOnes.filter((n) => n !== name));
-              }}
-              style={styles.remove}
-            >
-              <Icon ios="xmark" md="close" size={13} color={colors.textMuted} />
-            </PressableScale>
-          </View>
-        ))}
       </ScrollView>
       {plusOnes.length < PLUS_ONES_MAX ? (
         <View style={styles.add}>
@@ -166,7 +175,7 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    minHeight: 54,
+    minHeight: ROW,
   },
   divider: {
     borderTopWidth: StyleSheet.hairlineWidth,
