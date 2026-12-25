@@ -22,7 +22,12 @@ export type Poll = {
   votes: { option_id: string; user_id: string }[];
 };
 
-export type PlanMember = MiniProfile & { status: PlanStatus; attended: boolean | null };
+export type PlanMember = MiniProfile & {
+  status: PlanStatus;
+  attended: boolean | null;
+  /** People they brought who aren't on the app, as they typed them. */
+  plus_ones: string[];
+};
 
 export type Plan = {
   id: string;
@@ -34,8 +39,6 @@ export type Plan = {
   poll_id: string | null;
   place: PlaceBase | null;
   members: PlanMember[];
-  /** People who came along but aren't on the app, as typed by whoever made the plan. */
-  plus_ones: string[];
 };
 
 export type PollSummary = { id: string; question: string; closes_at: string; voted: boolean };
@@ -142,21 +145,24 @@ export async function loadPlan(id: string): Promise<Plan | null> {
     .from('plans')
     .select(
       `id, creator_id, title, starts_at, ended_at, poll_id, plus_ones, place:places(${PLACE}),
-       members:plan_members(status, attended, profile:profiles(${PROFILE}))`
+       members:plan_members(status, attended, plus_ones, profile:profiles(${PROFILE}))`
     )
     .eq('id', id)
     .maybeSingle();
   fail(error);
   if (!data) return null;
   type Row = Omit<Plan, 'members'> & {
-    members: { status: PlanStatus; attended: boolean | null; profile: MiniProfile | null }[];
+    plus_ones: string[];
+    members: (Omit<PlanMember, keyof MiniProfile> & { profile: MiniProfile | null })[];
   };
-  const row = data as unknown as Row;
+  const { plus_ones: plannersOwn, ...row } = data as unknown as Row;
   return {
     ...row,
     members: row.members
       .filter((m) => !!m.profile)
-      .map((m) => ({ ...(m.profile as MiniProfile), status: m.status, attended: m.attended })),
+      .map((m) => ({ ...(m.profile as MiniProfile), status: m.status, attended: m.attended, plus_ones: m.plus_ones }))
+      // The planner's are kept on the plan itself.
+      .map((m) => (m.id === row.creator_id ? { ...m, plus_ones: plannersOwn } : m)),
   };
 }
 
@@ -173,6 +179,12 @@ export async function inviteToPlan(planId: string, memberIds: string[]) {
 /** Ends a plan you made and records who came. Calling it again changes who came. */
 export async function endPlan(id: string, attendedIds: string[], plusOnes: string[]) {
   const { error } = await supabase.rpc('end_plan', { p_plan: id, p_attended: attendedIds, p_plus_ones: plusOnes });
+  fail(error);
+}
+
+/** Names who you brought to a plan you came to, replacing any you named before. The planner's go through `endPlan`. */
+export async function setMyPlusOnes(planId: string, names: string[]) {
+  const { error } = await supabase.rpc('set_my_plus_ones', { p_plan: planId, p_names: names });
   fail(error);
 }
 
@@ -216,7 +228,7 @@ export async function myGroups(userId: string): Promise<{ polls: PollSummary[]; 
       .limit(20),
     supabase
       .from('plans')
-      .select('id, creator_id, title, starts_at, ended_at, plus_ones, place:places(id, name), members:plan_members(user_id, status, attended)')
+      .select('id, creator_id, title, starts_at, ended_at, plus_ones, place:places(id, name), members:plan_members(user_id, status, attended, plus_ones)')
       .gte('starts_at', since)
       .order('starts_at', { ascending: true })
       .limit(40),
@@ -232,7 +244,7 @@ export async function myGroups(userId: string): Promise<{ polls: PollSummary[]; 
     ended_at: string | null;
     plus_ones: string[];
     place: { id: string; name: string } | null;
-    members: { user_id: string; status: PlanStatus; attended: boolean | null }[];
+    members: { user_id: string; status: PlanStatus; attended: boolean | null; plus_ones: string[] }[];
   };
   return {
     polls: ((polls.data ?? []) as unknown as PollRow[]).map((p) => ({
@@ -256,7 +268,7 @@ export async function myGroups(userId: string): Promise<{ polls: PollSummary[]; 
         mine: p.creator_id === userId,
         status: p.members.find((m) => m.user_id === userId)?.status ?? 'invited',
         statuses: p.members.map((m) => m.status),
-        came: p.members.filter((m) => m.attended).length + p.plus_ones.length,
+        came: p.members.filter((m) => m.attended).length + p.members.reduce((sum, m) => sum + m.plus_ones.length, p.plus_ones.length),
       })),
   };
 }

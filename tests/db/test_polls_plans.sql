@@ -104,6 +104,23 @@ select pg_temp.assert_true((select ended_at is not null and plus_ones = array['B
 select pg_temp.assert_true((select count(*) = 3 and count(*) filter (where attended) = 2
     and bool_and(attended = (user_id <> auth.uid())) from public.plan_members where plan_id = (select id from t_plan)),
   'who came is marked, and nobody outside the plan is added');
+-- Ben came, so he can name who he brought. Cyd didn't, dee isn't in the plan, and ana's go through end_plan.
+select pg_temp.expect_error($$select public.set_my_plus_ones((select id from t_plan), array['Zed'])$$, 'P0001');
+select pg_temp.as_user('d0000000-0000-4000-8000-000000000004');
+select pg_temp.expect_error($$select public.set_my_plus_ones((select id from t_plan), array['Zed'])$$, '42501');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
+select pg_temp.expect_error($$select public.set_my_plus_ones((select id from t_plan), array['Zed'])$$, 'P0001');
+select pg_temp.as_user('b0000000-0000-4000-8000-000000000002');
+select pg_temp.expect_error($$select public.set_my_plus_ones((select id from t_plan), array['kill yourself'])$$, 'P0001');
+select pg_temp.expect_error($$select public.set_my_plus_ones((select id from t_plan), array_fill('x'::text, array[11]))$$, 'P0001');
+select pg_temp.expect_error($$update public.plan_members set plus_ones = '{x}' where user_id = auth.uid()$$, '42501');
+select public.set_my_plus_ones((select id from t_plan), array[' Lou ', '']);
+select pg_temp.as_user('c0000000-0000-4000-8000-000000000003');
+select pg_temp.assert_true((select jsonb_object_agg(user_id, plus_ones) filter (where plus_ones <> '{}')
+    = '{"b0000000-0000-4000-8000-000000000002": ["Lou"]}' from public.plan_members where plan_id = (select id from t_plan)),
+  'everyone in the plan sees whose plus one it is');
+select pg_temp.assert_true((select plus_ones = array['Big Mike', 'Sam'] from public.plans where id = (select id from t_plan)),
+  'and the planner''s own are untouched');
 -- Answers and invites are closed now, but ana can still fix who came.
 update public.plan_members set status = 'going' where plan_id = (select id from t_plan) and user_id = auth.uid();
 select pg_temp.assert_true((select status = 'invited' from public.plan_members
@@ -116,6 +133,8 @@ select pg_temp.assert_true((select ended_at = (select ended_at from t_ended) and
   where id = (select id from t_plan)), 'editing who came keeps when it ended');
 select pg_temp.assert_true((select array_agg(user_id) = array['c0000000-0000-4000-8000-000000000003']::uuid[]
   from public.plan_members where plan_id = (select id from t_plan) and attended), 'and replaces who came');
+select pg_temp.assert_true((select bool_and(plus_ones = '{}') from public.plan_members where plan_id = (select id from t_plan)),
+  'someone marked as not coming loses their plus ones');
 
 -- Moderation: only admins see the queue; removing a comment closes its reports.
 reset role;

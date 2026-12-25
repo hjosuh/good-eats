@@ -136,12 +136,12 @@ async function loadPlans(userId: string, period: RecapPeriod): Promise<RecapPlan
   type PlanRow = {
     creator_id: string;
     plus_ones: string[];
-    members: { user_id: string; attended: boolean | null; profile: Tag['profiles'] }[];
+    members: { user_id: string; attended: boolean | null; plus_ones: string[]; profile: Tag['profiles'] }[];
   };
   const rows = await pagedRows<PlanRow>((from, to) =>
     supabase
       .from('plans')
-      .select('creator_id, plus_ones, members:plan_members(user_id, attended, profile:profiles(username, display_name, avatar_url))')
+      .select('creator_id, plus_ones, members:plan_members(user_id, attended, plus_ones, profile:profiles(username, display_name, avatar_url))')
       .not('ended_at', 'is', null)
       .gte('starts_at', at(period.start))
       .lt('starts_at', at(period.end))
@@ -156,7 +156,7 @@ async function loadPlans(userId: string, period: RecapPeriod): Promise<RecapPlan
       with: plan.members
         .filter((m) => m.attended && m.user_id !== userId && m.profile)
         .map((m) => ({ id: m.user_id, name: tagName({ profiles: m.profile }), avatar: m.profile?.avatar_url ?? null })),
-      plusOnes: plan.plus_ones.length,
+      plusOnes: plan.members.reduce((sum, m) => sum + m.plus_ones.length, plan.plus_ones.length),
     }));
 }
 
