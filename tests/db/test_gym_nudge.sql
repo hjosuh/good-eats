@@ -2,6 +2,7 @@
 reset role;
 create temp table saved_friendships_gym as select * from public.friendships;
 create temp table saved_blocks_gym as select * from public.user_blocks;
+delete from private.foodie_request_log;
 delete from public.user_blocks;
 delete from public.friendships;
 insert into public.friendships (requester_id, addressee_id, status) values
@@ -27,3 +28,4 @@ delete from public.nudges;
 delete from public.friendships;
 insert into public.friendships select * from saved_friendships_gym;
 insert into public.user_blocks select * from saved_blocks_gym;
+delete from private.foodie_request_log;
