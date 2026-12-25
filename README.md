@@ -318,6 +318,9 @@ pushed as kind `plans`), and the admin queue (`admin_reports()`, `admin_resolve(
 whoever made a plan can end it once it has started, saying who came and naming up to 10 plus ones, and call it again to
 change that. Answers and invites stop once a plan has ended. The app
 reads the new columns whenever it loads a plan.
+`20261225060000_everyones_plus_ones.sql` adds `plan_members.plus_ones` and the `set_my_plus_ones` RPC, so anyone marked as
+having come can name up to 10 people they brought. The planner's own stay in `plans.plus_ones`, which older app versions
+read and write. **Apply it before shipping the app update that goes with it**; without it no plan loads.
 `20261223081856_request_reminders_and_reported_photos.sql` gives foodie requests a playful push title picked at random
 (`private.notify_foodie_request`), sends one reminder for a request left unanswered for a day (pg_cron, 22:00 UTC, only
 where the extension exists), and lets app admins open a reported plate's photos while the report is open.
@@ -416,7 +419,8 @@ Featured lists are set with the sparkle button in the header of a public list, b
 - Plans — a title, a time (day chips for the next two weeks and a 15-minute stepper; no native date picker, so it
   ships over the air), an optional spot and up to 20 foodies. Everyone answers going, maybe or can't; anyone in the
   plan can invite more of their foodies. After the plan's day, it shows the plates its people posted at that spot.
-  Once it has started, whoever made it can **end plan**: check off who came and type in plus ones who aren't on the app, shown under the planner with a small arrow.
+  Once it has started, whoever made it can **end plan**: check off who came and type in plus ones who aren't on the app.
+  After that, everyone who came can add their own. Each plus one sits under whoever brought them, joined by a small arrow.
   A plan of theirs that was never ended stays on the Circle tab asking **who came?** for 30 days
 - Helpful reviews — reviews sort most helpful first (toggle to newest). Profiles show "n reviews · n found helpful"
   and a top reviewer label at 10 thumbs up. Reviewers get one nightly push when their reviews were voted helpful

@@ -49,7 +49,8 @@
 ### End plans and mark who came (`claude/project-thread-vgtvzm`)
 
 - [x] Apply `20261225044217_end_plans.sql` to production.
-- [ ] Publish the app update over the air. It's JavaScript only.
+- [x] Publish the app update over the air.
+- [ ] Apply `20261225060000_everyones_plus_ones.sql` to production, save it under the version `list_migrations` reports, then publish the app update that lets everyone add plus ones (JavaScript only).
 - [ ] On a phone: end a plan, check off who came, type in a plus one with the keyboard up, edit it after, and see it from a second account.
 
 ### Store blockers (`claude/project-thread-1fcjpf`)

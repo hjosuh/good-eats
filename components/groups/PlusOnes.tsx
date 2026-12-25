@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { Avatar } from '@/components/ui/Avatar';
-import { makeStyles } from '@/contexts/ThemeContext';
+import { Icon } from '@/components/ui/Icon';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { fonts, motion, radii, space, type } from '@/constants/theme';
+import { buzz } from '@/lib/haptics';
 
 const ROW = 40;
 const FACE = 26;
@@ -20,7 +22,7 @@ export function PlusOnes({
   broughtBy,
   face = 0,
   above = 0,
-  action,
+  onRemove,
 }: {
   names: string[];
   /** Whose they are, for screen readers: "you" or a name. */
@@ -29,10 +31,12 @@ export function PlusOnes({
   face?: number;
   /** Space between that photo and these rows. */
   above?: number;
-  /** Drawn at the end of each row, such as a remove button. */
-  action?: (name: string) => ReactNode;
+  /** Gives each row a remove button. */
+  onRemove?: (name: string) => void;
 }) {
   const styles = useStyles();
+  const { colors } = useTheme();
+  if (!names.length) return null;
   const start = face / 2 - LINE / 2;
   return (
     <View>
@@ -59,7 +63,20 @@ export function PlusOnes({
                 <Text style={styles.badgeText}>+1</Text>
               </View>
             </View>
-            {action?.(name)}
+            {onRemove ? (
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel={`remove ${name}`}
+                hitSlop={12}
+                onPress={() => {
+                  buzz.tick();
+                  onRemove(name);
+                }}
+                style={styles.remove}
+              >
+                <Icon ios="xmark" md="close" size={13} color={colors.textMuted} />
+              </PressableScale>
+            ) : null}
           </Animated.View>
         );
       })}
@@ -103,6 +120,10 @@ const useStyles = makeStyles((c) => ({
     ...type.body,
     color: c.text,
     flexShrink: 1,
+  },
+  remove: {
+    width: 24,
+    alignItems: 'center',
   },
   badge: {
     paddingHorizontal: 7,

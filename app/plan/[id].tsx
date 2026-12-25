@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Card, ErrorLine, StackHeader } from '@/components/recs/kit';
+import { MyPlusOnesSheet } from '@/components/groups/MyPlusOnesSheet';
 import { PlusOnes } from '@/components/groups/PlusOnes';
 import { WhoCameSheet } from '@/components/groups/WhoCameSheet';
 import { TagFoodiesSheet } from '@/components/TagFoodiesSheet';
@@ -19,7 +20,17 @@ import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { imageFade, radii, space, type } from '@/constants/theme';
 import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
-import { answerPlan, deletePlan, endPlan, inviteToPlan, loadPlan, planPlates, type Plan, type PlanMember } from '@/lib/groups';
+import {
+  answerPlan,
+  deletePlan,
+  endPlan,
+  inviteToPlan,
+  loadPlan,
+  planPlates,
+  setMyPlusOnes,
+  type Plan,
+  type PlanMember,
+} from '@/lib/groups';
 import { buzz } from '@/lib/haptics';
 import { signedSource } from '@/lib/imageSource';
 import { openInMaps } from '@/lib/openMaps';
@@ -61,6 +72,7 @@ export default function PlanScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [marking, setMarking] = useState(false);
+  const [bringing, setBringing] = useState(false);
 
   // Reporting takes you out of the plan, and blocking whoever made it is a reason to leave the screen too.
   const safety = useSafetySheet(() => {
@@ -119,17 +131,17 @@ export default function PlanScreen() {
   const mine = plan.creator_id === me;
   const creator = plan.members.find((m) => m.id === plan.creator_id);
   const creatorName = creator?.display_name || creator?.username || 'this foodie';
-  const myStatus = plan.members.find((m) => m.id === me)?.status ?? 'invited';
+  const you = plan.members.find((m) => m.id === me);
+  const myStatus = you?.status ?? 'invited';
   const spot = plan.place;
   const ended = !!plan.ended_at;
   const started = planStarted(plan);
   const over = planOver(plan);
   const came = plan.members.filter((m) => m.attended);
-  // The planner adds the plus ones, so they go under the planner, who goes first.
   const planner = (m: PlanMember) => m.id === plan.creator_id;
   // A planner who missed their own plan can still have sent people. Those are listed with whoever came.
-  const strays = came.some(planner) ? [] : plan.plus_ones;
-  const plannerName = mine ? 'you' : creatorName.toLowerCase();
+  const strays = came.some(planner) ? [] : (creator?.plus_ones ?? []);
+  const headcount = plan.members.reduce((sum, m) => sum + m.plus_ones.length, came.length);
   const groups = ended
     ? [
         { label: 'came', people: [...came.filter(planner), ...came.filter((m) => !planner(m))], strays },
@@ -169,6 +181,14 @@ export default function PlanScreen() {
     await endPlan(plan.id, ids, plusOnes);
     buzz.success();
     setMarking(false);
+    load();
+  }
+
+  async function saveMyPlusOnes(names: string[]) {
+    if (!plan) return;
+    await setMyPlusOnes(plan.id, names);
+    buzz.success();
+    setBringing(false);
     load();
   }
 
@@ -287,11 +307,15 @@ export default function PlanScreen() {
       <View style={styles.block}>
         <View style={styles.labelRow}>
           <Text style={styles.label}>
-            {ended ? `${came.length + plan.plus_ones.length} came` : planCountLabel(plan.members.map((m) => m.status))}
+            {ended ? `${headcount} came` : planCountLabel(plan.members.map((m) => m.status))}
           </Text>
           {ended && mine ? (
             <PressableScale accessibilityRole="button" hitSlop={8} onPress={() => setMarking(true)}>
               <Text style={styles.link}>edit who came</Text>
+            </PressableScale>
+          ) : you?.attended ? (
+            <PressableScale accessibilityRole="button" hitSlop={8} onPress={() => setBringing(true)}>
+              <Text style={styles.link}>{you.plus_ones.length ? 'edit your plus ones' : 'add a plus one'}</Text>
             </PressableScale>
           ) : null}
           {!over && plan.members.length <= GROUP_MAX_FOODIES ? (
@@ -324,10 +348,10 @@ export default function PlanScreen() {
                           {m.id === plan.creator_id ? ' · planner' : ''}
                         </Text>
                       </PressableScale>
-                      {planner(m) && m.attended && plan.plus_ones.length ? (
+                      {m.attended ? (
                         <PlusOnes
-                          names={plan.plus_ones}
-                          broughtBy={plannerName}
+                          names={m.plus_ones}
+                          broughtBy={m.id === me ? 'you' : name}
                           face={FACE}
                           above={(PERSON_ROW - FACE) / 2 + space.xs}
                         />
@@ -335,7 +359,7 @@ export default function PlanScreen() {
                     </Fragment>
                   );
                 })}
-                {strays.length ? <PlusOnes names={strays} broughtBy={plannerName} /> : null}
+                {strays.length ? <PlusOnes names={strays} broughtBy={mine ? 'you' : creatorName.toLowerCase()} /> : null}
               </View>
             );
           })}
@@ -393,6 +417,7 @@ export default function PlanScreen() {
         onDone={(picked) => invite(picked.map((p) => p.id))}
       />
       <WhoCameSheet open={marking} plan={plan} me={me} onClose={() => setMarking(false)} onSave={saveWhoCame} />
+      {you ? <MyPlusOnesSheet open={bringing} you={you} onClose={() => setBringing(false)} onSave={saveMyPlusOnes} /> : null}
       {safety.sheet}
     </Screen>
   );
