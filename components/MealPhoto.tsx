@@ -3,8 +3,8 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { makeStyles } from '@/contexts/ThemeContext';
-import { imageFade, radii } from '@/constants/theme';
+import { makeStyles, useTheme } from '@/contexts/ThemeContext';
+import { imageFade, photoControl, radii } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { signedSource } from '@/lib/imageSource';
 
@@ -28,6 +28,7 @@ export function MealPhoto({
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles();
+  const { colors } = useTheme();
   const [swapped, setSwapped] = useState(false);
   const main = swapped && selfie ? selfie : food;
   const inset = swapped ? food : selfie;
@@ -92,7 +93,7 @@ export function MealPhoto({
             onPress={() => onRetake(mainIs)}
             style={[styles.arrow, styles.mainArrow]}
           >
-            <Icon ios="arrow.counterclockwise" md="replay" color="#000" size={15} />
+            <Icon ios="arrow.counterclockwise" md="replay" color={photoControl(colors).icon} size={15} />
           </PressableScale>
           {canSwap ? (
             <View pointerEvents="box-none" style={styles.slot}>
@@ -105,7 +106,7 @@ export function MealPhoto({
                 onPress={() => onRetake(insetIs)}
                 style={[styles.arrow, styles.insetArrow]}
               >
-                <Icon ios="arrow.counterclockwise" md="replay" color="#000" size={15} />
+                <Icon ios="arrow.counterclockwise" md="replay" color={photoControl(colors).icon} size={15} />
               </PressableScale>
             </View>
           ) : null}
@@ -157,19 +158,21 @@ const useStyles = makeStyles((c) => ({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: photoControl(c).fill,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0,0,0,0.12)',
+    borderColor: photoControl(c).edge,
+    // Keeps it above the inset on Android, without a shadow showing through the see-through fill.
     elevation: 8,
+    shadowColor: 'transparent',
   },
   mainArrow: {
     right: 12,
     bottom: 12,
   },
-  // Hangs off the inset's corner so it covers little of the face, above the inset's own shadow.
+  // Inside the inset's corner, so its edge doesn't show through the button.
   insetArrow: {
-    right: -12,
-    bottom: -12,
+    right: 5,
+    bottom: 5,
   },
   pipClip: {
     flex: 1,
