@@ -94,7 +94,7 @@ export type Friendship = {
   addressee?: Profile | null;
 };
 
-export type NudgeKind = 'whatcha_eating' | 'eat_reminder' | 'water' | 'pics' | 'lets_eat';
+export type NudgeKind = 'whatcha_eating' | 'eat_reminder' | 'water' | 'pics' | 'lets_eat' | 'gym';
 
 export const NUDGES: { kind: NudgeKind; emoji: string; label: string }[] = [
   { kind: 'whatcha_eating', emoji: '👀', label: 'what are you eating rn?' },
@@ -102,4 +102,5 @@ export const NUDGES: { kind: NudgeKind; emoji: string; label: string }[] = [
   { kind: 'water', emoji: '💧', label: 'drink some water' },
   { kind: 'pics', emoji: '📸', label: 'pics or it didn’t happen' },
   { kind: 'lets_eat', emoji: '🍜', label: 'let’s grab food?' },
+  { kind: 'gym', emoji: '💪', label: 'go gym go go go' },
 ];
