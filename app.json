@@ -45,6 +45,7 @@
       ],
       "blockedPermissions": [
         "android.permission.WRITE_CONTACTS",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "predictiveBackGestureEnabled": false,
@@ -94,6 +95,13 @@
         {
           "photosPermission": "good eats lets you choose meal, spot review, and profile photos from your library.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "good eats saves your plate photos and selfies to your library when you ask it to.",
+          "granularPermissions": []
         }
       ],
       [
