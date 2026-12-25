@@ -90,6 +90,11 @@ against a throwaway Postgres 16 on every push and pull request.
   builds with matching native code. Builds use the `development`, `preview` and `production` channels from
   `eas.json`. Ship a JavaScript-only fix with `npx eas update --channel production --message "<what changed>"`.
   Anything that adds a native module or config plugin needs a new store build.
+  An update always replaces whatever came before it, so nobody steps through older ones. Opening the app holds
+  the launch screen for up to 5 seconds (`fallbackToCacheTimeout`) while the newest update downloads, then
+  opens the version already on the phone if it isn't done. Coming back after a minute or more checks again
+  (`lib/appUpdates.ts`) and restarts into it, but only on a main tab with no sheet, plate or keyboard open;
+  otherwise it waits for the next return or launch.
 
 ## Legal pages
 

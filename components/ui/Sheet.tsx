@@ -5,6 +5,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles } from '@/contexts/ThemeContext';
 import { gutter, maxContentWidth, radii } from '@/constants/theme';
+import { useHoldUpdates } from '@/lib/appUpdates';
 
 const OPEN = { duration: 300, easing: Easing.out(Easing.cubic) };
 const CLOSE = { duration: 200, easing: Easing.in(Easing.cubic) };
@@ -35,6 +36,7 @@ export function Sheet({
   const lift = useSharedValue(0);
   const closedRef = useRef(onClosed);
   closedRef.current = onClosed;
+  useHoldUpdates(open);
   const wasMounted = useRef(open);
 
   // iOS reports the native dismissal via Modal.onDismiss; elsewhere unmounting is synchronous.

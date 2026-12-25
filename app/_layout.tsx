@@ -36,6 +36,7 @@ import { BrandSplash, SPLASH_FADE_MS } from '@/components/BrandSplash';
 import { PushBridge } from '@/components/PushBridge';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { SongPreviewProvider } from '@/contexts/SongPreviewContext';
+import { useUpdateOnReturn } from '@/lib/appUpdates';
 import { homeRoute } from '@/lib/invite';
 import { startInviteStore } from '@/lib/inviteStore';
 import { reportError, setReportingUser, withCrashReporting } from '@/lib/monitoring';
@@ -91,6 +92,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const redirected = useRef(false);
   const age = useAgeCheck(booted);
   const tooYoung = age === 'too_young';
+  useUpdateOnReturn(booted && segments[0] === '(tabs)');
   // Plates that couldn't post for want of a connection go up once there is one.
   useEffect(() => {
     startPlateQueue(age === 'open' ? userId : null);
