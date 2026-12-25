@@ -371,6 +371,8 @@ export default function CaptureScreen() {
               <MealPhoto
                 food={food?.uri ?? null}
                 selfie={selfie?.uri}
+                onRetake={retake}
+                retakeDisabled={busy}
                 onPress={
                   food?.uri
                     ? () => {
@@ -380,37 +382,6 @@ export default function CaptureScreen() {
                     : undefined
                 }
               />
-              <View pointerEvents="box-none" style={styles.retakeRow}>
-                <PressableScale
-                  accessibilityRole="button"
-                  accessibilityLabel="retake food photo"
-                  pressedScale={0.94}
-                  hitSlop={6}
-                  disabled={busy}
-                  onPress={() => retake('food')}
-                  style={styles.retake}
-                >
-                  <Icon ios="arrow.counterclockwise" md="replay" color="#fff" size={14} />
-                  <Text style={styles.retakeText}>food</Text>
-                </PressableScale>
-                <PressableScale
-                  accessibilityRole="button"
-                  accessibilityLabel={selfie ? 'retake selfie' : 'add a selfie'}
-                  pressedScale={0.94}
-                  hitSlop={6}
-                  disabled={busy}
-                  onPress={() => retake('selfie')}
-                  style={styles.retake}
-                >
-                  <Icon
-                    ios={selfie ? 'arrow.counterclockwise' : 'plus'}
-                    md={selfie ? 'replay' : 'add'}
-                    color="#fff"
-                    size={14}
-                  />
-                  <Text style={styles.retakeText}>selfie</Text>
-                </PressableScale>
-              </View>
             </Animated.View>
 
             <View>
@@ -560,7 +531,12 @@ export default function CaptureScreen() {
             onPress={close}
             style={styles.glass}
           >
-            <Icon ios="xmark" md="close" color="#fff" size={16} />
+            <Icon
+              ios={retaking ? 'chevron.left' : 'xmark'}
+              md={retaking ? 'arrow_back' : 'close'}
+              color="#fff"
+              size={16}
+            />
           </PressableScale>
           <View style={styles.stepPill}>
             <Text style={styles.stepText}>{stepLabel}</Text>
@@ -952,30 +928,6 @@ const useStyles = makeStyles((c) => ({
     ...type.label,
     flexShrink: 1,
     color: c.text,
-  },
-  retakeRow: {
-    position: 'absolute',
-    bottom: 12,
-    left: 12,
-    right: 12,
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: space.sm,
-  },
-  retake: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 34,
-    paddingHorizontal: 13,
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  retakeText: {
-    fontFamily: fonts.semibold,
-    color: '#fff',
-    fontSize: 13,
-    letterSpacing: -0.1,
   },
   caption: {
     fontFamily: fonts.medium,
