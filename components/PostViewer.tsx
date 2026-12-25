@@ -28,6 +28,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useSongFocus } from '@/contexts/SongPreviewContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { gutter, maxContentWidth, space, type } from '@/constants/theme';
+import { useHoldUpdates } from '@/lib/appUpdates';
 import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
@@ -70,6 +71,8 @@ export function PostViewer({
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  // Someone might be partway through a comment or a reaction selfie here.
+  useHoldUpdates(true);
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<PostWithPhotos>>(null);
   const offsetRef = useRef(0);
