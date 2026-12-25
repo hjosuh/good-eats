@@ -48,7 +48,7 @@
 
 ### End plans and mark who came (`claude/project-thread-vgtvzm`)
 
-- [ ] Apply `20261225050000_end_plans.sql` to production, then save it under the version `list_migrations` reports. Do this before the app update; without the new columns no plan loads.
+- [x] Apply `20261225044217_end_plans.sql` to production.
 - [ ] Publish the app update over the air. It's JavaScript only.
 - [ ] On a phone: end a plan, check off who came, type in a plus one with the keyboard up, edit it after, and see it from a second account.
 

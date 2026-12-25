@@ -314,10 +314,10 @@ members-only RLS, one vote each, only in an open poll) and plans (`plans`, `plan
 the `create_poll`, `close_poll`, `create_plan` and `invite_to_plan` RPCs (friends only, 20 people, rate-limited,
 pushed as kind `plans`), and the admin queue (`admin_reports()`, `admin_resolve()`), which only app admins can call.
 **Apply both before shipping a build from this branch.**
-`20261225050000_end_plans.sql` adds `plans.ended_at`, `plans.plus_ones` and `plan_members.attended`, and the `end_plan` RPC:
+`20261225044217_end_plans.sql` (live) adds `plans.ended_at`, `plans.plus_ones` and `plan_members.attended`, and the `end_plan` RPC:
 whoever made a plan can end it once it has started, saying who came and naming up to 10 plus ones, and call it again to
-change that. Answers and invites stop once a plan has ended. **Apply it before shipping the app update that goes with it**;
-the app reads the new columns whenever it loads a plan.
+change that. Answers and invites stop once a plan has ended. The app
+reads the new columns whenever it loads a plan.
 `20261223081856_request_reminders_and_reported_photos.sql` gives foodie requests a playful push title picked at random
 (`private.notify_foodie_request`), sends one reminder for a request left unanswered for a day (pg_cron, 22:00 UTC, only
 where the extension exists), and lets app admins open a reported plate's photos while the report is open.
