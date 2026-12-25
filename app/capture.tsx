@@ -65,6 +65,10 @@ export default function CaptureScreen() {
   const [step, setStep] = useState<Step>('food');
   const [food, setFood] = useState<Shot | null>(null);
   const [selfie, setSelfie] = useState<Shot | null>(null);
+  // Reshooting one photo from the review. The other photo stays, and so does this one until a new shot replaces it.
+  const [retaking, setRetaking] = useState(false);
+  // Moves on whenever the camera is done with a photo, so a capture that finishes late is dropped.
+  const turn = useRef(0);
   const [caption, setCaption] = useState('');
   const [dish, setDish] = useState('');
   const [place, setPlace] = useState<PinnedPlace | null>(null);
@@ -126,27 +130,38 @@ export default function CaptureScreen() {
     setZoom(clampZoom(stop, zoomRange));
   }
 
+  const toReview = useCallback(() => {
+    turn.current += 1;
+    setRetaking(false);
+    setError(null);
+    setStep('review');
+  }, []);
+
   function accept(shot: Shot) {
-    if (step === 'food') {
-      setFood(shot);
+    if (step === 'food') setFood(shot);
+    else setSelfie(shot);
+    if (step === 'food' && !retaking) {
+      turn.current += 1;
       setFacing('front');
       setStep('selfie');
     } else {
-      setSelfie(shot);
-      setStep('review');
+      toReview();
     }
   }
 
   async function snap() {
     if (!cameraRef.current || busy) return;
+    const mine = turn.current;
     setError(null);
     buzz.tap();
     flash.value = withSequence(withTiming(0.9, { duration: 50 }), withTiming(0, { duration: 220 }));
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
+      if (mine !== turn.current) return;
       if (!photo?.uri) throw new Error('no photo captured.');
       accept({ uri: photo.uri, width: photo.width });
     } catch (err) {
+      if (mine !== turn.current) return;
       buzz.error();
       setError(errorText(err, 'capture failed.'));
     }
@@ -163,12 +178,13 @@ export default function CaptureScreen() {
     }
   }
 
-  function retake() {
+  function retake(which: 'food' | 'selfie') {
     buzz.tick();
-    setFood(null);
-    setSelfie(null);
-    setFacing('back');
-    setStep('food');
+    setError(null);
+    setZoom(1);
+    setFacing(which === 'food' ? 'back' : 'front');
+    setRetaking(true);
+    setStep(which);
   }
 
   async function publish() {
@@ -219,10 +235,15 @@ export default function CaptureScreen() {
     }
   }
 
-  // Swiping closes the camera only while there's nothing to lose. Retaking photos keeps what was written.
-  const untouched = step === 'food' && !caption && !dish && !place && !song && !tagged.length;
+  // Swiping closes the camera only while there's nothing to lose. Retaking a photo keeps everything else.
+  const untouched = step === 'food' && !food && !caption && !dish && !place && !song && !tagged.length;
 
   const close = useCallback(() => {
+    // Backing out of a retake keeps the photo you had.
+    if (retaking) {
+      toReview();
+      return;
+    }
     const leave = () => {
       // The plate may finish posting, and move on by itself, while the question is still up.
       if (!here.current) return;
@@ -236,7 +257,7 @@ export default function CaptureScreen() {
     } else {
       confirmDestructive('discard this plate?', 'your photos and anything you added will be lost.', 'discard', leave);
     }
-  }, [untouched, busy]);
+  }, [untouched, busy, retaking, toReview]);
 
   // Android's back button asks too.
   useFocusEffect(
@@ -293,7 +314,7 @@ export default function CaptureScreen() {
         <View style={styles.permActions}>
           <Button label="continue" onPress={requestPermission} />
           <Button variant="secondary" label="choose from photos" onPress={pickFromLibrary} />
-          {step === 'selfie' ? <Button variant="plain" label="skip selfie" onPress={() => setStep('review')} /> : null}
+          {step === 'selfie' && !retaking ? <Button variant="plain" label="skip selfie" onPress={toReview} /> : null}
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         </View>
       </Screen>
@@ -359,17 +380,37 @@ export default function CaptureScreen() {
                     : undefined
                 }
               />
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel="retake photos"
-                pressedScale={0.9}
-                hitSlop={6}
-                disabled={busy}
-                onPress={retake}
-                style={styles.retake}
-              >
-                <Icon ios="arrow.counterclockwise" md="replay" color="#fff" size={16} />
-              </PressableScale>
+              <View pointerEvents="box-none" style={styles.retakeRow}>
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel="retake food photo"
+                  pressedScale={0.94}
+                  hitSlop={6}
+                  disabled={busy}
+                  onPress={() => retake('food')}
+                  style={styles.retake}
+                >
+                  <Icon ios="arrow.counterclockwise" md="replay" color="#fff" size={14} />
+                  <Text style={styles.retakeText}>food</Text>
+                </PressableScale>
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel={selfie ? 'retake selfie' : 'add a selfie'}
+                  pressedScale={0.94}
+                  hitSlop={6}
+                  disabled={busy}
+                  onPress={() => retake('selfie')}
+                  style={styles.retake}
+                >
+                  <Icon
+                    ios={selfie ? 'arrow.counterclockwise' : 'plus'}
+                    md={selfie ? 'replay' : 'add'}
+                    color="#fff"
+                    size={14}
+                  />
+                  <Text style={styles.retakeText}>selfie</Text>
+                </PressableScale>
+              </View>
             </Animated.View>
 
             <View>
@@ -493,6 +534,15 @@ export default function CaptureScreen() {
     );
   }
 
+  const stepLabel = retaking
+    ? step === 'food'
+      ? 'retake your food'
+      : selfie
+        ? 'retake your selfie'
+        : 'add a selfie'
+    : step === 'food'
+      ? '1 / 2 · your food'
+      : '2 / 2 · now you';
   const maxViewWidth = Math.min(width, maxContentWidth) - 28;
   // A late log carries a "when" chip under the top bar, so the viewfinder gives up that much height.
   const maxViewHeight = Math.max(260, height - insets.top - insets.bottom - 220 - (filing.backdated ? 44 : 0));
@@ -505,7 +555,7 @@ export default function CaptureScreen() {
         <View style={[styles.camTop, { paddingTop: Math.max(insets.top, 14) + 10 }]}>
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="close"
+            accessibilityLabel={retaking ? 'back to your plate' : 'close'}
             pressedScale={0.9}
             onPress={close}
             style={styles.glass}
@@ -513,16 +563,16 @@ export default function CaptureScreen() {
             <Icon ios="xmark" md="close" color="#fff" size={16} />
           </PressableScale>
           <View style={styles.stepPill}>
-            <Text style={styles.stepText}>{step === 'food' ? '1 / 2 · your food' : '2 / 2 · now you'}</Text>
+            <Text style={styles.stepText}>{stepLabel}</Text>
           </View>
-          {step === 'selfie' ? (
+          {step === 'selfie' && !retaking ? (
             <PressableScale
               accessibilityRole="button"
               accessibilityLabel="skip selfie"
               pressedScale={0.92}
               onPress={() => {
                 buzz.tick();
-                setStep('review');
+                toReview();
               }}
               style={styles.glassWide}
             >
@@ -903,16 +953,29 @@ const useStyles = makeStyles((c) => ({
     flexShrink: 1,
     color: c.text,
   },
-  retake: {
+  retakeRow: {
     position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    bottom: 12,
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: space.sm,
+  },
+  retake: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    gap: 6,
+    height: 34,
+    paddingHorizontal: 13,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  retakeText: {
+    fontFamily: fonts.semibold,
+    color: '#fff',
+    fontSize: 13,
+    letterSpacing: -0.1,
   },
   caption: {
     fontFamily: fonts.medium,
