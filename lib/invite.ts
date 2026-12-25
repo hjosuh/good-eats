@@ -26,6 +26,20 @@ export function inviteFromUrl(url: string): string | null {
   return USERNAME.test(username) ? username : null;
 }
 
+// An invite as it can sit on a clipboard: the link the download page copies, the app link, or a whole invite message.
+const INVITE_IN_TEXT =
+  /(?:https:\/\/hourzn\.github\.io\/good-eats-policy\/get\/(?:android\/)?#|goodeats:\/\/invite\/)@?([a-z0-9_]{3,24})(?![a-z0-9_])/i;
+
+/**
+ * Who an invite found in copied text is from, or null when the text holds no Good Eats invite. The download page
+ * copies the invite link when someone taps a download button, so it can be picked up again after the install.
+ */
+export function inviteFromText(text: string | null | undefined): string | null {
+  if (!text || text.length > 2000) return null;
+  const match = INVITE_IN_TEXT.exec(text);
+  return match ? match[1].toLowerCase() : null;
+}
+
 /** A typed or pasted username as the server stores it, or null when it can't be one. */
 export function cleanUsername(value: string): string | null {
   const username = value.trim().toLowerCase().replace(/^@/, '');
