@@ -75,6 +75,7 @@
 - [ ] On a phone, check: delete and edit a plate; remove a foodie and cancel a request; a push for a locked plate says "post to see"; post offline and watch it send when back online; the "n new plates" pill; tag a foodie and see the plate on their calendar; @mention someone; the activity inbox; find friends from contacts; the food map heat map; tag who you ate with from a plate's … menu.
 - [x] Build a year-end "wrapped" from `lib/recap.ts` (`app/wrapped.tsx`, linked from the You tab).
 - [x] Apply `20261223081856_request_reminders_and_reported_photos.sql` to production before shipping the update that goes with it.
+- [ ] Saving photos needs new builds on both phones (`expo-media-library`), and builds made before it stop getting over-the-air updates published from `main`. On a phone: save a food photo and a selfie from the feed and from memories, find both in the gallery, and try it with photo access turned off.
 - [ ] On a phone, check: open the app in airplane mode; leave it open past midnight; tap a nearby spot while posting, then rate it from the feed; find friends right after sign-up; the Circle tab count; the new request push; long spot, profile and list pages scroll smoothly.
 - [x] Cap late plates: a plate logged for a day more than 7 days back no longer unlocks that day's foodie plates.
 

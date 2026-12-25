@@ -34,7 +34,7 @@ export const PostItem = memo(function PostItem({
 }: {
   post: FeedPost;
   onOpen?: (post: FeedPost, action?: ResponseAction) => void;
-  /** The "…" menu: report or block on someone else's plate, edit or delete on yours. */
+  /** The "…" menu: report or block on someone else's plate, save, edit or delete on yours. */
   onMore?: (post: FeedPost) => void;
 }) {
   const styles = useStyles();
@@ -74,7 +74,7 @@ export const PostItem = memo(function PostItem({
         {onMore && user ? (
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel={canReact ? `report or block ${name.toLowerCase()}` : 'edit or delete your plate'}
+            accessibilityLabel={canReact ? `report or block ${name.toLowerCase()}` : 'plate options'}
             hitSlop={10}
             pressedScale={0.9}
             onPress={() => onMore(post)}

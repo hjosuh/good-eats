@@ -18,7 +18,7 @@ import { buzz } from '@/lib/haptics';
 import { placeOfPost, type PinnedPlace, type Place } from '@/lib/places';
 import type { Song } from '@/lib/postMetadata';
 import { setPlateTags } from '@/lib/plates';
-import { deletePlate, updatePlate, type PlateEdit } from '@/lib/posts';
+import { deletePlate, savePlatePhoto, updatePlate, type PlateEdit, type PlatePhoto } from '@/lib/posts';
 import type { MiniProfile } from '@/lib/recs';
 import type { Post } from '@/lib/types';
 
@@ -61,8 +61,9 @@ function draftOf(post: Post): Draft {
 }
 
 /**
- * The "…" menu on your own plates: edit the caption, location, song or who you ate with, or delete the plate. Render
- * `sheet` inside the same tree as the plate (so it stacks over the plate viewer) and call `open(post)`.
+ * The "…" menu on your own plates: save its photos to your phone, edit the caption, location, song or who you ate
+ * with, or delete the plate. Render `sheet` inside the same tree as the plate (so it stacks over the plate viewer) and
+ * call `open(post)`.
  */
 export function usePlateMenu({
   onEdited,
@@ -111,6 +112,11 @@ function PlateMenu({
   const [picker, setPicker] = useState<Picker>(null);
   const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Keyed by plate and photo, so a save that lands after the menu moved on never marks another plate.
+  const [saving, setSaving] = useState<string | null>(null);
+  const [savedPhotos, setSavedPhotos] = useState<string[]>([]);
+  const shownTarget = useRef(target);
+  shownTarget.current = shown;
   const deleted = useRef<Post | null>(null);
 
   if (target && target !== shown) {
@@ -120,6 +126,7 @@ function PlateMenu({
     setDraft(draftOf(target.post));
     setPicker(null);
     setBusy(null);
+    setSavedPhotos([]);
     setError(null);
   }
 
@@ -129,6 +136,38 @@ function PlateMenu({
     if (busy) return;
     setPicker(null);
     setVisible(false);
+  }
+
+  async function savePhoto(which: PlatePhoto) {
+    if (!post || busy || saving) return;
+    const key = `${post.id}:${which}`;
+    const from = shown;
+    setSaving(key);
+    setError(null);
+    try {
+      await savePlatePhoto(post, which);
+      buzz.success();
+      setSavedPhotos((current) => [...current, key]);
+    } catch (err) {
+      if (shownTarget.current === from) {
+        buzz.error();
+        setError(errorText(err, 'could not save that photo.'));
+      }
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  function photoRow(which: PlatePhoto, first = false) {
+    const key = `${post?.id}:${which}`;
+    const name = which === 'food' ? 'food photo' : 'selfie';
+    const done = savedPhotos.includes(key);
+    return row(done ? `${name} saved` : `save ${name}`, () => savePhoto(which), {
+      first,
+      loading: saving === key,
+      disabled: done,
+      icon: done ? ['checkmark', 'check'] : ['square.and.arrow.down', 'download'],
+    });
   }
 
   function remove() {
@@ -180,20 +219,20 @@ function PlateMenu({
   function row(
     label: string,
     onPress: () => void,
-    opts: { key: 'edit' | 'delete'; icon: [SFSymbol, AndroidSymbol]; danger?: boolean; first?: boolean }
+    opts: { icon: [SFSymbol, AndroidSymbol]; loading?: boolean; disabled?: boolean; danger?: boolean; first?: boolean }
   ) {
     return (
       <PressableScale
         accessibilityRole="button"
         accessibilityLabel={label}
         pressedScale={0.985}
-        disabled={!!busy}
+        disabled={!!busy || !!saving || opts.disabled}
         onPress={onPress}
         style={[styles.row, !opts.first && styles.divider]}
       >
         <Icon ios={opts.icon[0]} md={opts.icon[1]} size={18} color={opts.danger ? colors.danger : colors.textMuted} />
         <Text style={[styles.label, opts.danger && styles.danger]}>{label}</Text>
-        {busy === opts.key ? <ActivityIndicator color={colors.textMuted} /> : null}
+        {opts.loading ? <ActivityIndicator color={colors.textMuted} /> : null}
       </PressableScale>
     );
   }
@@ -213,6 +252,8 @@ function PlateMenu({
         <>
           <Text style={styles.title}>your plate</Text>
           <View style={styles.list}>
+            {post?.food_path ? photoRow('food', true) : null}
+            {post?.selfie_path ? photoRow('selfie') : null}
             {row(
               'edit plate',
               () => {
@@ -220,9 +261,9 @@ function PlateMenu({
                 setError(null);
                 setStep('edit');
               },
-              { key: 'edit', first: true, icon: ['pencil', 'edit'] }
+              { first: !post?.food_path && !post?.selfie_path, icon: ['pencil', 'edit'] }
             )}
-            {row('delete plate', remove, { key: 'delete', danger: true, icon: ['trash', 'delete'] })}
+            {row('delete plate', remove, { loading: busy === 'delete', danger: true, icon: ['trash', 'delete'] })}
           </View>
         </>
       ) : (

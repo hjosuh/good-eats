@@ -4,6 +4,7 @@ import { signPaths } from '@/lib/photos';
 import type { PinnedPlace } from '@/lib/places';
 import type { Song } from '@/lib/postMetadata';
 import { ensurePlace } from '@/lib/recs';
+import { savePhoto } from '@/lib/savePhoto';
 import { supabase } from '@/lib/supabase';
 import { POST_TAGS, type Post, type PostWithPhotos } from '@/lib/types';
 
@@ -23,6 +24,16 @@ export async function photosForPosts(posts: Post[], opts: { thumbs?: boolean } =
         }
       : {}),
   }));
+}
+
+export type PlatePhoto = 'food' | 'selfie';
+
+/** Saves the full-size food photo or selfie of a plate to the phone, signing its link again if it has expired. */
+export async function savePlatePhoto(post: Post, which: PlatePhoto): Promise<void> {
+  const path = which === 'food' ? post.food_path : post.selfie_path;
+  const url = path ? (await signPaths([path])).get(path) : null;
+  if (!url) throw new Error("that photo isn't available right now.");
+  await savePhoto(url, `good-eats-${post.eaten_on}-${which}.jpg`);
 }
 
 /** Newest day first; within a day the latest meal first, so a day's first plate fronts it on the calendar. */
