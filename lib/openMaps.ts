@@ -25,6 +25,11 @@ export function openReviews(place: Place): Promise<void> {
   return openFirst(reviewLinks(place, Platform.OS));
 }
 
+/** Opens a place on Google Maps, on any phone, for the reviews people left there. */
+export function openGoogleReviews(place: Place): Promise<void> {
+  return openFirst(reviewLinks(place, 'google'));
+}
+
 /**
  * Shows what the maps know about a place, with its rating: Apple's own place card inside the app
  * on iPhone (iOS 18 and later), else the place's page in Apple Maps or Google Maps.

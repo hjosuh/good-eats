@@ -195,6 +195,7 @@ function ThemedApp() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="place/[id]" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="reviews/[placeId]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="explore" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="lists" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="list/[id]" options={{ animation: 'slide_from_right' }} />

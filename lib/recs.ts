@@ -37,6 +37,8 @@ export type ScoredPlace = PlaceBase &
   Partial<PlaceStats> & {
     heat?: number;
     km?: number | null;
+    /** How many good eats reviews it has, where the screen asked for them. */
+    review_count?: number;
     foodies?: (MiniProfile & { score: number })[];
   };
 
@@ -156,6 +158,8 @@ export type ExploreFilters = {
   circle?: boolean;
   lateNight?: boolean;
   want?: boolean;
+  /** Only spots someone reviewed on good eats. */
+  reviewed?: boolean;
   /** One of lib/vibes' values. */
   vibe?: string | null;
 };
@@ -338,7 +342,43 @@ export async function discardReviewPhotos(paths: string[]) {
   if (paths.length) await supabase.storage.from('review-photos').remove(paths);
 }
 
-export async function explorePlaces(box: Box, filters: ExploreFilters, limit = 150) {
+/** How many reviews each spot in an area has, leaving out reviews hidden from you (row-level security does that). */
+async function reviewCounts(box: Box) {
+  const inBox = supabase
+    .from('place_reviews')
+    .select('place_id, place:places!inner(id)')
+    .gte('place.lat', box.south)
+    .lte('place.lat', box.north);
+  // Boxes that cross the antimeridian have east < west.
+  const { data, error } = await (box.west <= box.east
+    ? inBox.gte('place.lng', box.west).lte('place.lng', box.east)
+    : inBox.or(`lng.gte.${box.west},lng.lte.${box.east}`, { referencedTable: 'place' })
+  )
+    .order('created_at', { ascending: false })
+    .limit(1000);
+  fail(error);
+  const counts = new Map<string, number>();
+  for (const { place_id } of (data ?? []) as { place_id: string }[])
+    counts.set(place_id, (counts.get(place_id) ?? 0) + 1);
+  return counts;
+}
+
+/** Rated and saved spots in an area. Without the "has reviews" filter, failing to count reviews only hides the counts. */
+export async function explorePlaces(box: Box, filters: ExploreFilters) {
+  const [places, counts] = await Promise.all([
+    // Reviewed spots are picked out of what comes back, so ask for as many as the server gives.
+    placesIn(box, filters, filters.reviewed ? 300 : 150),
+    reviewCounts(box).catch((error) => {
+      if (filters.reviewed) throw error;
+      return null;
+    }),
+  ]);
+  if (!counts) return places;
+  const counted = places.map((place) => ({ ...place, review_count: counts.get(place.id) ?? 0 }));
+  return filters.reviewed ? counted.filter((place) => place.review_count > 0) : counted;
+}
+
+async function placesIn(box: Box, filters: ExploreFilters, limit: number) {
   const { data, error } = await supabase.rpc('explore_places', {
     p_south: box.south,
     p_west: box.west,
