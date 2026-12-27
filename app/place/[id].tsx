@@ -21,6 +21,7 @@ import {
 } from '@/components/recs/kit';
 import { RateSheet } from '@/components/recs/RateSheet';
 import { ReviewCard, type ReviewCardData } from '@/components/recs/ReviewCard';
+import { ReviewSortRow, useReviewList } from '@/components/recs/ReviewList';
 import { SendRecSheet } from '@/components/recs/SendRecSheet';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -120,32 +121,7 @@ export default function PlaceScreen() {
     }, [load])
   );
 
-  // "top" is the server's order: yours, then most helpful, then foodies, then newest.
-  const [reviewSort, setReviewSort] = useState<'top' | 'new'>('top');
-  const reviews = useMemo(() => {
-    const all =
-      reviewSort === 'new'
-        ? [...(detail?.reviews ?? [])].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
-        : detail?.reviews ?? [];
-    const lead = focusReview ? all.find((r) => r.id === focusReview) : undefined;
-    return (lead ? [lead, ...all.filter((r) => r !== lead)] : all).map(
-      (r): ReviewCardData => ({
-        id: r.id,
-        userId: r.user_id,
-        username: r.profile.username,
-        displayName: r.profile.display_name,
-        avatarUrl: r.profile.avatar_url,
-        score: r.score,
-        body: r.body,
-        photos: r.photos,
-        dishes: r.dishes,
-        vibes: r.vibes,
-        createdAt: r.created_at,
-        mine: r.mine,
-        foodie: r.foodie,
-      })
-    );
-  }, [detail, focusReview, reviewSort]);
+  const { cards: reviews, sort: reviewSort, setSort: setReviewSort } = useReviewList(detail?.reviews, focusReview);
 
   const jumpToReview = useCallback(() => {
     if (!focusReview || scrolledTo.current === focusReview || reviewsY.current === null) return;
@@ -574,27 +550,7 @@ export default function PlaceScreen() {
               action={myReview ? undefined : 'write one'}
               onAction={() => writeReview(myScore)}
             />
-            {reviews.length > 1 ? (
-              <View style={styles.sortRow}>
-                {(['top', 'new'] as const).map((s) => (
-                  <PressableScale
-                    key={s}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: reviewSort === s }}
-                    accessibilityLabel={s === 'top' ? 'most helpful first' : 'newest first'}
-                    hitSlop={8}
-                    onPress={() => {
-                      buzz.tick();
-                      setReviewSort(s);
-                    }}
-                  >
-                    <Text style={[styles.sortText, reviewSort === s && styles.sortOn]}>
-                      {s === 'top' ? 'most helpful' : 'newest'}
-                    </Text>
-                  </PressableScale>
-                ))}
-              </View>
-            ) : null}
+            {reviews.length > 1 ? <ReviewSortRow sort={reviewSort} onChange={setReviewSort} /> : null}
             {!reviews.length ? (
               <EmptyNote
                 ios="text.bubble"
@@ -735,18 +691,6 @@ const useStyles = makeStyles((c) => ({
     justifyContent: 'center',
     gap: space.md,
     marginTop: -space.sm,
-  },
-  sortRow: {
-    flexDirection: 'row',
-    gap: space.md,
-    paddingBottom: space.sm,
-  },
-  sortText: {
-    ...type.label,
-    color: c.textFaint,
-  },
-  sortOn: {
-    color: c.accent,
   },
   statLine: {
     flexDirection: 'row',

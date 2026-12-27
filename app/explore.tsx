@@ -223,7 +223,15 @@ function useTrack(
     [track]
   );
 
-  return { track, open, busy, error };
+  const openReviews = useCallback(
+    async (place: MapSpot) => {
+      const placeId = await track(place);
+      if (placeId) router.push({ pathname: '/reviews/[placeId]', params: { placeId } });
+    },
+    [track]
+  );
+
+  return { track, open, openReviews, busy, error };
 }
 
 export default function ExploreScreen() {
@@ -340,6 +348,13 @@ function FilterChips({
         md="group"
         active={!!filters.circle}
         onPress={() => onChange({ ...filters, circle: !filters.circle })}
+      />
+      <Chip
+        label="has reviews"
+        ios="star.bubble"
+        md="reviews"
+        active={!!filters.reviewed}
+        onPress={() => onChange({ ...filters, reviewed: !filters.reviewed })}
       />
       <Chip
         label="want to try"
@@ -472,7 +487,7 @@ function ExploreMapScreen({ start }: { start: { focus: MapFocus; me: Point | nul
     setSelected(null);
     setGroup(ids);
   }, []);
-  const { track, open, busy, error: trackError } = useTrack(setSpots, onTracked);
+  const { track, open, openReviews, busy, error: trackError } = useTrack(setSpots, onTracked);
 
   useEffect(() => {
     if (!start) return;
@@ -563,13 +578,17 @@ function ExploreMapScreen({ start }: { start: { focus: MapFocus; me: Point | nul
     shown && !shown.length && !busyLoading && (mode === 'circle' || filtering || spots !== null)
       ? mode === 'circle'
         ? {
-            title: 'no circle spots in view',
-            body: filtering ? 'try fewer filters, or zoom out.' : 'zoom out, or see every spot around here.',
-            action: filtering ? undefined : 'explore',
+            title: filters.reviewed ? 'no reviewed circle spots in view' : 'no circle spots in view',
+            body: filters.reviewed
+              ? 'zoom out, or see reviews from everyone.'
+              : filtering
+                ? 'try fewer filters, or zoom out.'
+                : 'zoom out, or see every spot around here.',
+            action: filtering && !filters.reviewed ? undefined : 'explore',
           }
         : {
-            title: 'nothing here yet',
-            body: filtering ? 'try fewer filters.' : 'move the map and search this area.',
+            title: filters.reviewed ? 'no reviewed spots in view' : 'nothing here yet',
+            body: filters.reviewed ? 'zoom out to find some.' : filtering ? 'try fewer filters.' : 'move the map and search this area.',
             action: undefined,
           }
       : null;
@@ -608,7 +627,7 @@ function ExploreMapScreen({ start }: { start: { focus: MapFocus; me: Point | nul
               <PlaceRow
                 place={item}
                 first={index === 0}
-                onPress={item.untracked ? () => open(item) : undefined}
+                onPress={filters.reviewed ? () => openReviews(item) : item.untracked ? () => open(item) : undefined}
                 right={busy === item.id ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined}
               />
             )}
@@ -738,6 +757,7 @@ function ExploreMapScreen({ start }: { start: { focus: MapFocus; me: Point | nul
               place={current}
               busy={busy === current.id}
               onOpen={() => open(current)}
+              onReviews={() => openReviews(current)}
               onWant={() => toggleWant(current)}
             />
           </Animated.View>
@@ -820,17 +840,19 @@ function SpotAction({
 
 /**
  * The tapped pin: name, what it is, its three scores (or that nobody rated it yet) and a bookmark, then its
- * ratings and reviews on the maps, directions, and a call or the website when the map knows them. Tap through.
+ * reviews, what the maps know about it (hours, phone, address), directions, and a call or the website when the map knows them. Tap through.
  */
 function SpotCard({
   place,
   busy,
   onOpen,
+  onReviews,
   onWant,
 }: {
   place: MapSpot;
   busy: boolean;
   onOpen: () => void;
+  onReviews: () => void;
   onWant: () => void;
 }) {
   const styles = useStyles();
@@ -902,7 +924,13 @@ function SpotCard({
         style={styles.actionsScroll}
         contentContainerStyle={styles.actions}
       >
-        <SpotAction label="reviews" ios="star.bubble" md="reviews" busy={opening} onPress={() => outside(details)} />
+        <SpotAction
+          label={place.review_count ? `reviews · ${place.review_count}` : 'reviews'}
+          ios="star.bubble"
+          md="reviews"
+          onPress={onReviews}
+        />
+        <SpotAction label="information" ios="info.circle" md="info" busy={opening} onPress={() => outside(details)} />
         <SpotAction
           label="directions"
           ios="arrow.triangle.turn.up.right.diamond"
@@ -982,7 +1010,7 @@ function ExploreList({ me, ready }: { me: Point | null; ready: boolean }) {
   const initial = me ? boxAround(me, LIST_SPAN) : WORLD;
   const { filters, setFilters, places, loading, error, move } = useExplore(ready ? initial : null);
   const { spots, setSpots, searching, error: spotsError, search } = useSpots();
-  const { open, busy, error: trackError } = useTrack(setSpots);
+  const { open, openReviews, busy, error: trackError } = useTrack(setSpots);
   const [mode, setMode] = useState<Mode>('circle');
   const [cuisineOpen, setCuisineOpen] = useState(false);
 
@@ -1025,7 +1053,7 @@ function ExploreList({ me, ready }: { me: Point | null; ready: boolean }) {
               key={p.id}
               place={p}
               first={i === 0}
-              onPress={p.untracked ? () => open(p) : undefined}
+              onPress={filters.reviewed ? () => openReviews(p) : p.untracked ? () => open(p) : undefined}
               right={busy === p.id ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined}
             />
           ))}

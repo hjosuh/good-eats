@@ -230,6 +230,8 @@ function socialLine(place: Partial<ScoredPlace>) {
   if (circleCount > 0) parts.push(`${circleCount} ${circleCount === 1 ? 'foodie' : 'foodies'}`);
   const count = place.rating_count ?? 0;
   if (count > 0 && count !== circleCount) parts.push(`${count} ${count === 1 ? 'rating' : 'ratings'}`);
+  const reviews = place.review_count ?? 0;
+  if (reviews > 0) parts.push(`${reviews} ${reviews === 1 ? 'review' : 'reviews'}`);
   if (place.want) parts.push('want to try');
   if (place.late_night) parts.push('late night');
   return parts.join(' · ');

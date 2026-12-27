@@ -393,9 +393,10 @@ Featured lists are set with the sparkle button in the header of a public list, b
   - **rated by circle** shows spots your foodies have rated, as score pins (yours, else your circle's, else the average).
   - **explore** shows every restaurant, café and bar on the map. Rated ones keep their score pins, and the rest show an emoji badge for what they are (☕ café, 🍕 pizza, 🍸 bar, 🍣 sushi…). The first switch searches the area in view, and after the map moves a **search this area** pill searches again (on a map wider than about 28 km it asks you to zoom in first).
   - Every pin carries its lowercase name, like the labels on a maps app. `lib/mapLabels.ts` lays the pins out (rated and selected spots first) so pins and names never overlap, putting a name below, right, left or above its pin, wherever it fits on screen. Where it's too crowded for another name, a spot joins the nearest pin, which then reads "cobblestones +3"; tapping it zooms in on those spots and lists them in a "4 spots here" card. What a spot is comes from `lib/spotKind.ts`: its rated cuisine, else the map's cuisine tags, else its name, else the map's category.
-  - Filters: cuisine, circle 4+, want to try, 🌙 late night and $–$$$$. They describe rated spots, so while a filter is on only rated spots show.
-  - Tap a pin (or its name) for a card: the name, "🍣 sushi · $$ · address · distance", the score or "no ratings yet · be the first", save to want-to-try, and action pills: **reviews**, **directions**, **call** and the **website** (when the map knows them). An unrated spot is added to Good Eats when you open or save it.
-  - **reviews** shows what the maps know about the spot. On iPhone (iOS 18 and later) that is Apple's own place card inside the app (photos, the Apple Maps rating, hours, phone and website); on older iPhones it opens the spot in Apple Maps, and on Android the spot's Google Maps page (Google's rating and reviews).
+  - Filters: cuisine, circle 4+, **has reviews**, want to try, 🌙 late night and $–$$$$. They describe rated spots, so while a filter is on only rated spots show. **has reviews** keeps the spots someone reviewed on Good Eats (Apple Maps and OpenStreetMap don't share review data), and tapping a row in list mode then opens its reviews.
+  - Tap a pin (or its name) for a card: the name, "🍣 sushi · $$ · address · distance", the score or "no ratings yet · be the first", save to want-to-try, and action pills: **reviews** (with how many), **information**, **directions**, **call** and the **website** (when the map knows them). An unrated spot is added to Good Eats when you open or save it.
+  - **reviews** opens the spot's reviews on Good Eats (`app/reviews/[placeId].tsx`), most helpful or newest first, with **write a review** and **see google reviews**, which opens the spot on Google Maps.
+  - **information** shows what the maps know about the spot. On iPhone (iOS 18 and later) that is Apple's own place card inside the app (photos, the Apple Maps rating, hours, phone and website); on older iPhones it opens the spot in Apple Maps, and on Android the spot's Google Maps page (Google's rating and reviews).
   - The **list** pill (with a count) flips to a list mode, sorted by score in circle mode and by distance in explore, and back to the map. Rows show the same emoji and kind.
   - Without a map (web, or Android without a key) the same toggle drives a list of spots near you.
 - Spot — name, cuisine, price and tags; your, circle and average scores; your visits (tap one to see its photos full screen); the rate sheet (1.0–5.0 slider plus ± 0.1 steps); want to try; add to a list; send to foodies; open in maps; "what to order" (most-mentioned dishes); reviews; everyone's ratings (your circle first, "see all" past 8); and plates posted there
@@ -514,8 +515,8 @@ for the box (up to 200 spots, nearest the middle first), reading `amenity`, `cui
 
 Yelp and Google star ratings are not shown on the card itself. Both need a paid, server-side API key
 (Yelp Fusion; Google Places with billing), and their terms limit caching and require their branding next to
-the number. Instead the **reviews** pill opens the maps' own page for the spot: Apple's place card with the Apple Maps
-rating, or Google Maps' place page with Google's rating and reviews.
+the number. Instead the **information** pill opens the maps' own page for the spot (Apple's place card, or its Google Maps page),
+and **see google reviews** on a spot's reviews opens Google Maps.
 
 **Songs** are searched in `SongPicker` through Apple's public iTunes Search API (no key) and stored
 with title, artist and artwork on iOS and Android. Tap **search apple music** on the capture review screen,
@@ -568,6 +569,7 @@ app/
   +native-intent.tsx routes goodeats://invite/<username> links to the Circle tab
   capture.tsx        camera → selfie → review, full-screen modal
   settings.tsx       pushed from the You tab
+  reviews/[placeId]  a spot's reviews, opened from the explore map
   explore.tsx        explore map: rated by circle / explore, labelled pins, spot card actions, search this area, list mode (list fallback without maps)
   place/[id]         spot page; review/[placeId] write or edit a review
   post/[id]          one plate, opened by a comment or reaction push (goodeats link /post/<id>); says "post to see" when still locked
