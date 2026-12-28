@@ -410,7 +410,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
   on each phone (from the feed), from the feed's welcome tip, and any time from Settings → help → how to use good eats
   Each page is a small working drawing (`components/tutorial/`) that plays when you reach it and asks you to try it:
   snap a plate, unlock a friend's, react, nudge, rate, save a spot, fill a calendar day. The page before the last asks
-  for 3 invites: **pick a friend** picks a contact and opens a text to them, **share my link** opens the share sheet, and
+  for 3 invites: **send an invite** opens the share sheet, the contacts link picks someone and opens a text to them, and
   each one fills a seat on a glass pass (`components/InvitePass.tsx`). It can be passed with **maybe later**.
   The glass is drawn from gradients over colored light, so it looks the same on every phone; the buttons
   (`components/ui/Glass.tsx`) use Apple's own glass on iOS 26. With reduced motion on, the
@@ -535,8 +535,8 @@ stop in the background and pause other audio while playing; the speaker / mute b
 Settings → song previews) turns the sound on or off (it starts off), and the choice is remembered on the phone. Android uses media volume even when the ringer is silent or on vibrate. Some songs or regions have no preview.
 Builds made before `expo-audio` was added cannot play previews.
 
-**Invites** — every share button goes through `shareInvite` in `lib/sendInvite.ts`. iPhones send `APP_STORE_LINK` as a
-link, so the share sheet and Messages can show the app's card, with "add me: @username" in the text because that link can't
+**Invites** — every share button goes through `shareInvite` in `lib/sendInvite.ts`. iPhones send a picture
+of the invite (`components/InviteCardHost.tsx`, drawn under the app's screens and captured) and `APP_STORE_LINK`, with "add me: @username" in the text because that link can't
 carry a name. Android phones, and **copy link** on the Circle tab, send `DOWNLOAD_PAGE` (both in `lib/invite.ts`), which
 works on any phone. The page (`get/index.html` in `hourzn/good-eats-policy`) gives each phone its own button: the App
 Store for iPhone and the newest APK for Android until Google Play. After each Android build, change the APK link in

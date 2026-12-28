@@ -167,7 +167,7 @@ export default function TutorialScreen() {
                           name={profile?.display_name || profile?.username || 'you'}
                           username={canInvite(profile?.username) ? profile.username : null}
                           photo={profile?.avatar_url}
-                          onSeat={canTextContacts ? invites.text : invites.share}
+                          onSeat={invites.share}
                         />
                       ) : (
                         <Scene
@@ -191,7 +191,7 @@ export default function TutorialScreen() {
                   </Animated.Text>
                 ) : null}
               </View>
-              <Text style={styles.eyebrow}>{step.eyebrow}</Text>
+              <Text style={[styles.eyebrow, step.art === 'invite' && styles.gilt]}>{step.eyebrow}</Text>
               <Text style={styles.title} accessibilityRole="header">
                 {step.art === 'invite' && tableSet ? 'your table’s set' : step.title}
               </Text>
@@ -202,24 +202,25 @@ export default function TutorialScreen() {
               </Text>
               {step.art === 'invite' ? (
                 <View style={styles.doneActions}>
-                  {canTextContacts ? (
-                    <GlassButton
-                      label={invites.guests.length ? 'pick another friend' : 'pick a friend'}
-                      ios="person.crop.circle.badge.plus"
-                      md="person_add"
-                      strong={!tableSet}
-                      disabled={invites.busy}
-                      onPress={invites.text}
-                    />
-                  ) : null}
                   <GlassButton
-                    label="share my link"
-                    ios="square.and.arrow.up"
-                    md="share"
-                    strong={!canTextContacts && !tableSet}
+                    label={invites.guests.length ? 'send another' : 'send an invite'}
+                    ios="paperplane.fill"
+                    md="send"
+                    strong={!tableSet}
                     disabled={invites.busy}
                     onPress={invites.share}
                   />
+                  {canTextContacts ? (
+                    <PressableScale
+                      accessibilityRole="button"
+                      disabled={invites.busy}
+                      hitSlop={6}
+                      onPress={invites.text}
+                      style={styles.contacts}
+                    >
+                      <Text style={styles.contactsText}>or text someone in your contacts</Text>
+                    </PressableScale>
+                  ) : null}
                   {invites.error ? (
                     <Text accessibilityRole="alert" style={styles.error}>
                       {invites.error}
@@ -338,6 +339,9 @@ const useStyles = makeStyles((c) => ({
   eyebrow: { ...type.eyebrow, color: c.accent },
   title: { ...type.title, color: c.text },
   body: { ...type.body, color: c.textMuted },
+  gilt: { color: glassPane(c).gold },
+  contacts: { alignSelf: 'center', paddingVertical: 8 },
+  contactsText: { ...type.label, color: glassPane(c).ink },
   onLight: { color: glassPane(c).soft },
   doneActions: { gap: space.sm, marginTop: space.lg },
   error: { ...type.meta, color: c.danger, textAlign: 'center' },

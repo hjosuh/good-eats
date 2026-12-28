@@ -1,5 +1,6 @@
 import { AppState, Linking, Platform, Share } from 'react-native';
 import { APP_STORE_LINK, canInvite, inviteMessage, storeInviteMessage, storeInviteText, textMessageUrl } from '@/lib/invite';
+import { inviteCard } from '@/lib/inviteCard';
 import { pickContact } from '@/lib/pickContact';
 
 const ios = Platform.OS === 'ios';
@@ -26,13 +27,19 @@ function whenBack(): Promise<void> {
 }
 
 /**
- * Opens the share sheet with an invite, and says whether it went out. An iPhone sends the App Store link, passed as a
- * link so the sheet and Messages show the app's card. Other phones send the download page, which works everywhere.
+ * Opens the share sheet with an invite, and says whether it went out. An iPhone sends a picture of the invite with the
+ * App Store link written under it, or the link by itself when there's no picture. Other phones send the download page,
+ * which works everywhere and brings its own picture.
  */
 export async function shareInvite(username: string | null | undefined): Promise<boolean> {
   const from = canInvite(username) ? username : null;
+  const picture = ios ? await inviteCard(from) : null;
   const result = await Share.share(
-    ios ? { message: storeInviteText(from), url: APP_STORE_LINK } : { message: inviteMessage(from) }
+    picture
+      ? { message: storeInviteMessage(from), url: picture }
+      : ios
+        ? { message: storeInviteText(from), url: APP_STORE_LINK }
+        : { message: inviteMessage(from) }
   );
   // iPhone says when the sheet was closed without sending. Android can't tell, so it counts every time.
   if (result.action === Share.dismissedAction) return false;

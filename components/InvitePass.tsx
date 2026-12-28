@@ -17,7 +17,7 @@ import { Pane } from '@/components/ui/Glass';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, glassPane, type } from '@/constants/theme';
+import { fonts, glassPane, passInks, type } from '@/constants/theme';
 import type { Beat } from '@/lib/hapticPatterns';
 import { INVITE_GOAL } from '@/lib/invite';
 import type { Guest } from '@/lib/useInvites';
@@ -28,7 +28,7 @@ const SEAT = 66;
 const SEATS = Array.from({ length: INVITE_GOAL }, (_, i) => i);
 /** Stands in for a face when the invite went through the share sheet, which doesn't say who got it. */
 const FACES = ['😋', '🤤', '😍'];
-const PARTY = ['🍜', '✨', '🌮', '🍣', '✨', '🥐', '🍕', '✨', '🍩', '🥟'];
+const PARTY = ['✨', '🥂', '✨', '🍽️', '✨', '🥂', '✨', '🍽️'];
 
 const ARRIVE: readonly Beat[] = [
   [0, 'soft'],
@@ -182,9 +182,9 @@ export function InvitePass({
                     <View
                       accessible
                       accessibilityLabel={`${label ?? 'a friend'}, invited`}
-                      style={[styles.circle, styles.taken, gold && { borderColor: glass.gold }]}
+                      style={[styles.circle, styles.taken]}
                     >
-                      <LinearGradient colors={['rgba(255, 255, 255, 0.35)', 'rgba(255, 255, 255, 0)']} style={styles.round} />
+                      <LinearGradient colors={['rgba(255, 255, 255, 0.24)', 'rgba(255, 255, 255, 0)']} style={styles.round} />
                       {label ? (
                         <Text allowFontScaling={false} style={styles.initial}>
                           {[...label][0]}
@@ -296,9 +296,10 @@ const useStyles = makeStyles((c) => {
       borderColor: glass.edge,
       boxShadow: 'inset 0px 2px 6px rgba(255, 255, 255, 0.18)',
     },
-    taken: { backgroundColor: c.accent },
+    // Dark glass with a gold rim in both modes, like the picture the friend gets.
+    taken: { backgroundColor: passInks.bg, borderColor: passInks.gold },
     round: { ...StyleSheet.absoluteFill, borderRadius: SEAT / 2 },
-    initial: { fontFamily: fonts.serifMedium, fontSize: 30, lineHeight: 38, color: c.onAccent },
+    initial: { fontFamily: fonts.serifMedium, fontSize: 30, lineHeight: 38, color: passInks.text },
     seatName: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 15, color: glass.soft },
     seatTaken: { fontFamily: fonts.semibold, color: c.text },
     rule: { height: 0, borderTopWidth: 1, borderStyle: 'dashed', borderColor: glass.rule },

@@ -91,7 +91,7 @@ export function glassPane(c: Palette) {
         soft: 'rgba(243, 245, 244, 0.72)',
         ink: '#F3F5F4',
         button: 'rgba(255, 255, 255, 0.22)',
-        gold: '#F0C25A',
+        gold: '#E9C987',
         rim: 'inset 0px 1px 0px rgba(255, 255, 255, 0.35)',
         shadow: '0px 18px 40px rgba(0, 0, 0, 0.45)',
       }
@@ -109,6 +109,16 @@ export function glassPane(c: Palette) {
         shadow: '0px 16px 36px rgba(13, 60, 52, 0.18)',
       };
 }
+
+/** The invite picture's inks. Fixed, like the story inks, because it goes to someone else's phone. */
+export const passInks = {
+  bg: '#070B0A',
+  text: '#F8F4EA',
+  soft: 'rgba(248, 244, 234, 0.74)',
+  gold: '#E9C987',
+  goldEdge: 'rgba(233, 201, 135, 0.55)',
+  glass: ['rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0.04)', 'rgba(255, 255, 255, 0.08)'] as const,
+};
 
 /** Tint behind a score numeral: the accent at a whisper, with a slightly stronger edge. */
 export function scoreTint(c: Palette) {

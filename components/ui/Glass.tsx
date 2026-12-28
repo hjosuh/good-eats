@@ -86,8 +86,7 @@ export function GlassButton({
 
 const LIGHTS: { source: ImageSourcePropType; x: number; y: number; size: number; drift: number }[] = [
   { source: require('@/assets/images/glow-teal.png'), x: 0.12, y: 0.2, size: 1.35, drift: 34 },
-  { source: require('@/assets/images/glow-butter.png'), x: 0.95, y: 0.3, size: 1.05, drift: -42 },
-  { source: require('@/assets/images/glow-tomato.png'), x: 0.72, y: 0.42, size: 0.8, drift: 26 },
+  { source: require('@/assets/images/glow-butter.png'), x: 0.95, y: 0.34, size: 0.95, drift: -42 },
   { source: require('@/assets/images/glow-teal.png'), x: 0.3, y: 0.76, size: 1.1, drift: -30 },
 ];
 
