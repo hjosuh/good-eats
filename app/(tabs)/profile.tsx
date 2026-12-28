@@ -10,6 +10,7 @@ import { Screen } from '@/components/ui/Screen';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { space, type } from '@/constants/theme';
+import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { ratedCount, helpfulLine, reviewerStats } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
@@ -45,7 +46,7 @@ export default function ProfileScreen() {
           .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
         if (!active) return;
         if (friends.error) {
-          setError(friends.error.message.toLowerCase());
+          setError(errorText(friends.error, 'could not load your foodies.'));
           setFriendCount((current) => (current === undefined ? null : current));
         } else {
           setError(null);

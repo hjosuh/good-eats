@@ -90,6 +90,12 @@ export function loadPlateMonth(userId: string, month: string): Promise<PostWithP
   return loadPlateRange(userId, month, nextMonth(month));
 }
 
+/** Whether a plate can no longer be seen: its owner deleted it, or stopped sharing with you. False when we can't tell. */
+export async function plateGone(postId: string): Promise<boolean> {
+  const { data, error } = await supabase.from('posts').select('id').eq('id', postId).maybeSingle();
+  return !error && !data;
+}
+
 export type PlateEdit = {
   caption: string | null;
   /** Left out to keep the dish as it is. */

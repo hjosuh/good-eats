@@ -50,6 +50,9 @@ export default function FindFriendsScreen() {
   // Sign-up asks who sent the invite: filled in from an opened invite link, or typed from the message it came in.
   const [handle, setHandle] = useState(() => (welcome ? (peekPendingInvite() ?? '') : ''));
   const [inviter, setInviter] = useState<{ handle: string; person: MiniProfile | null } | null>(null);
+  // A lookup that got no answer, which isn't the same as no one having that username.
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupTry, setLookupTry] = useState(0);
   const [acted, setActed] = useState(false);
   // The username an invite link gave, as opposed to one typed in. Opening someone's link is asking to add them, so
   // that request is sent without another tap.
@@ -66,10 +69,12 @@ export default function FindFriendsScreen() {
 
   const loadLinks = useCallback(async () => {
     if (!user) return;
-    const { data } = await supabase
+    const { data, error: failed } = await supabase
       .from('friendships')
       .select('requester_id, addressee_id, status')
       .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
+    // Keep what we knew: treating everyone as a stranger would ask people who are already foodies.
+    if (failed) return;
     const next = new Map<string, Link>();
     for (const row of (data ?? []) as { requester_id: string; addressee_id: string; status: string }[]) {
       const other = row.requester_id === user.id ? row.addressee_id : row.requester_id;
@@ -122,22 +127,25 @@ export default function FindFriendsScreen() {
 
   const wanted = welcome ? cleanUsername(handle) : null;
   useEffect(() => {
+    setLookupError(null);
     if (!user || !wanted) return;
     let alive = true;
     const timer = setTimeout(async () => {
-      const { data } = await supabase
+      const { data, error: failed } = await supabase
         .from('profiles')
         .select('id, username, display_name, avatar_url')
         .eq('username', wanted)
         .neq('id', user.id)
         .maybeSingle();
-      if (alive) setInviter({ handle: wanted, person: (data as MiniProfile | null) ?? null });
+      if (!alive) return;
+      if (failed) setLookupError(errorText(failed, 'could not look them up right now.'));
+      else setInviter({ handle: wanted, person: (data as MiniProfile | null) ?? null });
     }, 250);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, [user, wanted]);
+  }, [user, wanted, lookupTry]);
   const found = inviter && inviter.handle === wanted ? inviter : null;
   const invitedBy = found?.person && linked === found.handle ? found.person : null;
 
@@ -342,6 +350,19 @@ export default function FindFriendsScreen() {
             </Animated.View>
           ) : found ? (
             <Text style={styles.muted}>no foodie called @{found.handle} yet. check the spelling in your invite.</Text>
+          ) : lookupError ? (
+            <View style={styles.lookupFailed}>
+              <Text style={styles.muted}>{lookupError}</Text>
+              <Button
+                label="try again"
+                size="sm"
+                variant="secondary"
+                onPress={() => {
+                  if (!linksLoaded) loadLinks();
+                  setLookupTry((n) => n + 1);
+                }}
+              />
+            </View>
           ) : PasteButton && !wanted ? (
             <View style={styles.paste}>
               <Text style={[styles.muted, styles.pasteText]}>
@@ -403,6 +424,10 @@ const useStyles = makeStyles((c) => ({
   welcome: {
     gap: space.sm,
     paddingTop: space.xl,
+  },
+  lookupFailed: {
+    gap: space.sm,
+    alignItems: 'flex-start',
   },
   welcomeTitle: {
     ...type.display,

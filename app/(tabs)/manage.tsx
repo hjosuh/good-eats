@@ -41,6 +41,9 @@ export default function CircleScreen() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Profile[]>([]);
   const [searchedFor, setSearchedFor] = useState<string | null>(null);
+  // A search that got no answer. It isn't "no one by that name", and an opened invite waits for the retry.
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchTry, setSearchTry] = useState(0);
   const [rows, setRows] = useState<Row[]>([]);
   const [loaded, setLoaded] = useState(false);
   // Stays false when the first load fails, so someone with foodies isn't told their circle is empty.
@@ -63,10 +66,11 @@ export default function CircleScreen() {
     if (request !== loadRequest.current) return;
     setLoaded(true);
     if (loadError) {
-      setError(loadError.message.toLowerCase());
+      setError(errorText(loadError, 'could not load your circle.'));
       return;
     }
     setCircleKnown(true);
+    setError(null);
     const fresh: Row[] = ((data as Friendship[]) ?? []).map((f) => ({
       ...f,
       other: f.requester_id === user.id ? f.addressee : f.requester,
@@ -118,6 +122,7 @@ export default function CircleScreen() {
 
   useEffect(() => {
     if (!user) return;
+    setSearchError(null);
     if (term.length < 2) {
       setResults([]);
       setSearchedFor(null);
@@ -125,7 +130,7 @@ export default function CircleScreen() {
     }
     let active = true;
     const id = setTimeout(async () => {
-      const { data } = await supabase
+      const { data, error: failed } = await supabase
         .from('profiles')
         .select('*')
         .or(searchFilter(term))
@@ -133,6 +138,12 @@ export default function CircleScreen() {
         .not('username', 'like', 'eater\\_%')
         .limit(12);
       if (!active) return;
+      if (failed) {
+        setResults([]);
+        setSearchedFor(null);
+        setSearchError(errorText(failed, 'could not search right now.'));
+        return;
+      }
       setResults(data ?? []);
       setSearchedFor(term);
     }, 250);
@@ -140,9 +151,9 @@ export default function CircleScreen() {
       active = false;
       clearTimeout(id);
     };
-  }, [term, user]);
+  }, [term, user, searchTry]);
 
-  const searchPending = searching && searchedFor !== term;
+  const searchPending = searching && searchedFor !== term && !searchError;
   const incoming = rows.filter((r) => r.status === 'pending' && r.addressee_id === user?.id);
   const outgoing = rows.filter((r) => r.status === 'pending' && r.requester_id === user?.id);
   const foodies = rows.filter((r) => r.status === 'accepted');
@@ -183,15 +194,16 @@ export default function CircleScreen() {
     if (addError) {
       setRows((current) => current.filter((r) => r.id !== tempId));
       buzz.error();
-      setError(addError.message.toLowerCase());
+      setError(errorText(addError, 'could not send that request.'));
       return;
     }
     load();
   }
 
   // Once the search has found the foodie from the invite: add them, or accept if they already asked. Tried once.
-  const inviter = invitedBy && loaded && searchedFor === invitedBy ? results.find((p) => p.username === invitedBy) : null;
-  const inviterMissing = !!invitedBy && loaded && searchedFor === invitedBy && !inviter;
+  // Waits for your circle to load, so someone who already asked you is accepted rather than asked again.
+  const inviter = invitedBy && circleKnown && searchedFor === invitedBy ? results.find((p) => p.username === invitedBy) : null;
+  const inviterMissing = !!invitedBy && circleKnown && searchedFor === invitedBy && !inviter;
   useEffect(() => {
     if (inviterMissing) setInvitedBy(null);
     if (!inviter) return;
@@ -218,7 +230,7 @@ export default function CircleScreen() {
     if (acceptError) {
       setRows((current) => current.map((r) => (r.id === row.id ? row : r)));
       buzz.error();
-      setError(acceptError.message.toLowerCase());
+      setError(errorText(acceptError, 'could not accept that request.'));
       if (user) refreshRequests(user.id);
       return;
     }
@@ -239,7 +251,7 @@ export default function CircleScreen() {
     if (declineError) {
       setRows((current) => [...current, row]);
       buzz.error();
-      setError(declineError.message.toLowerCase());
+      setError(errorText(declineError, 'could not remove that request.'));
       if (user) refreshRequests(user.id);
       return;
     }
@@ -289,13 +301,17 @@ export default function CircleScreen() {
         autoCapitalize="none"
         autoCorrect={false}
         value={query}
-        onChangeText={setQuery}
+        onChangeText={(text) => {
+          setQuery(text);
+          // Typing something else drops the invite, so a later search for them doesn't add them by itself.
+          if (text !== invitedBy) setInvitedBy(null);
+        }}
         placeholder="find foodies"
         returnKeyType="search"
         leading={<Icon ios="magnifyingglass" md="search" color={colors.textMuted} size={16} />}
       />
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error && error !== searchError ? <Text style={styles.error}>{error}</Text> : null}
 
       {!searching && loaded ? (
         <InviteCard username={canInvite(ownUsername) ? ownUsername : null} noOneYet={noOneYet} />
@@ -304,7 +320,21 @@ export default function CircleScreen() {
       {searching ? (
         <Section label="results">
           {searchPending && results.length === 0 ? <PeopleSkeleton count={2} /> : null}
-          {!searchPending && results.length === 0 ? (
+          {searchError ? (
+            <View style={styles.searchFailed}>
+              <Text style={styles.muted}>{searchError}</Text>
+              <Button
+                label="try again"
+                size="sm"
+                variant="secondary"
+                onPress={() => {
+                  if (!circleKnown) load();
+                  setSearchTry((n) => n + 1);
+                }}
+              />
+            </View>
+          ) : null}
+          {!searchPending && !searchError && results.length === 0 ? (
             <Text style={styles.muted}>no foodies by that name</Text>
           ) : null}
           {results.map((p, i) => {
@@ -710,6 +740,10 @@ const useStyles = makeStyles((c) => ({
   status: {
     ...type.meta,
     color: c.textFaint,
+  },
+  searchFailed: {
+    gap: space.sm,
+    alignItems: 'flex-start',
   },
   muted: {
     ...type.body,
