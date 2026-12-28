@@ -286,6 +286,8 @@ function because friendships are only readable by the two people in them; anon c
 `20261209211418_pymk_rank_on_public_signals.sql` replaces that function so the fill-in order uses only public
 ratings and reviews, never posts. Ranking by recent posts would let anyone work out whether a non-foodie had
 posted.
+`20261228203000_suggest_reviewers_not_strangers.sql` stops filling in with strangers: it returns foodies of your
+foodies, or, when you share no one, people who have left public reviews (most first) with a `review_count`.
 
 `20261215010000_circle_requests_addressee_only.sql` (live) closes a hole where either side of a foodie request
 could update it: only the addressee can accept, and a trigger keeps the two ids fixed.

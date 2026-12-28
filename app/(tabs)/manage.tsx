@@ -3,6 +3,7 @@ import { Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { PlansSection } from '@/components/groups/PlansSection';
+import { InviteFriends, canInvite } from '@/components/InviteFriends';
 import { NudgeSheet } from '@/components/NudgeSheet';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -21,7 +22,7 @@ import { dropRequest, refreshRequests } from '@/lib/foodieRequests';
 import { buzz } from '@/lib/haptics';
 import { inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
 import { peopleYouMayKnow, removeFoodie, tasteMatches, type Suggestion } from '@/lib/recs';
-import { mutualLabel } from '@/lib/scores';
+import { mutualLabel, reviewsLabel } from '@/lib/scores';
 import { searchFilter } from '@/lib/search';
 import { supabase } from '@/lib/supabase';
 import type { Friendship, Profile } from '@/lib/types';
@@ -30,6 +31,7 @@ type Row = Friendship & { other?: Profile | null };
 type Someone = Pick<Profile, 'id' | 'username' | 'display_name' | 'avatar_url'>;
 
 const SUGGESTIONS = 12;
+const REVIEWERS_LABEL = 'people leaving reviews';
 
 export default function CircleScreen() {
   const styles = useStyles();
@@ -40,6 +42,8 @@ export default function CircleScreen() {
   const [searchedFor, setSearchedFor] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // Stays false when the first load fails, so someone with foodies isn't told their circle is empty.
+  const [circleKnown, setCircleKnown] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nudgeTarget, setNudgeTarget] = useState<Profile | null>(null);
   const [matches, setMatches] = useState<Map<string, number>>(new Map());
@@ -61,6 +65,7 @@ export default function CircleScreen() {
       setError(loadError.message.toLowerCase());
       return;
     }
+    setCircleKnown(true);
     const fresh: Row[] = ((data as Friendship[]) ?? []).map((f) => ({
       ...f,
       other: f.requester_id === user.id ? f.addressee : f.requester,
@@ -140,12 +145,15 @@ export default function CircleScreen() {
   const incoming = rows.filter((r) => r.status === 'pending' && r.addressee_id === user?.id);
   const outgoing = rows.filter((r) => r.status === 'pending' && r.requester_id === user?.id);
   const foodies = rows.filter((r) => r.status === 'accepted');
+  const noOneYet = circleKnown && !foodies.length && !incoming.length;
   const relation = (id: string) => rows.find((r) => r.other?.id === id);
   // Drop anyone who became a foodie or sent you a request since this loaded; keep ones you just asked.
   const suggested = (suggestions ?? []).filter((s) => {
     const rel = relation(s.id);
     return !rel || (rel.status === 'pending' && rel.requester_id === user?.id);
   });
+  const mayKnow = suggested.filter((s) => s.mutual_count > 0);
+  const reviewers = suggested.filter((s) => s.mutual_count === 0);
 
   async function add(target: Someone) {
     if (!user || relation(target.id) || adding.current.has(target.id)) return;
@@ -262,6 +270,16 @@ export default function CircleScreen() {
     );
   }
 
+  const suggestion = (s: Suggestion, i: number, note: string) => (
+    <Person key={s.id} profile={s} first={i === 0} note={note}>
+      {relation(s.id) ? (
+        <Text style={styles.status}>requested</Text>
+      ) : (
+        <Button label="add" size="sm" variant="secondary" onPress={() => add(s)} />
+      )}
+    </Person>
+  );
+
   return (
     <Screen scroll tabbed contentStyle={styles.content}>
       <Text style={styles.title}>circle</Text>
@@ -278,8 +296,8 @@ export default function CircleScreen() {
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      {!searching ? (
-        <InviteCard username={ownUsername && !ownUsername.startsWith('eater_') ? ownUsername : null} />
+      {!searching && loaded ? (
+        <InviteCard username={canInvite(ownUsername) ? ownUsername : null} noOneYet={noOneYet} />
       ) : null}
 
       {searching ? (
@@ -324,31 +342,33 @@ export default function CircleScreen() {
 
           {foodies.length ? <PlansSection /> : null}
 
-          <Section label={foodies.length ? `foodies · ${foodies.length}` : 'foodies'}>
-            {foodies.length === 0 ? <Text style={styles.muted}>find a foodie to add them</Text> : null}
-            {foodies.map((r, i) => (
-              <Person
-                key={r.id}
-                profile={r.other}
-                first={i === 0}
-                match={r.other ? matches.get(r.other.id) : undefined}
-              >
-                <View style={styles.actions}>
-                  <Button label="nudge" size="sm" variant="plain" onPress={() => setNudgeTarget(r.other ?? null)} />
-                  <PressableScale
-                    accessibilityRole="button"
-                    accessibilityLabel={`remove ${(r.other?.display_name || r.other?.username || 'foodie').toLowerCase()}`}
-                    hitSlop={8}
-                    pressedScale={0.88}
-                    onPress={() => remove(r)}
-                    style={styles.remove}
-                  >
-                    <Icon ios="person.badge.minus" md="person_remove" size={17} color={colors.textMuted} />
-                  </PressableScale>
-                </View>
-              </Person>
-            ))}
-          </Section>
+          {noOneYet ? null : (
+            <Section label={foodies.length ? `foodies · ${foodies.length}` : 'foodies'}>
+              {foodies.length === 0 ? <Text style={styles.muted}>find a foodie to add them</Text> : null}
+              {foodies.map((r, i) => (
+                <Person
+                  key={r.id}
+                  profile={r.other}
+                  first={i === 0}
+                  match={r.other ? matches.get(r.other.id) : undefined}
+                >
+                  <View style={styles.actions}>
+                    <Button label="nudge" size="sm" variant="plain" onPress={() => setNudgeTarget(r.other ?? null)} />
+                    <PressableScale
+                      accessibilityRole="button"
+                      accessibilityLabel={`remove ${(r.other?.display_name || r.other?.username || 'foodie').toLowerCase()}`}
+                      hitSlop={8}
+                      pressedScale={0.88}
+                      onPress={() => remove(r)}
+                      style={styles.remove}
+                    >
+                      <Icon ios="person.badge.minus" md="person_remove" size={17} color={colors.textMuted} />
+                    </PressableScale>
+                  </View>
+                </Person>
+              ))}
+            </Section>
+          )}
 
           {outgoing.length ? (
             <Section label="sent">
@@ -368,23 +388,23 @@ export default function CircleScreen() {
           ) : null}
 
           {suggestions === null ? (
-            <Section label="people you may know">
+            <Section label={foodies.length ? 'people you may know' : REVIEWERS_LABEL}>
               <PeopleSkeleton count={3} />
             </Section>
-          ) : suggested.length ? (
+          ) : null}
+
+          {mayKnow.length ? (
             <Section label="people you may know">
-              {suggested.map((s, i) => {
-                const mutual = mutualLabel(s.mutual_count, s.mutual_names);
-                return (
-                  <Person key={s.id} profile={s} first={i === 0} note={mutual || undefined}>
-                    {relation(s.id) ? (
-                      <Text style={styles.status}>requested</Text>
-                    ) : (
-                      <Button label="add" size="sm" variant="secondary" onPress={() => add(s)} />
-                    )}
-                  </Person>
-                );
-              })}
+              {mayKnow.map((s, i) => suggestion(s, i, mutualLabel(s.mutual_count, s.mutual_names)))}
+            </Section>
+          ) : null}
+
+          {reviewers.length ? (
+            <Section label={REVIEWERS_LABEL}>
+              <Text style={styles.sectionNote}>
+                like their taste? add them, and you’ll see each other’s plates once they accept.
+              </Text>
+              {reviewers.map((s, i) => suggestion(s, i, reviewsLabel(s.review_count)))}
             </Section>
           ) : null}
         </>
@@ -405,8 +425,11 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Invite by link (once you have a username) and, on phones, find friends from your contacts. */
-function InviteCard({ username }: { username: string | null }) {
+/**
+ * Invite by link (once you have a username) and, on phones, find friends from your contacts. With no one in your
+ * circle yet, the invite is the bigger "bring your table" card, because friends joining is what fills the app.
+ */
+function InviteCard({ username, noOneYet }: { username: string | null; noOneYet: boolean }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [copied, setCopied] = useState(false);
@@ -443,9 +466,11 @@ function InviteCard({ username }: { username: string | null }) {
 
   if (!username && !contacts) return null;
 
-  return (
-    <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.invite}>
-      {username ? (
+  const bigInvite = noOneYet && !!username;
+  const inviteRow = !!username && !bigInvite;
+  const rows = (
+    <View style={styles.invite}>
+      {inviteRow ? (
         <View style={styles.row}>
           <PressableScale
             accessibilityRole="button"
@@ -484,7 +509,7 @@ function InviteCard({ username }: { username: string | null }) {
             buzz.tick();
             router.push('/find-friends');
           }}
-          style={[styles.row, username ? styles.divider : null]}
+          style={[styles.row, inviteRow ? styles.divider : null]}
         >
           <View style={styles.inviteIcon}>
             <Icon ios="person.crop.circle.badge.plus" md="contacts" size={18} color={colors.accent} />
@@ -500,6 +525,13 @@ function InviteCard({ username }: { username: string | null }) {
           <Icon ios="chevron.right" md="chevron_right" size={15} color={colors.textFaint} />
         </PressableScale>
       ) : null}
+    </View>
+  );
+
+  return (
+    <Animated.View entering={FadeIn.duration(motion.enter)} style={styles.inviteWrap}>
+      {bigInvite ? <InviteFriends username={username} /> : null}
+      {inviteRow || contacts ? rows : null}
     </Animated.View>
   );
 }
@@ -599,6 +631,14 @@ const useStyles = makeStyles((c) => ({
     ...type.eyebrow,
     color: c.textMuted,
     paddingBottom: space.xs,
+  },
+  sectionNote: {
+    ...type.meta,
+    color: c.textMuted,
+    paddingBottom: space.xs,
+  },
+  inviteWrap: {
+    gap: space.md,
   },
   invite: {
     borderTopWidth: StyleSheet.hairlineWidth,
