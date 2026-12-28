@@ -550,7 +550,7 @@ Offline, or while `private.invite_site` is empty, the app sends `DOWNLOAD_PAGE` 
 build, change the APK link in `get/android/index.html` there. To put the personal links up, in this order:
 
 1. Merge `get/card/` in `hourzn/good-eats-policy` (the drawing code and fonts `invite-card` loads and checks).
-2. Apply `20261228230000_personal_invite_links.sql`, then deploy `invite-card` with `verify_jwt` off.
+2. Apply `20261228225943_personal_invite_links.sql`, then deploy `invite-card` with `verify_jwt` off.
 3. In `invite-page/`: `npx expo export -p web`, then `eas deploy --prod --environment production`. It uses this
    project's `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 4. Check a link by hand, then put the page's address in `private.invite_site` (see the migration). Links start going
