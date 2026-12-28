@@ -554,7 +554,7 @@ build, change the APK link in `get/android/index.html` there. To put the persona
 3. In `invite-page/`: `npx expo export -p web`, then `eas deploy --prod --environment production`. It uses this
    project's `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 4. Check a link by hand, then put the page's address in `private.invite_site` (see the migration). Links start going
-   out then. The app only accepts `*.expo.app` addresses (`PERSONAL_LINK` in `lib/invite.ts`).
+   out then. It is `https://good-eats.expo.app` now, so after changing the page only step 3 is needed. The app only accepts `*.expo.app` addresses (`PERSONAL_LINK` in `lib/invite.ts`).
 
 `textInvite` uses the system contact picker, which on iPhone needs no contacts
 permission; the picked name and number stay on the phone. Nobody can tell the app whether a text was really sent, so
