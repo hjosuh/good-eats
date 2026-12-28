@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { InviteTable } from '@/components/InviteTable';
 import { OnScreen } from '@/components/tutorial/motion';
 import { Scene, SCENE_HEIGHT } from '@/components/tutorial/Scenes';
 import { Button } from '@/components/ui/Button';
@@ -24,8 +25,10 @@ import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { gutter, maxContentWidth, motion, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
-import { homeRoute, inviteMessage } from '@/lib/invite';
+import { INVITE_GOAL, homeRoute } from '@/lib/invite';
+import { canTextContacts, shareInvite } from '@/lib/sendInvite';
 import { TUTORIAL_STEPS, tutorialSeenKey } from '@/lib/tutorial';
+import { useInvites } from '@/lib/useInvites';
 
 /**
  * A swipeable walkthrough of the whole app. The feed opens it once per account on this phone, and it's always in
@@ -46,6 +49,9 @@ export default function TutorialScreen() {
   const [tried, setTried] = useState<string[]>([]);
   /** Where a button or dot is taking us, so the pages it passes on the way don't play. */
   const target = useRef<number | null>(null);
+  const invites = useInvites(profile?.username);
+  const tableSet = invites.guests.length >= INVITE_GOAL;
+  const inviting = TUTORIAL_STEPS[page].art === 'invite';
   const last = TUTORIAL_STEPS.length - 1;
   // Short phones get smaller drawings, so the words stay on screen.
   const zoom = Math.min(1, Math.max(0.72, (height - insets.top - insets.bottom) / 740));
@@ -105,7 +111,7 @@ export default function TutorialScreen() {
   const invite = async () => {
     buzz.tick();
     try {
-      await Share.share({ message: inviteMessage(profile?.username) });
+      await shareInvite(profile?.username);
     } catch {
       buzz.error();
     }
@@ -147,16 +153,25 @@ export default function TutorialScreen() {
           >
             <View style={[styles.page, { width: column + gutter * 2 }]}>
               <View
-                style={[styles.art, { minHeight: SCENE_HEIGHT * zoom + (step.art === 'done' ? 0 : 34) }]}
+                style={[styles.art, { minHeight: SCENE_HEIGHT * zoom + (step.art === 'done' || step.art === 'invite' ? 0 : 34) }]}
               >
                 <Parallax x={x} index={i} width={width} zoom={zoom}>
                   {reached.includes(i) ? (
                     <OnScreen.Provider value={i === page}>
-                      <Scene
-                        kind={step.art}
-                        width={column}
-                        onTried={() => setTried((done) => (done.includes(step.art) ? done : [...done, step.art]))}
-                      />
+                      {step.art === 'invite' ? (
+                        <InviteTable
+                          guests={invites.guests}
+                          name={profile?.display_name || profile?.username || 'you'}
+                          photo={profile?.avatar_url}
+                          onSeat={canTextContacts ? invites.text : invites.share}
+                        />
+                      ) : (
+                        <Scene
+                          kind={step.art}
+                          width={column}
+                          onTried={() => setTried((done) => (done.includes(step.art) ? done : [...done, step.art]))}
+                        />
+                      )}
                     </OnScreen.Provider>
                   ) : null}
                 </Parallax>
@@ -174,9 +189,47 @@ export default function TutorialScreen() {
               </View>
               <Text style={styles.eyebrow}>{step.eyebrow}</Text>
               <Text style={styles.title} accessibilityRole="header">
-                {step.title}
+                {step.art === 'invite' && tableSet ? 'your table’s set' : step.title}
               </Text>
-              <Text style={styles.body}>{step.body}</Text>
+              <Text style={styles.body}>
+                {step.art === 'invite' && tableSet
+                  ? 'once they join and add you, you’ll see each other’s plates. room for more, too.'
+                  : step.body}
+              </Text>
+              {step.art === 'invite' ? (
+                <View style={styles.doneActions}>
+                  {canTextContacts ? (
+                    <Button
+                      label={invites.guests.length ? 'text another friend' : 'text a friend'}
+                      variant={tableSet ? 'secondary' : 'primary'}
+                      icon={
+                        <Icon ios="message.fill" md="chat" size={16} color={tableSet ? colors.text : colors.onAccent} />
+                      }
+                      disabled={invites.busy}
+                      onPress={invites.text}
+                    />
+                  ) : null}
+                  <Button
+                    label="share my link"
+                    variant={canTextContacts || tableSet ? 'secondary' : 'primary'}
+                    icon={
+                      <Icon
+                        ios="square.and.arrow.up"
+                        md="share"
+                        size={16}
+                        color={canTextContacts || tableSet ? colors.text : colors.onAccent}
+                      />
+                    }
+                    disabled={invites.busy}
+                    onPress={invites.share}
+                  />
+                  {invites.error ? (
+                    <Text accessibilityRole="alert" style={styles.error}>
+                      {invites.error}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
               {step.art === 'done' ? (
                 <View style={styles.doneActions}>
                   <Button
@@ -204,7 +257,12 @@ export default function TutorialScreen() {
           ))}
         </View>
         {page < last ? (
-          <Button label={page === 0 ? 'show me around' : 'next'} onPress={() => goTo(page + 1)} />
+          <Button
+            label={page === 0 ? 'show me around' : inviting && !invites.guests.length ? 'maybe later' : 'next'}
+            // Inviting is the thing to do on its page, until the table is set.
+            variant={inviting && !tableSet ? 'plain' : 'primary'}
+            onPress={() => goTo(page + 1)}
+          />
         ) : (
           <Button label="take me to the feed" variant="plain" size="sm" onPress={() => finish()} />
         )}
@@ -268,6 +326,7 @@ const useStyles = makeStyles((c) => ({
   title: { ...type.title, color: c.text },
   body: { ...type.body, color: c.textMuted },
   doneActions: { gap: space.sm, marginTop: space.lg },
+  error: { ...type.meta, color: c.danger, textAlign: 'center' },
   bottom: { paddingHorizontal: gutter, gap: space.lg, paddingTop: space.md },
   dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
   dot: { height: 6, borderRadius: 3, backgroundColor: c.accent },

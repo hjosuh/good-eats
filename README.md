@@ -405,11 +405,13 @@ Featured lists are set with the sparkle button in the header of a public list, b
   to take a vote back, or tap the other thumb to switch. You can't vote on your own review (you see its counts once
   someone has voted). Counts are public, who voted is not. Cards on one screen fetch their counts in one batched
   `review_votes_for` call (`lib/reviewVotes.ts`), votes show instantly and roll back if saving fails
-- Tutorial — a 9-page swipeable tour (`app/tutorial.tsx`, copy in `lib/tutorial.ts`) covering posting, post to
+- Tutorial — a 10-page swipeable tour (`app/tutorial.tsx`, copy in `lib/tutorial.ts`) covering posting, post to
   unlock, reactions, the circle, rating and review votes, recs and the profile. It opens by itself once per account
   on each phone (from the feed), from the feed's welcome tip, and any time from Settings → help → how to use good eats
   Each page is a small working drawing (`components/tutorial/`) that plays when you reach it and asks you to try it:
-  snap a plate, unlock a friend's, react, nudge, rate, save a spot, fill a calendar day. With reduced motion on, the
+  snap a plate, unlock a friend's, react, nudge, rate, save a spot, fill a calendar day. The page before the last asks
+  for 3 invites: **text a friend** picks a contact and opens a text to them, **share my link** opens the share sheet, and
+  each one fills a seat at a table (`components/InviteTable.tsx`). It can be passed with **maybe later**. With reduced motion on, the
   drawings skip their movement and the haptics that go with it
 - Haptics — one vocabulary in `lib/haptics.ts` (`buzz.soft`, `tick`, `tap`, `pop`, `knock`, `celebrate`…), with timed
   patterns in `lib/hapticPatterns.ts`. `Button` gives a soft touch when its handler has none. Settings → touch turns
@@ -531,11 +533,15 @@ stop in the background and pause other audio while playing; the speaker / mute b
 Settings → song previews) turns the sound on or off (it starts off), and the choice is remembered on the phone. Android uses media volume even when the ringer is silent or on vibrate. Some songs or regions have no preview.
 Builds made before `expo-audio` was added cannot play previews.
 
-**Invites** — "invite a foodie" on the Circle tab shares (or copies) `DOWNLOAD_PAGE` in `lib/invite.ts`, plus the
-username to add. The page (`get/index.html` in `hourzn/good-eats-policy`) gives each phone its own button: TestFlight for
-iPhone and the newest APK for Android until launch. After each Android build, change the APK link in
+**Invites** — every share button goes through `shareInvite` in `lib/sendInvite.ts`. iPhones send `APP_STORE_LINK` as a
+link, so the share sheet and Messages can show the app's card, with "add me: @username" in the text because that link can't
+carry a name. Android phones, and **copy link** on the Circle tab, send `DOWNLOAD_PAGE` (both in `lib/invite.ts`), which
+works on any phone. The page (`get/index.html` in `hourzn/good-eats-policy`) gives each phone its own button: the App
+Store for iPhone and the newest APK for Android until Google Play. After each Android build, change the APK link in
 `get/android/index.html` there. The app itself can't name Android or link to TestFlight, because App Review can reject it
-for that (guidelines 2.3.10 and 2.2). On launch day only the pages change. Links from older versions go through the
+for that (guidelines 2.3.10 and 2.2). `textInvite` uses the system contact picker, which on iPhone needs no contacts
+permission; the picked name and number stay on the phone. Nobody can tell the app whether a text was really sent, so
+coming back from Messages counts as an invite. Links from older versions go through the
 `invite` edge function (`verify_jwt` off), which opens the app on Android when it's installed and otherwise sends
 people to that page. `app/+native-intent.tsx` turns `goodeats://invite/<username>` into the Circle tab with that
 username searched, after sign-in and onboarding if needed.
@@ -545,7 +551,7 @@ friends step for someone new, on the Circle tab for someone signed in (and if th
 accepted). A typed username still needs the **add** tap. The invite outlives an install through the clipboard: the
 page copies the invite link when a download button is tapped, Android reads it once on the friends step
 (`readCopiedText` in `lib/clipboard.ts`, `inviteFromText` in `lib/invite.ts`), and iPhones show Apple's paste button
-there instead, because reading without a tap makes iOS ask "allow paste?". Neither phone gets an install referrer from
+there instead (it takes the link or a whole copied message), because reading without a tap makes iOS ask "allow paste?". Neither phone gets an install referrer from
 TestFlight or a sideloaded APK, so there is no fully silent way on iPhone; the page's "add @them" button stays as the
 fallback.
 

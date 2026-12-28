@@ -1,16 +1,14 @@
 import { useState } from 'react';
-import { Share, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { radii, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
-import { INVITE_GOAL, inviteMessage } from '@/lib/invite';
+import { INVITE_GOAL, canInvite } from '@/lib/invite';
+import { shareInvite } from '@/lib/sendInvite';
 
-/** A placeholder username (`eater_…`) isn't one to hand out, so those accounts aren't asked to invite yet. */
-export function canInvite(username: string | null | undefined): username is string {
-  return !!username && !username.startsWith('eater_');
-}
+export { canInvite };
 
 /**
  * Asks someone whose circle is empty to send their invite link to a few friends, so their feed isn't empty after
@@ -32,9 +30,7 @@ export function InviteFriends({
   async function share() {
     buzz.tick();
     try {
-      const result = await Share.share({ message: inviteMessage(username) });
-      // iPhone says when the sheet was closed without sending. Android can't tell, so it counts every time.
-      if (result.action === Share.dismissedAction) return;
+      if (!(await shareInvite(username))) return;
       const next = sent + 1;
       setSent(next);
       onSent?.(next);

@@ -1,5 +1,5 @@
 /** The "how good eats works" tour: one page per idea, in the order someone new needs them. */
-export type TutorialArt = 'welcome' | 'post' | 'unlock' | 'react' | 'circle' | 'rate' | 'recs' | 'you' | 'done';
+export type TutorialArt = 'welcome' | 'post' | 'unlock' | 'react' | 'circle' | 'rate' | 'recs' | 'you' | 'invite' | 'done';
 
 export type TutorialStep = {
   art: TutorialArt;
@@ -73,6 +73,12 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     body: 'your profile keeps every plate, a map of where you eat most and the spots you’ve rated. find this tour again in settings.',
     tryIt: 'try it: fill the empty day',
     tried: 'every meal counts',
+  },
+  {
+    art: 'invite',
+    eyebrow: 'bring your table',
+    title: 'invite 3 friends',
+    body: 'good eats is quiet until your people are here. text a few, or share your link anywhere.',
   },
   {
     art: 'done',
