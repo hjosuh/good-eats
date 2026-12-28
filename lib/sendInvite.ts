@@ -1,11 +1,39 @@
 import { AppState, Linking, Platform, Share } from 'react-native';
-import { APP_STORE_LINK, canInvite, inviteMessage, storeInviteMessage, storeInviteText, textMessageUrl } from '@/lib/invite';
-import { inviteCard } from '@/lib/inviteCard';
+import { canInvite, inviteToSend, textMessageUrl } from '@/lib/invite';
 import { pickContact } from '@/lib/pickContact';
+import { supabase } from '@/lib/supabase';
 
 const ios = Platform.OS === 'ios';
 
 export const canTextContacts = Platform.OS !== 'web';
+
+const LINK_MS = 2500;
+let known: { username: string; link: string } | null = null;
+
+/**
+ * This foodie's invite link. Its preview is a card with their photo, drawn by the server (invite-page/ and
+ * supabase/functions/invite-card). Offline or slow, the plain download page goes out instead: an invite never waits long.
+ */
+export async function myInvite(username: string | null | undefined): Promise<string> {
+  const from = canInvite(username) ? username : null;
+  if (!from) return inviteToSend(null, null);
+  if (known?.username === from) return known.link;
+  let personal: unknown = null;
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), LINK_MS);
+  try {
+    const { data, error } = await supabase.rpc('my_invite_link').abortSignal(giveUp.signal);
+    if (error) console.warn('Could not get your invite link:', error.message);
+    personal = data;
+  } catch (err) {
+    console.warn('Could not get your invite link:', err);
+  } finally {
+    clearTimeout(timer);
+  }
+  const link = inviteToSend(from, personal);
+  if (link === personal) known = { username: from, link };
+  return link;
+}
 
 /** Resolves once the person is back from another app, or soon after if they never left. */
 function whenBack(): Promise<void> {
@@ -27,20 +55,12 @@ function whenBack(): Promise<void> {
 }
 
 /**
- * Opens the share sheet with an invite, and says whether it went out. An iPhone sends a picture of the invite with the
- * App Store link written under it, or the link by itself when there's no picture. Other phones send the download page,
- * which works everywhere and brings its own picture.
+ * Opens the share sheet with an invite, and says whether it went out. Only the link is sent, with no words or picture
+ * beside it, because Messages gives each of those a bubble of its own.
  */
 export async function shareInvite(username: string | null | undefined): Promise<boolean> {
-  const from = canInvite(username) ? username : null;
-  const picture = ios ? await inviteCard(from) : null;
-  const result = await Share.share(
-    picture
-      ? { message: storeInviteMessage(from), url: picture }
-      : ios
-        ? { message: storeInviteText(from), url: APP_STORE_LINK }
-        : { message: inviteMessage(from) }
-  );
+  const link = await myInvite(username);
+  const result = await Share.share(ios ? { url: link } : { message: link });
   // iPhone says when the sheet was closed without sending. Android can't tell, so it counts every time.
   if (result.action === Share.dismissedAction) return false;
   if (Platform.OS === 'android') await whenBack();
@@ -58,8 +78,7 @@ export async function textInvite(username: string | null | undefined): Promise<T
   if (!contact) return { status: 'closed' };
   if (contact === 'denied') return { status: 'denied' };
   if (!contact.number) return { status: 'no-number', name: contact.name };
-  const from = canInvite(username) ? username : null;
-  await Linking.openURL(textMessageUrl(contact.number, ios ? storeInviteMessage(from) : inviteMessage(from), ios));
+  await Linking.openURL(textMessageUrl(contact.number, await myInvite(username), ios));
   await whenBack();
   return { status: 'opened', name: contact.name };
 }
