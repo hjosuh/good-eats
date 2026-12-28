@@ -65,12 +65,12 @@ export function inviteLink(username?: string | null): string {
 /** What gets shared: how to get the app and, with a username, who to add once inside. */
 export function inviteMessage(username?: string | null): string {
   const add = username ? `\nthen add me: @${username}` : '';
-  return `come eat with me on good eats 🍽️\n${inviteLink(username)}${add}`;
+  return `i saved you a seat on good eats 🍽️\n${inviteLink(username)}${add}`;
 }
 
 /** The words that go with `APP_STORE_LINK`. `inviteFromText` reads the username back out of them. */
 export function storeInviteText(username?: string | null): string {
-  return `come eat with me on good eats 🍽️${username ? `\nadd me: @${username}` : ''}`;
+  return `i saved you a seat on good eats 🍽️${username ? `\nadd me: @${username}` : ''}`;
 }
 
 /** An App Store invite as one text. The link goes last, on its own line, so Messages turns it into a card. */

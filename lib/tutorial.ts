@@ -76,9 +76,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
   {
     art: 'invite',
-    eyebrow: 'bring your table',
-    title: 'invite 3 friends',
-    body: 'good eats is quiet until your people are here. text a few, or share your link anywhere.',
+    eyebrow: 'your people only',
+    title: 'save 3 seats for friends',
+    body: 'good eats is for people you’d actually share a table with. pick who gets a seat at yours.',
   },
   {
     art: 'done',

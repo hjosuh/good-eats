@@ -62,7 +62,7 @@ test('invites carry the link to get the app and who to add, never a server addre
 test('invites give one link and name no app store, beta or phone, which App Review can reject', () => {
   assert.equal(
     inviteMessage('josh_1'),
-    'come eat with me on good eats 🍽️\n' +
+    'i saved you a seat on good eats 🍽️\n' +
       'https://hourzn.github.io/good-eats-policy/get/#josh_1\n' +
       'then add me: @josh_1'
   );
@@ -146,10 +146,10 @@ test('other copied text is never taken for an invite', () => {
 test('an iPhone invite carries the App Store link last, and who to add in words', () => {
   assert.equal(
     storeInviteMessage('josh_1'),
-    'come eat with me on good eats 🍽️\nadd me: @josh_1\nhttps://apps.apple.com/app/id6843276422'
+    'i saved you a seat on good eats 🍽️\nadd me: @josh_1\nhttps://apps.apple.com/app/id6843276422'
   );
   assert.equal(storeInviteText('josh_1').includes('http'), false);
-  assert.equal(storeInviteMessage(null), `come eat with me on good eats 🍽️\n${APP_STORE_LINK}`);
+  assert.equal(storeInviteMessage(null), `i saved you a seat on good eats 🍽️\n${APP_STORE_LINK}`);
 });
 
 test('who sent an App Store invite is read back from the copied message, with or without its link', () => {

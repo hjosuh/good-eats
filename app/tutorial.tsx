@@ -15,17 +15,18 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { InviteTable } from '@/components/InviteTable';
+import { InvitePass } from '@/components/InvitePass';
 import { OnScreen } from '@/components/tutorial/motion';
 import { Scene, SCENE_HEIGHT } from '@/components/tutorial/Scenes';
 import { Button } from '@/components/ui/Button';
+import { GlassButton, Glow } from '@/components/ui/Glass';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { gutter, maxContentWidth, motion, space, type } from '@/constants/theme';
+import { glassPane, gutter, maxContentWidth, motion, space, type } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
-import { INVITE_GOAL, homeRoute } from '@/lib/invite';
+import { INVITE_GOAL, canInvite, homeRoute } from '@/lib/invite';
 import { canTextContacts, shareInvite } from '@/lib/sendInvite';
 import { TUTORIAL_STEPS, tutorialSeenKey } from '@/lib/tutorial';
 import { useInvites } from '@/lib/useInvites';
@@ -119,8 +120,9 @@ export default function TutorialScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
+      <Lights x={x} width={width} on={inviting} warm={tableSet} />
       <View style={styles.top}>
-        <Text style={styles.count} accessibilityLabel={`page ${page + 1} of ${last + 1}`}>
+        <Text style={[styles.count, inviting && styles.onLight]} accessibilityLabel={`page ${page + 1} of ${last + 1}`}>
           {page + 1} / {last + 1}
         </Text>
         {page < last ? (
@@ -159,9 +161,11 @@ export default function TutorialScreen() {
                   {reached.includes(i) ? (
                     <OnScreen.Provider value={i === page}>
                       {step.art === 'invite' ? (
-                        <InviteTable
+                        <InvitePass
+                          width={Math.min(column / zoom, 350)}
                           guests={invites.guests}
                           name={profile?.display_name || profile?.username || 'you'}
+                          username={canInvite(profile?.username) ? profile.username : null}
                           photo={profile?.avatar_url}
                           onSeat={canTextContacts ? invites.text : invites.share}
                         />
@@ -191,7 +195,7 @@ export default function TutorialScreen() {
               <Text style={styles.title} accessibilityRole="header">
                 {step.art === 'invite' && tableSet ? 'your table’s set' : step.title}
               </Text>
-              <Text style={styles.body}>
+              <Text style={[styles.body, step.art === 'invite' && styles.onLight]}>
                 {step.art === 'invite' && tableSet
                   ? 'once they join and add you, you’ll see each other’s plates. room for more, too.'
                   : step.body}
@@ -199,27 +203,20 @@ export default function TutorialScreen() {
               {step.art === 'invite' ? (
                 <View style={styles.doneActions}>
                   {canTextContacts ? (
-                    <Button
-                      label={invites.guests.length ? 'text another friend' : 'text a friend'}
-                      variant={tableSet ? 'secondary' : 'primary'}
-                      icon={
-                        <Icon ios="message.fill" md="chat" size={16} color={tableSet ? colors.text : colors.onAccent} />
-                      }
+                    <GlassButton
+                      label={invites.guests.length ? 'pick another friend' : 'pick a friend'}
+                      ios="person.crop.circle.badge.plus"
+                      md="person_add"
+                      strong={!tableSet}
                       disabled={invites.busy}
                       onPress={invites.text}
                     />
                   ) : null}
-                  <Button
+                  <GlassButton
                     label="share my link"
-                    variant={canTextContacts || tableSet ? 'secondary' : 'primary'}
-                    icon={
-                      <Icon
-                        ios="square.and.arrow.up"
-                        md="share"
-                        size={16}
-                        color={canTextContacts || tableSet ? colors.text : colors.onAccent}
-                      />
-                    }
+                    ios="square.and.arrow.up"
+                    md="share"
+                    strong={!canTextContacts && !tableSet}
                     disabled={invites.busy}
                     onPress={invites.share}
                   />
@@ -285,6 +282,21 @@ function Dot({ x, index, width, onPress }: { x: SharedValue<number>; index: numb
   );
 }
 
+const INVITE_PAGE = TUTORIAL_STEPS.findIndex((step) => step.art === 'invite');
+
+/** Colored light behind the invite page, for its glass to sit on. It comes up as the page does. */
+function Lights({ x, width, on, warm }: { x: SharedValue<number>; width: number; on: boolean; warm: boolean }) {
+  const styles = useStyles();
+  const style = useAnimatedStyle(() => ({
+    opacity: interpolate(Math.abs(x.value / width - INVITE_PAGE), [0, 0.9], [1, 0], Extrapolation.CLAMP),
+  }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.lights, style]}>
+      <Glow on={on} warm={warm} />
+    </Animated.View>
+  );
+}
+
 /** The drawing drifts a little slower than the page, and settles in as it arrives. */
 function Parallax({ x, index, width, zoom, children }: { x: SharedValue<number>; index: number; width: number; zoom: number; children: ReactNode }) {
   const styles = useStyles();
@@ -303,6 +315,7 @@ function Parallax({ x, index, width, zoom, children }: { x: SharedValue<number>;
 
 const useStyles = makeStyles((c) => ({
   root: { flex: 1, backgroundColor: c.bg },
+  lights: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden' },
   top: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -325,6 +338,7 @@ const useStyles = makeStyles((c) => ({
   eyebrow: { ...type.eyebrow, color: c.accent },
   title: { ...type.title, color: c.text },
   body: { ...type.body, color: c.textMuted },
+  onLight: { color: glassPane(c).soft },
   doneActions: { gap: space.sm, marginTop: space.lg },
   error: { ...type.meta, color: c.danger, textAlign: 'center' },
   bottom: { paddingHorizontal: gutter, gap: space.lg, paddingTop: space.md },

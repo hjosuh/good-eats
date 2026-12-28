@@ -410,8 +410,10 @@ Featured lists are set with the sparkle button in the header of a public list, b
   on each phone (from the feed), from the feed's welcome tip, and any time from Settings → help → how to use good eats
   Each page is a small working drawing (`components/tutorial/`) that plays when you reach it and asks you to try it:
   snap a plate, unlock a friend's, react, nudge, rate, save a spot, fill a calendar day. The page before the last asks
-  for 3 invites: **text a friend** picks a contact and opens a text to them, **share my link** opens the share sheet, and
-  each one fills a seat at a table (`components/InviteTable.tsx`). It can be passed with **maybe later**. With reduced motion on, the
+  for 3 invites: **pick a friend** picks a contact and opens a text to them, **share my link** opens the share sheet, and
+  each one fills a seat on a glass pass (`components/InvitePass.tsx`). It can be passed with **maybe later**.
+  The glass is drawn from gradients over colored light, so it looks the same on every phone; the buttons
+  (`components/ui/Glass.tsx`) use Apple's own glass on iOS 26. With reduced motion on, the
   drawings skip their movement and the haptics that go with it
 - Haptics — one vocabulary in `lib/haptics.ts` (`buzz.soft`, `tick`, `tap`, `pop`, `knock`, `celebrate`…), with timed
   patterns in `lib/hapticPatterns.ts`. `Button` gives a soft touch when its handler has none. Settings → touch turns

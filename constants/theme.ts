@@ -76,6 +76,40 @@ export function photoControl(c: Palette) {
     : { fill: 'rgba(255, 255, 255, 0.66)', edge: 'rgba(13, 20, 18, 0.08)', icon: 'rgba(13, 20, 18, 0.66)' };
 }
 
+/**
+ * A pane of glass over colored light: what fills it, the light along its edges, words that stay readable over any of
+ * the colors, and gold for something finished. A button needs its own edge, because it can sit where there's no light.
+ */
+export function glassPane(c: Palette) {
+  return c.scheme === 'dark'
+    ? {
+        fill: ['rgba(255, 255, 255, 0.17)', 'rgba(255, 255, 255, 0.05)', 'rgba(255, 255, 255, 0.09)'] as const,
+        edge: 'rgba(255, 255, 255, 0.22)',
+        shine: 'rgba(255, 255, 255, 0.28)',
+        well: 'rgba(255, 255, 255, 0.08)',
+        rule: 'rgba(255, 255, 255, 0.2)',
+        soft: 'rgba(243, 245, 244, 0.72)',
+        ink: '#F3F5F4',
+        button: 'rgba(255, 255, 255, 0.22)',
+        gold: '#F0C25A',
+        rim: 'inset 0px 1px 0px rgba(255, 255, 255, 0.35)',
+        shadow: '0px 18px 40px rgba(0, 0, 0, 0.45)',
+      }
+    : {
+        fill: ['rgba(255, 255, 255, 0.78)', 'rgba(255, 255, 255, 0.42)', 'rgba(255, 255, 255, 0.6)'] as const,
+        edge: 'rgba(255, 255, 255, 0.95)',
+        shine: 'rgba(255, 255, 255, 0.85)',
+        well: 'rgba(255, 255, 255, 0.5)',
+        rule: 'rgba(13, 20, 18, 0.16)',
+        soft: 'rgba(13, 20, 18, 0.7)',
+        ink: '#0B5F54',
+        button: 'rgba(13, 20, 18, 0.14)',
+        gold: '#7A5410',
+        rim: 'inset 0px 1px 0px rgba(255, 255, 255, 1)',
+        shadow: '0px 16px 36px rgba(13, 60, 52, 0.18)',
+      };
+}
+
 /** Tint behind a score numeral: the accent at a whisper, with a slightly stronger edge. */
 export function scoreTint(c: Palette) {
   return c.scheme === 'dark'
