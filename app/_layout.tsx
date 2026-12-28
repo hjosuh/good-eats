@@ -37,7 +37,6 @@ import { PushBridge } from '@/components/PushBridge';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { SongPreviewProvider } from '@/contexts/SongPreviewContext';
 import { useUpdateOnReturn } from '@/lib/appUpdates';
-import { InviteCardHost } from '@/components/InviteCardHost';
 import { homeRoute } from '@/lib/invite';
 import { startInviteStore } from '@/lib/inviteStore';
 import { reportError, setReportingUser, withCrashReporting } from '@/lib/monitoring';
@@ -185,7 +184,6 @@ function ThemedApp() {
     <NavThemeProvider value={navTheme}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <AuthGate>
-        <InviteCardHost />
         <Stack
           screenOptions={{
             headerShown: false,

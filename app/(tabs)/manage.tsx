@@ -20,8 +20,8 @@ import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { dropRequest, refreshRequests } from '@/lib/foodieRequests';
 import { buzz } from '@/lib/haptics';
-import { shareInvite } from '@/lib/sendInvite';
-import { inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
+import { myInvite, shareInvite } from '@/lib/sendInvite';
+import { onPendingInvite, takePendingInvite } from '@/lib/invite';
 import { peopleYouMayKnow, removeFoodie, tasteMatches, type Suggestion } from '@/lib/recs';
 import { mutualLabel, reviewsLabel } from '@/lib/scores';
 import { searchFilter } from '@/lib/search';
@@ -485,7 +485,7 @@ function InviteCard({ username, noOneYet }: { username: string | null; noOneYet:
   }
 
   async function copy() {
-    if (!(await copyText(inviteMessage(username)))) {
+    if (!(await copyText(await myInvite(username)))) {
       share();
       return;
     }

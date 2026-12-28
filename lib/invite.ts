@@ -8,9 +8,6 @@ const INVITE_PATH = /^(?:[a-z][a-z0-9+.-]*:)?\/*invite(?:\/([^/?#]*))?\/?(?:[?#]
  */
 export const DOWNLOAD_PAGE = 'https://hourzn.github.io/good-eats-policy/get/';
 
-/** Good Eats on the App Store. What iPhones send, because Messages shows it as a card with the icon and a get button. */
-export const APP_STORE_LINK = 'https://apps.apple.com/app/id6843276422';
-
 /** True for `goodeats://invite/<username>` (and the bare `/invite/<username>` path). */
 export function isInviteUrl(url: string): boolean {
   return INVITE_PATH.test(url.trim());
@@ -30,11 +27,14 @@ export function inviteFromUrl(url: string): string | null {
   return USERNAME.test(username) ? username : null;
 }
 
-// An invite as it can sit on a clipboard: the link the download page copies, the app link, or a whole invite message.
+// An invite as it can sit on a clipboard: the link the download page copies, or the app link.
 const INVITE_IN_TEXT =
   /(?:https:\/\/hourzn\.github\.io\/good-eats-policy\/get\/(?:android\/)?#|goodeats:\/\/invite\/)@?([a-z0-9_]{3,24})(?![a-z0-9_])/i;
 
-// An App Store link can't carry a name, so those invites say it in words (`storeInviteText`).
+// Someone's personal link (`my_invite_link` in the database): the invite page, then `<username>-<code>`.
+const PERSONAL_LINK = /https:\/\/[a-z0-9-]+\.expo\.app\/([a-z0-9_]{3,24})-[0-9a-f]{12}(?![a-z0-9_-])/i;
+
+// Build 34 of 1.0.1 sent the App Store link, which can't carry a name, and said it in words instead.
 const INVITE_IN_WORDS = /good eats[\s\S]{0,40}?add me: @([a-z0-9_]{3,24})(?![a-z0-9_])/i;
 
 /**
@@ -43,7 +43,7 @@ const INVITE_IN_WORDS = /good eats[\s\S]{0,40}?add me: @([a-z0-9_]{3,24})(?![a-z
  */
 export function inviteFromText(text: string | null | undefined): string | null {
   if (!text || text.length > 2000) return null;
-  const match = INVITE_IN_TEXT.exec(text) ?? INVITE_IN_WORDS.exec(text);
+  const match = INVITE_IN_TEXT.exec(text) ?? PERSONAL_LINK.exec(text) ?? INVITE_IN_WORDS.exec(text);
   return match ? match[1].toLowerCase() : null;
 }
 
@@ -62,20 +62,16 @@ export function inviteLink(username?: string | null): string {
   return clean ? `${DOWNLOAD_PAGE}#${clean}` : DOWNLOAD_PAGE;
 }
 
-/** What gets shared: how to get the app and, with a username, who to add once inside. */
-export function inviteMessage(username?: string | null): string {
-  const add = username ? `\nthen add me: @${username}` : '';
-  return `i saved you a seat on good eats 🍽️\n${inviteLink(username)}${add}`;
-}
-
-/** The words that go with `APP_STORE_LINK`. `inviteFromText` reads the username back out of them. */
-export function storeInviteText(username?: string | null): string {
-  return `i saved you a seat on good eats 🍽️${username ? `\nadd me: @${username}` : ''}`;
-}
-
-/** An App Store invite as one text. The link goes last, on its own line, so Messages turns it into a card. */
-export function storeInviteMessage(username?: string | null): string {
-  return `${storeInviteText(username)}\n${APP_STORE_LINK}`;
+/**
+ * What an invite sends: a link and nothing else, so it arrives as one bubble with the preview as the card. `personal`
+ * is what the server answered. Anything but this foodie's own link means the plain download page goes out instead.
+ */
+export function inviteToSend(username: string | null, personal: unknown): string {
+  if (username && typeof personal === 'string') {
+    const match = PERSONAL_LINK.exec(personal);
+    if (match && match[0] === personal && match[1] === cleanUsername(username)) return personal;
+  }
+  return inviteLink(username);
 }
 
 /** Opens a new text to `number` with `body` already written. The two phones disagree on what comes before the body. */

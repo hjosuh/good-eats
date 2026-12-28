@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  APP_STORE_LINK,
   DOWNLOAD_PAGE,
   canInvite,
   cleanUsername,
@@ -9,7 +8,7 @@ import {
   inviteLink,
   inviteFromText,
   inviteFromUrl,
-  inviteMessage,
+  inviteToSend,
   isInviteUrl,
   keepInvitesWith,
   onPendingInvite,
@@ -17,8 +16,6 @@ import {
   readSavedInvite,
   restorePendingInvite,
   setPendingInvite,
-  storeInviteMessage,
-  storeInviteText,
   takePendingInvite,
   textMessageUrl,
 } from '../lib/invite.ts';
@@ -51,21 +48,18 @@ test('a pending invite lands sign-in on the circle once, then home is the feed a
   takePendingInvite();
 });
 
-test('invites carry the link to get the app and who to add, never a server address', () => {
-  const message = inviteMessage('josh_1');
-  assert.ok(message.includes(DOWNLOAD_PAGE));
-  assert.match(message, /add me: @josh_1/);
-  assert.doesNotMatch(message, /supabase/);
-  assert.doesNotMatch(inviteMessage(null), /@/);
+const PERSONAL = 'https://good-eats.expo.app/josh_1-0a1b2c3d4e5f';
+
+test('an invite is one link and nothing else, so it lands as one bubble', () => {
+  assert.equal(inviteToSend('josh_1', PERSONAL), PERSONAL);
+  assert.equal(inviteToSend('Josh_1', PERSONAL), PERSONAL);
 });
 
-test('invites give one link and name no app store, beta or phone, which App Review can reject', () => {
-  assert.equal(
-    inviteMessage('josh_1'),
-    'i saved you a seat on good eats 🍽️\n' +
-      'https://hourzn.github.io/good-eats-policy/get/#josh_1\n' +
-      'then add me: @josh_1'
-  );
+test('without a personal link the download page goes out instead', () => {
+  for (const answer of [null, undefined, '', 7, 'nope', 'https://evil.example/josh_1-0a1b2c3d4e5f', `${PERSONAL} hi`, `hi ${PERSONAL}`, PERSONAL.replace('josh_1', 'maya')]) {
+    assert.equal(inviteToSend('josh_1', answer), `${DOWNLOAD_PAGE}#josh_1`);
+  }
+  assert.equal(inviteToSend(null, PERSONAL), DOWNLOAD_PAGE);
 });
 
 test('the invite link says who sent it after the #, where the web host never sees it', () => {
@@ -75,7 +69,6 @@ test('the invite link says who sent it after the #, where the web host never see
   for (const bad of [null, undefined, '', 'jo', 'josh 1', 'josh/../x', '<script>']) {
     assert.equal(inviteLink(bad), DOWNLOAD_PAGE);
   }
-  assert.equal(inviteMessage(null).split('\n')[1], DOWNLOAD_PAGE);
 });
 
 test('a typed username is tidied, and anything that could not be one is refused', () => {
@@ -127,7 +120,8 @@ test('an invite is found in copied text, whether it is the link, the app link or
   assert.equal(inviteFromText(`${DOWNLOAD_PAGE}#Maya_2`), 'maya_2');
   assert.equal(inviteFromText(`${DOWNLOAD_PAGE}android/#maya_2`), 'maya_2');
   assert.equal(inviteFromText('goodeats://invite/maya_2'), 'maya_2');
-  assert.equal(inviteFromText(inviteMessage('josh_1')), 'josh_1');
+  assert.equal(inviteFromText(PERSONAL), 'josh_1');
+  assert.equal(inviteFromText(`join me ${PERSONAL}\nok?`), 'josh_1');
   assert.equal(inviteFromText(inviteLink('josh_1')), 'josh_1');
 });
 
@@ -140,28 +134,20 @@ test('other copied text is never taken for an invite', () => {
   assert.equal(inviteFromText(`${DOWNLOAD_PAGE}#${'a'.repeat(25)}`), null);
   assert.equal(inviteFromText('https://example.com/good-eats-policy/get/#maya_2'), null);
   assert.equal(inviteFromText('my password is hunter2 https://bank.example/#maya_2'), null);
+  assert.equal(inviteFromText('https://medium.com/hello-1a2b3c4d5e6f'), null);
+  assert.equal(inviteFromText(`${PERSONAL}-more`), null);
   assert.equal(inviteFromText(`${DOWNLOAD_PAGE}#maya_2`.padEnd(2001, ' ')), null);
 });
 
-test('an iPhone invite carries the App Store link last, and who to add in words', () => {
-  assert.equal(
-    storeInviteMessage('josh_1'),
-    'i saved you a seat on good eats 🍽️\nadd me: @josh_1\nhttps://apps.apple.com/app/id6843276422'
-  );
-  assert.equal(storeInviteText('josh_1').includes('http'), false);
-  assert.equal(storeInviteMessage(null), `i saved you a seat on good eats 🍽️\n${APP_STORE_LINK}`);
-});
-
-test('who sent an App Store invite is read back from the copied message, with or without its link', () => {
-  assert.equal(inviteFromText(storeInviteMessage('josh_1')), 'josh_1');
-  assert.equal(inviteFromText(storeInviteText('josh_1')), 'josh_1');
-  assert.equal(inviteFromText(storeInviteMessage(null)), null);
+test('who sent an invite is still read from the words the first 1.0.1 test build sent', () => {
+  const sent = 'i saved you a seat on good eats 🍽️\nadd me: @josh_1\nhttps://apps.apple.com/app/id6843276422';
+  assert.equal(inviteFromText(sent), 'josh_1');
   assert.equal(inviteFromText('add me: @josh_1'), null);
   assert.equal(inviteFromText(`good eats add me: @${'a'.repeat(25)}`), null);
 });
 
 test('a text to a contact opens with the number tidied and the whole invite written', () => {
-  const body = storeInviteMessage('josh_1');
+  const body = PERSONAL;
   const url = textMessageUrl('+1 (617) 555-0100', body, true);
   assert.ok(url.startsWith('sms:+16175550100&body='));
   assert.equal(decodeURIComponent(url.split('body=')[1]), body);

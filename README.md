@@ -537,13 +537,26 @@ stop in the background and pause other audio while playing; the speaker / mute b
 Settings → song previews) turns the sound on or off (it starts off), and the choice is remembered on the phone. Android uses media volume even when the ringer is silent or on vibrate. Some songs or regions have no preview.
 Builds made before `expo-audio` was added cannot play previews.
 
-**Invites** — every share button goes through `shareInvite` in `lib/sendInvite.ts`. iPhones send a picture
-of the invite (`components/InviteCardHost.tsx`, drawn under the app's screens and captured) and `APP_STORE_LINK`, with "add me: @username" in the text because that link can't
-carry a name. Android phones, and **copy link** on the Circle tab, send `DOWNLOAD_PAGE` (both in `lib/invite.ts`), which
-works on any phone. The page (`get/index.html` in `hourzn/good-eats-policy`) gives each phone its own button: the App
-Store for iPhone and the newest APK for Android until Google Play. After each Android build, change the APK link in
-`get/android/index.html` there. The app itself can't name Android or link to TestFlight, because App Review can reject it
-for that (guidelines 2.3.10 and 2.2). `textInvite` uses the system contact picker, which on iPhone needs no contacts
+**Invites** — every share button goes through `shareInvite` in `lib/sendInvite.ts`, and an invite is a link with nothing
+beside it, because Messages gives words and pictures bubbles of their own. The link is the foodie's personal one,
+`https://<site>/<username>-<code>`, from the `my_invite_link` database function. Its page (`invite-page/`, on Expo
+Hosting) carries the preview tags, and the preview's picture is drawn by the `invite-card` edge function: their
+pop-out photo, "saved you a seat" and a drawn button. Both ask `invite_from_code`, which gives a username and photo to
+whoever has the code and nothing without one. The page sends iPhones to the App Store and Android phones to the
+download, so the app itself never names Android or links to TestFlight (App Review guidelines 2.3.10 and 2.2).
+
+Offline, or while `private.invite_site` is empty, the app sends `DOWNLOAD_PAGE` (`get/index.html` in
+`hourzn/good-eats-policy`) with `#username` instead, which is also one bubble with a plain picture. After each Android
+build, change the APK link in `get/android/index.html` there. To put the personal links up, in this order:
+
+1. Merge `get/card/` in `hourzn/good-eats-policy` (the drawing code and fonts `invite-card` loads and checks).
+2. Apply `20261228230000_personal_invite_links.sql`, then deploy `invite-card` with `verify_jwt` off.
+3. In `invite-page/`: `npx expo export -p web`, then `eas deploy --prod --environment production`. It uses this
+   project's `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
+4. Check a link by hand, then put the page's address in `private.invite_site` (see the migration). Links start going
+   out then. The app only accepts `*.expo.app` addresses (`PERSONAL_LINK` in `lib/invite.ts`).
+
+`textInvite` uses the system contact picker, which on iPhone needs no contacts
 permission; the picked name and number stay on the phone. Nobody can tell the app whether a text was really sent, so
 coming back from Messages counts as an invite. Links from older versions go through the
 `invite` edge function (`verify_jwt` off), which opens the app on Android when it's installed and otherwise sends
@@ -607,7 +620,8 @@ lib/                 supabase client (+ sessionFetch: refreshes a lost session i
                      plates (edit/delete), plateQueue + retry + draftFiles (offline posting queue), activity,
                      mentions, contacts + phoneNumbers, foodMap, recap (wrapped's numbers and slide order), wrapped (loads them), useStorySong, shareView, search, monitoring (Sentry)
 supabase/migrations/ schema, RLS, push triggers, nudges
-supabase/functions/  invite (public redirect for invite links), delete-account, send-sms
+supabase/functions/  invite (public redirect for old invite links), invite-card (preview pictures), delete-account, send-sms
+invite-page/         the web page behind personal invite links (its own small Expo web project)
 modules/place-search/ local Expo module: Apple Maps place search, area spots and Apple's place card on iPhone (Swift, MapKit)
 ```
 
