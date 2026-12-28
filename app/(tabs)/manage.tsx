@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, Share, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { PlansSection } from '@/components/groups/PlansSection';
@@ -20,6 +20,7 @@ import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { dropRequest, refreshRequests } from '@/lib/foodieRequests';
 import { buzz } from '@/lib/haptics';
+import { shareInvite } from '@/lib/sendInvite';
 import { inviteMessage, onPendingInvite, takePendingInvite } from '@/lib/invite';
 import { peopleYouMayKnow, removeFoodie, tasteMatches, type Suggestion } from '@/lib/recs';
 import { mutualLabel, reviewsLabel } from '@/lib/scores';
@@ -447,7 +448,7 @@ function InviteCard({ username, noOneYet }: { username: string | null; noOneYet:
     if (!username) return;
     buzz.tick();
     try {
-      await Share.share({ message: inviteMessage(username) });
+      await shareInvite(username);
     } catch {
       buzz.error();
     }

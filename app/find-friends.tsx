@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Share, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Card, EmptyNote, ErrorLine, Section, StackHeader } from '@/components/recs/kit';
@@ -24,12 +24,12 @@ import {
   cleanUsername,
   homeRoute,
   inviteFromText,
-  inviteMessage,
   peekPendingInvite,
   setPendingInvite,
   setWelcoming,
   takePendingInvite,
 } from '@/lib/invite';
+import { shareInvite } from '@/lib/sendInvite';
 import { requestFoodie, type MiniProfile } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
 
@@ -109,7 +109,7 @@ export default function FindFriendsScreen() {
     const fromLink = inviteFromText(text);
     const username = fromLink ?? cleanUsername(text);
     if (!username || username === ownUsername) {
-      setPasteNote('that isn’t a good eats invite. copy the link from your invite and try again.');
+      setPasteNote('that isn’t a good eats invite. copy the message your friend sent and try again.');
       return;
     }
     buzz.tick();
@@ -144,7 +144,7 @@ export default function FindFriendsScreen() {
   async function invite() {
     buzz.tick();
     try {
-      await Share.share({ message: inviteMessage(profile?.username) });
+      await shareInvite(profile?.username);
     } catch {
       buzz.error();
     }
@@ -345,7 +345,7 @@ export default function FindFriendsScreen() {
           ) : PasteButton && !wanted ? (
             <View style={styles.paste}>
               <Text style={[styles.muted, styles.pasteText]}>
-                {pasteNote ?? 'came from an invite link? paste it and we’ll find who sent it.'}
+                {pasteNote ?? 'got an invite? copy the message, paste it here and we’ll find who sent it.'}
               </Text>
               <PasteButton
                 acceptedContentTypes={['plain-text', 'url']}

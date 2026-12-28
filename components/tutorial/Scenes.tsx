@@ -23,6 +23,9 @@ import type { TutorialArt } from '@/lib/tutorial';
 /** Every drawing fits this height, so the words under it never jump from page to page. */
 export const SCENE_HEIGHT = 256;
 
+/** The invite page draws its own table (components/InviteTable.tsx), because it fills with real invites. */
+type SceneArt = Exclude<TutorialArt, 'invite'>;
+
 type SceneProps = {
   width: number;
   /** Called once the person has done the thing the page asks them to try. */
@@ -33,7 +36,7 @@ type SceneProps = {
  * Small working drawings of each screen, built from the app's own colors and type so they match light and dark mode.
  * Each one plays as it mounts, and answers when it's touched.
  */
-export function Scene({ kind, ...props }: SceneProps & { kind: TutorialArt }) {
+export function Scene({ kind, ...props }: SceneProps & { kind: SceneArt }) {
   const Body = SCENES[kind];
   return <Body {...props} />;
 }
@@ -563,7 +566,7 @@ function Done() {
   );
 }
 
-const SCENES: Record<TutorialArt, (props: SceneProps) => ReactNode> = {
+const SCENES: Record<SceneArt, (props: SceneProps) => ReactNode> = {
   welcome: Welcome,
   post: Post,
   unlock: Unlock,
