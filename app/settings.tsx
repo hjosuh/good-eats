@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, Share, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
@@ -21,7 +21,7 @@ import { versionLine } from '@/lib/appVersion';
 import { AuthCancelled, deleteAccount } from '@/lib/auth';
 import { SUPPORT_EMAIL, errorText } from '@/lib/copy';
 import { buzz, hapticsSupported, useHapticsSetting } from '@/lib/haptics';
-import { inviteMessage } from '@/lib/invite';
+import { shareInvite } from '@/lib/sendInvite';
 import { PRIVACY_URL, TERMS_URL, openLegal } from '@/lib/legal';
 import { isAppAdmin } from '@/lib/recs';
 import { blockedFoodies, unblockFoodie } from '@/lib/safety';
@@ -322,9 +322,7 @@ export default function SettingsScreen() {
         <ActionRow
           label="invite friends"
           icon={['square.and.arrow.up', 'share']}
-          onPress={() =>
-            Share.share({ message: inviteMessage(profile?.username) }).catch(() => buzz.error())
-          }
+          onPress={() => shareInvite(profile?.username).catch(() => buzz.error())}
         />
         <ActionRow label="contact support" icon={['envelope', 'mail']} onPress={contactSupport} />
         {supportError ? (

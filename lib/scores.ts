@@ -123,6 +123,11 @@ export function mutualLabel(count: number, names: readonly (string | null | unde
   return `foodies with ${shown[0]} and ${total - 1} more`;
 }
 
+/** Why someone you share no foodies with is suggested: "1 review", "4 reviews". */
+export function reviewsLabel(count: number): string {
+  return count === 1 ? '1 review' : `${count} reviews`;
+}
+
 /** Adds a dish to a review's list: lower case, trimmed, no repeats, at most five. */
 export function addDish(dishes: string[], raw: string): string[] {
   const dish = raw.trim().replace(/\s+/g, ' ').toLowerCase().slice(0, DISH_MAX);

@@ -286,6 +286,8 @@ function because friendships are only readable by the two people in them; anon c
 `20261209211418_pymk_rank_on_public_signals.sql` replaces that function so the fill-in order uses only public
 ratings and reviews, never posts. Ranking by recent posts would let anyone work out whether a non-foodie had
 posted.
+`20261228203000_suggest_reviewers_not_strangers.sql` stops filling in with strangers: it returns foodies of your
+foodies, or, when you share no one, people who have left public reviews (most first) with a `review_count`.
 
 `20261215010000_circle_requests_addressee_only.sql` (live) closes a hole where either side of a foodie request
 could update it: only the addressee can accept, and a trigger keeps the two ids fixed.
@@ -405,11 +407,15 @@ Featured lists are set with the sparkle button in the header of a public list, b
   to take a vote back, or tap the other thumb to switch. You can't vote on your own review (you see its counts once
   someone has voted). Counts are public, who voted is not. Cards on one screen fetch their counts in one batched
   `review_votes_for` call (`lib/reviewVotes.ts`), votes show instantly and roll back if saving fails
-- Tutorial — a 9-page swipeable tour (`app/tutorial.tsx`, copy in `lib/tutorial.ts`) covering posting, post to
+- Tutorial — a 10-page swipeable tour (`app/tutorial.tsx`, copy in `lib/tutorial.ts`) covering posting, post to
   unlock, reactions, the circle, rating and review votes, recs and the profile. It opens by itself once per account
   on each phone (from the feed), from the feed's welcome tip, and any time from Settings → help → how to use good eats
   Each page is a small working drawing (`components/tutorial/`) that plays when you reach it and asks you to try it:
-  snap a plate, unlock a friend's, react, nudge, rate, save a spot, fill a calendar day. With reduced motion on, the
+  snap a plate, unlock a friend's, react, nudge, rate, save a spot, fill a calendar day. The page before the last asks
+  for 3 invites: **send an invite** opens the share sheet, the contacts link picks someone and opens a text to them, and
+  each one fills a seat on a glass pass (`components/InvitePass.tsx`). It can be passed with **maybe later**.
+  The glass is drawn from gradients over colored light, so it looks the same on every phone; the buttons
+  (`components/ui/Glass.tsx`) use Apple's own glass on iOS 26. With reduced motion on, the
   drawings skip their movement and the haptics that go with it
 - Haptics — one vocabulary in `lib/haptics.ts` (`buzz.soft`, `tick`, `tap`, `pop`, `knock`, `celebrate`…), with timed
   patterns in `lib/hapticPatterns.ts`. `Button` gives a soft touch when its handler has none. Settings → touch turns
@@ -531,11 +537,15 @@ stop in the background and pause other audio while playing; the speaker / mute b
 Settings → song previews) turns the sound on or off (it starts off), and the choice is remembered on the phone. Android uses media volume even when the ringer is silent or on vibrate. Some songs or regions have no preview.
 Builds made before `expo-audio` was added cannot play previews.
 
-**Invites** — "invite a foodie" on the Circle tab shares (or copies) `DOWNLOAD_PAGE` in `lib/invite.ts`, plus the
-username to add. The page (`get/index.html` in `hourzn/good-eats-policy`) gives each phone its own button: TestFlight for
-iPhone and the newest APK for Android until launch. After each Android build, change the APK link in
+**Invites** — every share button goes through `shareInvite` in `lib/sendInvite.ts`. iPhones send a picture
+of the invite (`components/InviteCardHost.tsx`, drawn under the app's screens and captured) and `APP_STORE_LINK`, with "add me: @username" in the text because that link can't
+carry a name. Android phones, and **copy link** on the Circle tab, send `DOWNLOAD_PAGE` (both in `lib/invite.ts`), which
+works on any phone. The page (`get/index.html` in `hourzn/good-eats-policy`) gives each phone its own button: the App
+Store for iPhone and the newest APK for Android until Google Play. After each Android build, change the APK link in
 `get/android/index.html` there. The app itself can't name Android or link to TestFlight, because App Review can reject it
-for that (guidelines 2.3.10 and 2.2). On launch day only the pages change. Links from older versions go through the
+for that (guidelines 2.3.10 and 2.2). `textInvite` uses the system contact picker, which on iPhone needs no contacts
+permission; the picked name and number stay on the phone. Nobody can tell the app whether a text was really sent, so
+coming back from Messages counts as an invite. Links from older versions go through the
 `invite` edge function (`verify_jwt` off), which opens the app on Android when it's installed and otherwise sends
 people to that page. `app/+native-intent.tsx` turns `goodeats://invite/<username>` into the Circle tab with that
 username searched, after sign-in and onboarding if needed.
@@ -545,7 +555,7 @@ friends step for someone new, on the Circle tab for someone signed in (and if th
 accepted). A typed username still needs the **add** tap. The invite outlives an install through the clipboard: the
 page copies the invite link when a download button is tapped, Android reads it once on the friends step
 (`readCopiedText` in `lib/clipboard.ts`, `inviteFromText` in `lib/invite.ts`), and iPhones show Apple's paste button
-there instead, because reading without a tap makes iOS ask "allow paste?". Neither phone gets an install referrer from
+there instead (it takes the link or a whole copied message), because reading without a tap makes iOS ask "allow paste?". Neither phone gets an install referrer from
 TestFlight or a sideloaded APK, so there is no fully silent way on iPhone; the page's "add @them" button stays as the
 fallback.
 

@@ -6,6 +6,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { Sheet } from '@/components/ui/Sheet';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
 import { motion, space, type } from '@/constants/theme';
+import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { supabase } from '@/lib/supabase';
 import { NUDGES, type NudgeKind, type Profile } from '@/lib/types';
@@ -51,7 +52,7 @@ export function NudgeSheet({ foodie, onClose }: { foodie: Profile | null; onClos
       setSent(null);
     }
     buzz.error();
-    setError(rpcError.message.toLowerCase());
+    setError(errorText(rpcError, 'could not send that nudge.'));
   }
 
   return (

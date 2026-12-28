@@ -18,6 +18,7 @@ import {
   formatScore,
   matchLabel,
   mutualLabel,
+  reviewsLabel,
   offsetOf,
   placeTags,
   pushRoute,
@@ -82,6 +83,11 @@ test('suggested people say who you have in common', () => {
   assert.equal(mutualLabel(1, ['Maya', 'Sam']), 'foodies with maya');
   assert.equal(mutualLabel(3, [null, '  ']), '3 mutual foodies');
   assert.equal(mutualLabel(Number.NaN, ['Maya']), '');
+});
+
+test('suggested reviewers say how much they have reviewed', () => {
+  assert.equal(reviewsLabel(1), '1 review');
+  assert.equal(reviewsLabel(4), '4 reviews');
 });
 
 test('map boxes wrap across the antimeridian and cover the world when zoomed out', () => {

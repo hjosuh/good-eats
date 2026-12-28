@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  APP_STORE_LINK,
   DOWNLOAD_PAGE,
+  canInvite,
   cleanUsername,
   homeRoute,
   inviteLink,
@@ -15,7 +17,10 @@ import {
   readSavedInvite,
   restorePendingInvite,
   setPendingInvite,
+  storeInviteMessage,
+  storeInviteText,
   takePendingInvite,
+  textMessageUrl,
 } from '../lib/invite.ts';
 
 test('invite links name a valid foodie, and other app links are left alone', () => {
@@ -57,7 +62,7 @@ test('invites carry the link to get the app and who to add, never a server addre
 test('invites give one link and name no app store, beta or phone, which App Review can reject', () => {
   assert.equal(
     inviteMessage('josh_1'),
-    'come eat with me on good eats 🍽️\n' +
+    'i saved you a seat on good eats 🍽️\n' +
       'https://hourzn.github.io/good-eats-policy/get/#josh_1\n' +
       'then add me: @josh_1'
   );
@@ -136,4 +141,35 @@ test('other copied text is never taken for an invite', () => {
   assert.equal(inviteFromText('https://example.com/good-eats-policy/get/#maya_2'), null);
   assert.equal(inviteFromText('my password is hunter2 https://bank.example/#maya_2'), null);
   assert.equal(inviteFromText(`${DOWNLOAD_PAGE}#maya_2`.padEnd(2001, ' ')), null);
+});
+
+test('an iPhone invite carries the App Store link last, and who to add in words', () => {
+  assert.equal(
+    storeInviteMessage('josh_1'),
+    'i saved you a seat on good eats 🍽️\nadd me: @josh_1\nhttps://apps.apple.com/app/id6843276422'
+  );
+  assert.equal(storeInviteText('josh_1').includes('http'), false);
+  assert.equal(storeInviteMessage(null), `i saved you a seat on good eats 🍽️\n${APP_STORE_LINK}`);
+});
+
+test('who sent an App Store invite is read back from the copied message, with or without its link', () => {
+  assert.equal(inviteFromText(storeInviteMessage('josh_1')), 'josh_1');
+  assert.equal(inviteFromText(storeInviteText('josh_1')), 'josh_1');
+  assert.equal(inviteFromText(storeInviteMessage(null)), null);
+  assert.equal(inviteFromText('add me: @josh_1'), null);
+  assert.equal(inviteFromText(`good eats add me: @${'a'.repeat(25)}`), null);
+});
+
+test('a text to a contact opens with the number tidied and the whole invite written', () => {
+  const body = storeInviteMessage('josh_1');
+  const url = textMessageUrl('+1 (617) 555-0100', body, true);
+  assert.ok(url.startsWith('sms:+16175550100&body='));
+  assert.equal(decodeURIComponent(url.split('body=')[1]), body);
+  assert.ok(textMessageUrl('617.555.0100', body, false).startsWith('sms:6175550100?body='));
+});
+
+test('placeholder usernames are not handed out', () => {
+  assert.equal(canInvite('josh_1'), true);
+  assert.equal(canInvite('eater_ab12'), false);
+  assert.equal(canInvite(null), false);
 });

@@ -19,6 +19,7 @@ import { buzz } from '@/lib/haptics';
 import { timeAgo } from '@/lib/meals';
 import { completeMention, mentionMatches, mentionParts, mentionQuery } from '@/lib/mentions';
 import { signPaths } from '@/lib/photos';
+import { plateGone } from '@/lib/posts';
 import { myFoodies, type MiniProfile } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
 import type { PostComment, PostReaction, ResponseAction } from '@/lib/types';
@@ -29,6 +30,12 @@ const EMOJIS = ['\u{1F60D}', '\u{1F60B}', '\u{1F924}', '\u{1F525}', '\u{1F602}',
 const COMMENT_PAGE = 50;
 const COMMENT_SELECT = '*, profiles:profiles!post_comments_user_id_fkey(username, display_name, avatar_url)';
 const PENDING_PREFIX = 'pending-';
+
+/** Why a comment or reaction was refused. A plate deleted while it was open is the usual reason, so check for that. */
+async function refusedText(postId: string, err: unknown, fallback: string) {
+  if (await plateGone(postId).catch(() => false)) return 'this plate isn’t here anymore.';
+  return errorText(err, fallback);
+}
 
 function isPendingComment(comment: PostComment) {
   return comment.id.startsWith(PENDING_PREFIX);
@@ -331,7 +338,7 @@ export function PostResponses({
     } catch (err) {
       putOwnReaction(previous);
       buzz.error();
-      setError(errorText(err, 'could not save your reaction.'));
+      setError(await refusedText(postId, err, 'could not save your reaction.'));
     } finally {
       setSavingReaction(false);
     }
@@ -391,7 +398,7 @@ export function PostResponses({
       setComments((current) => current.filter((comment) => comment.id !== tempId));
       setBody((draft) => draft || text);
       buzz.error();
-      setError(errorText(err, 'could not send your comment.'));
+      setError(await refusedText(postId, err, 'could not send your comment.'));
     }
   }
 
@@ -464,7 +471,7 @@ export function PostResponses({
       setEmoji(draftEmoji);
       setEditingReaction(true);
       buzz.error();
-      setError(errorText(err, 'could not save your reaction.'));
+      setError(await refusedText(postId, err, 'could not save your reaction.'));
     } finally {
       setSavingReaction(false);
       setPhotoPending(false);

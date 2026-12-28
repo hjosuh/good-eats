@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Share, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Card, EmptyNote, ErrorLine, Section, StackHeader } from '@/components/recs/kit';
@@ -24,12 +24,12 @@ import {
   cleanUsername,
   homeRoute,
   inviteFromText,
-  inviteMessage,
   peekPendingInvite,
   setPendingInvite,
   setWelcoming,
   takePendingInvite,
 } from '@/lib/invite';
+import { shareInvite } from '@/lib/sendInvite';
 import { requestFoodie, type MiniProfile } from '@/lib/recs';
 import { supabase } from '@/lib/supabase';
 
@@ -50,6 +50,9 @@ export default function FindFriendsScreen() {
   // Sign-up asks who sent the invite: filled in from an opened invite link, or typed from the message it came in.
   const [handle, setHandle] = useState(() => (welcome ? (peekPendingInvite() ?? '') : ''));
   const [inviter, setInviter] = useState<{ handle: string; person: MiniProfile | null } | null>(null);
+  // A lookup that got no answer, which isn't the same as no one having that username.
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupTry, setLookupTry] = useState(0);
   const [acted, setActed] = useState(false);
   // The username an invite link gave, as opposed to one typed in. Opening someone's link is asking to add them, so
   // that request is sent without another tap.
@@ -66,10 +69,12 @@ export default function FindFriendsScreen() {
 
   const loadLinks = useCallback(async () => {
     if (!user) return;
-    const { data } = await supabase
+    const { data, error: failed } = await supabase
       .from('friendships')
       .select('requester_id, addressee_id, status')
       .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
+    // Keep what we knew: treating everyone as a stranger would ask people who are already foodies.
+    if (failed) return;
     const next = new Map<string, Link>();
     for (const row of (data ?? []) as { requester_id: string; addressee_id: string; status: string }[]) {
       const other = row.requester_id === user.id ? row.addressee_id : row.requester_id;
@@ -109,7 +114,7 @@ export default function FindFriendsScreen() {
     const fromLink = inviteFromText(text);
     const username = fromLink ?? cleanUsername(text);
     if (!username || username === ownUsername) {
-      setPasteNote('that isn’t a good eats invite. copy the link from your invite and try again.');
+      setPasteNote('that isn’t a good eats invite. copy the message your friend sent and try again.');
       return;
     }
     buzz.tick();
@@ -122,29 +127,32 @@ export default function FindFriendsScreen() {
 
   const wanted = welcome ? cleanUsername(handle) : null;
   useEffect(() => {
+    setLookupError(null);
     if (!user || !wanted) return;
     let alive = true;
     const timer = setTimeout(async () => {
-      const { data } = await supabase
+      const { data, error: failed } = await supabase
         .from('profiles')
         .select('id, username, display_name, avatar_url')
         .eq('username', wanted)
         .neq('id', user.id)
         .maybeSingle();
-      if (alive) setInviter({ handle: wanted, person: (data as MiniProfile | null) ?? null });
+      if (!alive) return;
+      if (failed) setLookupError(errorText(failed, 'could not look them up right now.'));
+      else setInviter({ handle: wanted, person: (data as MiniProfile | null) ?? null });
     }, 250);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, [user, wanted]);
+  }, [user, wanted, lookupTry]);
   const found = inviter && inviter.handle === wanted ? inviter : null;
   const invitedBy = found?.person && linked === found.handle ? found.person : null;
 
   async function invite() {
     buzz.tick();
     try {
-      await Share.share({ message: inviteMessage(profile?.username) });
+      await shareInvite(profile?.username);
     } catch {
       buzz.error();
     }
@@ -342,10 +350,23 @@ export default function FindFriendsScreen() {
             </Animated.View>
           ) : found ? (
             <Text style={styles.muted}>no foodie called @{found.handle} yet. check the spelling in your invite.</Text>
+          ) : lookupError ? (
+            <View style={styles.lookupFailed}>
+              <Text style={styles.muted}>{lookupError}</Text>
+              <Button
+                label="try again"
+                size="sm"
+                variant="secondary"
+                onPress={() => {
+                  if (!linksLoaded) loadLinks();
+                  setLookupTry((n) => n + 1);
+                }}
+              />
+            </View>
           ) : PasteButton && !wanted ? (
             <View style={styles.paste}>
               <Text style={[styles.muted, styles.pasteText]}>
-                {pasteNote ?? 'came from an invite link? paste it and we’ll find who sent it.'}
+                {pasteNote ?? 'got an invite? copy the message, paste it here and we’ll find who sent it.'}
               </Text>
               <PasteButton
                 acceptedContentTypes={['plain-text', 'url']}
@@ -403,6 +424,10 @@ const useStyles = makeStyles((c) => ({
   welcome: {
     gap: space.sm,
     paddingTop: space.xl,
+  },
+  lookupFailed: {
+    gap: space.sm,
+    alignItems: 'flex-start',
   },
   welcomeTitle: {
     ...type.display,

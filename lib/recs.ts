@@ -746,18 +746,24 @@ export async function ratedCount(userId: string) {
   return new Set([...ratings, ...plates].map((row) => row.place_id)).size;
 }
 
-/** Someone to add: a foodie of your foodies (`mutual_count` > 0) or a fresh face to get you started. */
-export type Suggestion = MiniProfile & { mutual_count: number; mutual_names: string[] };
+/** Someone to add: a foodie of your foodies (`mutual_count` > 0) or someone who leaves reviews (`review_count` > 0). */
+export type Suggestion = MiniProfile & { mutual_count: number; mutual_names: string[]; review_count: number };
 
-/** Foodies of your foodies first, topped up with other eaters. Skips anyone you're linked or blocked with. */
+/**
+ * Foodies of your foodies or, when you share no one, people who leave reviews. Skips anyone you're linked or blocked
+ * with. The filter drops the random strangers the function returned before `suggest_reviewers_not_strangers`.
+ */
 export async function peopleYouMayKnow(limit = 12) {
   const { data, error } = await supabase.rpc('people_you_may_know', { p_limit: limit });
   fail(error);
-  return ((data ?? []) as Suggestion[]).map((s) => ({
-    ...s,
-    mutual_count: s.mutual_count ?? 0,
-    mutual_names: s.mutual_names ?? [],
-  }));
+  return ((data ?? []) as Suggestion[])
+    .map((s) => ({
+      ...s,
+      mutual_count: s.mutual_count ?? 0,
+      mutual_names: s.mutual_names ?? [],
+      review_count: s.review_count ?? 0,
+    }))
+    .filter((s) => s.mutual_count > 0 || s.review_count > 0);
 }
 
 /** Reviews someone has written, newest first, with the spot each one is about. */
