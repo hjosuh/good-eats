@@ -92,7 +92,7 @@ export function InviteCard({ username, name, photo }: { username: string; name: 
         <View style={styles.rule} />
         <View style={styles.row}>
           <Text allowFontScaling={false} style={styles.small}>
-            see what your friends are eating
+            for foodies
           </Text>
           <Text allowFontScaling={false} style={[styles.small, styles.gold]}>
             on the app store
