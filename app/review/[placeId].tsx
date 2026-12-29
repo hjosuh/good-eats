@@ -45,7 +45,7 @@ import {
 } from '@/lib/scores';
 import { isVibe, MAX_VIBES, toggleVibe, VIBES } from '@/lib/vibes';
 
-const BODY_MAX = 1000;
+const BODY_MAX = 2000;
 const TILE = 96;
 
 export default function ReviewScreen() {
