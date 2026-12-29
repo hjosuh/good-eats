@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -18,6 +19,7 @@ import {
   createList,
   myWantList,
   removeFromList,
+  reviewPhotoUrl,
   setWant,
   type ListVisibility,
   type PlaceList,
@@ -91,7 +93,7 @@ export function AddToListSheet({
 
   function patch(id: string, has: boolean) {
     setLists((prev) =>
-      prev?.map((l) => (l.id === id ? { ...l, has_place: has, item_count: (l.item_count ?? 0) + (has ? 1 : -1) } : l)) ??
+      prev?.map((l) => (l.id === id ? { ...l, has_place: has, can_remove: has, item_count: (l.item_count ?? 0) + (has ? 1 : -1) } : l)) ??
       prev
     );
   }
@@ -99,6 +101,11 @@ export function AddToListSheet({
   async function toggle(list: PlaceList) {
     if (!user) return;
     const has = !list.has_place;
+    if (!has && list.can_remove === false) {
+      buzz.error();
+      setError('someone else added this spot, so only they or whoever made the list can take it off.');
+      return;
+    }
     buzz.tick();
     setError(null);
     patch(list.id, has);
@@ -133,7 +140,7 @@ export function AddToListSheet({
       buzz.success();
       setLists((prev) => [
         ...(prev ?? []).filter((l) => l.kind === 'want'),
-        { ...list, item_count: 1, has_place: true, is_member: false },
+        { ...list, item_count: 1, has_place: true, can_remove: true, is_member: false },
         ...(prev ?? []).filter((l) => l.kind !== 'want'),
       ]);
       setCreating(false);
@@ -177,6 +184,12 @@ export function AddToListSheet({
               <View style={styles.cover}>
                 {list.kind === 'want' ? (
                   <Icon ios="bookmark.fill" md="bookmark" size={16} color={colors.accent} />
+                ) : list.photo_path ? (
+                  <Image
+                    source={{ uri: reviewPhotoUrl(list.photo_path) }}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="cover"
+                  />
                 ) : (
                   <Text style={styles.emoji}>{list.emoji || '🍽️'}</Text>
                 )}
@@ -277,6 +290,7 @@ const useStyles = makeStyles((c) => ({
     height: 36,
     borderRadius: radii.sm,
     backgroundColor: c.fill,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -154,7 +154,7 @@ export default function ListsScreen() {
         open={formOpen}
         onClose={() => setFormOpen(false)}
         onSaved={(list) => {
-          setLists((prev) => (prev ? { ...prev, mine: [{ ...list, item_count: 0 }, ...prev.mine] } : prev));
+          setLists((prev) => (prev ? { ...prev, mine: [{ ...list, item_count: 0, cover_photo: list.photo_path }, ...prev.mine] } : prev));
           router.push({ pathname: '/list/[id]', params: { id: list.id } });
         }}
       />

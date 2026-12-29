@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ListFormSheet } from '@/components/recs/ListFormSheet';
 import { useSafetySheet } from '@/components/SafetySheet';
@@ -26,10 +27,11 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Bone, Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { makeStyles, useTheme } from '@/contexts/ThemeContext';
-import { fonts, radii, space, type } from '@/constants/theme';
+import { fonts, imageFade, radii, space, type } from '@/constants/theme';
 import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
+import { canRemoveSpot, collaboratorCount, MAX_COLLABORATORS, peopleToPick } from '@/lib/listSharing';
 import {
   addMember,
   deleteList,
@@ -48,6 +50,7 @@ import {
   type Visited,
   removeFromList,
   removeMember,
+  reviewPhotoUrl,
   type ListItem,
   type MiniProfile,
   type PlaceList,
@@ -289,6 +292,9 @@ function PlaceListView({ id: rawId }: { id: string }) {
   const owner = !!list && list.owner_id === user?.id;
   const member = !!list && !owner && members.some((m) => m.id === user?.id);
   const canEdit = owner || member;
+  const removable = !!list && items.some((i) => canRemoveSpot(list, i, user?.id));
+  // Say who added what once more than one person has a hand in the list.
+  const together = members.length > 0 || items.some((i) => i.added_by !== list?.owner_id);
 
   const rows = useMemo(() => {
     const merged = items.map((item) => ({ item, place: { ...item.place, ...(scores.get(item.place_id) ?? {}) } }));
@@ -330,7 +336,7 @@ function PlaceListView({ id: rawId }: { id: string }) {
     if (!list) return;
     confirmDestructive(`delete ${listTitle(list)}?`, 'the list goes away for everyone it’s shared with.', 'delete', async () => {
       try {
-        await deleteList(list.id);
+        await deleteList(list.id, list.photo_path);
         buzz.success();
         if (router.canGoBack()) router.back();
         else router.replace('/lists');
@@ -405,8 +411,11 @@ function PlaceListView({ id: rawId }: { id: string }) {
           first={index === 0}
           rank={sort === 'top' ? index + 1 : undefined}
           note={item.note}
+          addedBy={
+            !together ? null : item.added_by === user?.id ? 'you' : item.adder ? personName(item.adder) : null
+          }
           right={
-            editing ? (
+            editing && canRemoveSpot(list, item, user?.id) ? (
               <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel={`remove ${place.name}`}
@@ -454,7 +463,7 @@ function PlaceListView({ id: rawId }: { id: string }) {
                   <IconButton
                     ios="person.badge.plus"
                     md="person_add"
-                    label="share with foodies"
+                    label="collaborators"
                     onPress={() => setPeopleOpen(true)}
                   />
                 ) : null}
@@ -475,6 +484,15 @@ function PlaceListView({ id: rawId }: { id: string }) {
             }
           />
 
+          {list.photo_path ? (
+            <Image
+              source={{ uri: reviewPhotoUrl(list.photo_path) }}
+              style={styles.photo}
+              contentFit="cover"
+              transition={imageFade(160)}
+              accessibilityLabel={`photo for ${listTitle(list)}`}
+            />
+          ) : null}
           {list.description ? <Text style={styles.description}>{list.description}</Text> : null}
           {list.featured ? (
             <View style={styles.featured}>
@@ -486,7 +504,7 @@ function PlaceListView({ id: rawId }: { id: string }) {
           {members.length ? (
             <PressableScale
               accessibilityRole="button"
-              accessibilityLabel="who this list is shared with"
+              accessibilityLabel="collaborators on this list"
               pressedScale={0.985}
               disabled={!owner}
               onPress={() => setPeopleOpen(true)}
@@ -494,7 +512,7 @@ function PlaceListView({ id: rawId }: { id: string }) {
             >
               <AvatarStack people={[...(list.owner ? [list.owner] : []), ...members]} />
               <Text style={styles.membersText} numberOfLines={1}>
-                shared with {members.map((m) => (m.id === user?.id ? 'you' : personName(m))).join(', ')}
+                with {members.map((m) => (m.id === user?.id ? 'you' : personName(m))).join(', ')}
               </Text>
             </PressableScale>
           ) : null}
@@ -503,7 +521,7 @@ function PlaceListView({ id: rawId }: { id: string }) {
 
           <Section
             label={count ? 'spots' : 'no spots yet'}
-            action={canEdit && count ? (editing ? 'done' : 'edit') : undefined}
+            action={removable ? (editing ? 'done' : 'edit') : undefined}
             onAction={() => {
               buzz.tick();
               setEditing((e) => !e);
@@ -558,7 +576,7 @@ function PlaceListView({ id: rawId }: { id: string }) {
   );
 }
 
-/** Pick foodies who can add and remove spots on this list with you. */
+/** Pick up to two foodies who can add spots to this list with you, and take off the ones they added. */
 function PeopleSheet({
   open,
   listId,
@@ -576,6 +594,7 @@ function PeopleSheet({
   const { colors } = useTheme();
   const { user } = useAuth();
   const [foodies, setFoodies] = useState<MiniProfile[] | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(members);
   latest.current = members;
@@ -585,10 +604,10 @@ function PeopleSheet({
     setError(null);
     let live = true;
     myFoodies(user.id)
-      .then((rows) => live && setFoodies(rows))
+      .then((rows) => live && setFoodies(peopleToPick(latest.current, rows)))
       .catch((err) => {
         if (!live) return;
-        setFoodies([]);
+        setFoodies(latest.current);
         setError(errorText(err, 'could not load your foodies.'));
       });
     return () => {
@@ -596,11 +615,16 @@ function PeopleSheet({
     };
   }, [open, user]);
 
+  const full = members.length >= MAX_COLLABORATORS;
+
   async function toggle(person: MiniProfile) {
     const on = !latest.current.some((m) => m.id === person.id);
+    // One change at a time, so swapping one person for another never looks like a third.
+    if (busy || (on && full)) return;
     const before = latest.current;
     buzz.tick();
     setError(null);
+    setBusy(true);
     onChange(on ? [...before, person] : before.filter((m) => m.id !== person.id));
     try {
       if (on) await addMember(listId, person.id);
@@ -608,14 +632,19 @@ function PeopleSheet({
     } catch (err) {
       onChange(latest.current.filter((m) => m.id !== person.id).concat(on ? [] : [person]));
       buzz.error();
-      setError(errorText(err, 'could not update who it’s shared with.'));
+      setError(errorText(err, 'could not update collaborators.'));
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
     <Sheet open={open} onClose={onClose}>
-      <Text style={styles.sheetTitle}>share with foodies</Text>
-      <Text style={styles.sheetSub}>they can add and remove spots too</Text>
+      <Text style={styles.sheetTitle}>collaborators</Text>
+      <Text style={styles.sheetSub}>
+        invite up to {MAX_COLLABORATORS} foodies to add spots. they can only take off the ones they added.
+      </Text>
+      <Text style={styles.sheetCount}>{collaboratorCount(members.length)}</Text>
       {foodies === null ? (
         <Skeleton style={styles.sheetList}>
           {[0, 1, 2].map((i) => (
@@ -629,15 +658,17 @@ function PeopleSheet({
         <ScrollView style={[styles.sheetList, styles.sheetScroll]}>
           {foodies.map((f, i) => {
             const on = members.some((m) => m.id === f.id);
+            const off = full && !on;
             return (
               <PressableScale
                 key={f.id}
                 accessibilityRole="checkbox"
                 accessibilityLabel={personName(f)}
-                accessibilityState={{ checked: on }}
+                accessibilityState={{ checked: on, disabled: off }}
+                disabled={off}
                 pressedScale={0.985}
                 onPress={() => toggle(f)}
-                style={[styles.personRow, i > 0 && styles.divider]}
+                style={[styles.personRow, i > 0 && styles.divider, off && styles.personOff]}
               >
                 <Avatar name={personName(f)} path={f.avatar_url} size={36} />
                 <View style={styles.flex}>
@@ -656,7 +687,7 @@ function PeopleSheet({
           })}
         </ScrollView>
       ) : (
-        <Text style={[styles.sheetSub, styles.sheetList]}>add some foodies first, then share lists with them.</Text>
+        <Text style={[styles.sheetSub, styles.sheetList]}>add some foodies first, then invite them to your lists.</Text>
       )}
       <ErrorLine text={error} />
     </Sheet>
@@ -680,6 +711,12 @@ const useStyles = makeStyles((c) => ({
   },
   skeleton: {
     gap: space.sm,
+  },
+  photo: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: radii.md,
+    backgroundColor: c.fill,
   },
   description: {
     ...type.body,
@@ -727,6 +764,14 @@ const useStyles = makeStyles((c) => ({
     ...type.meta,
     color: c.textMuted,
     marginTop: 2,
+  },
+  sheetCount: {
+    ...type.meta,
+    color: c.accent,
+    marginTop: space.sm,
+  },
+  personOff: {
+    opacity: 0.4,
   },
   sheetList: {
     marginTop: space.md,
