@@ -65,8 +65,8 @@ const touches = {
 const play = (beats: readonly Beat[]) => playBeats(beats, (touch) => touches[touch]());
 
 /**
- * Haptics map to physical intent only. Never fire on mount, scroll or refresh; the tour is the one exception, where
- * they land with the drawings.
+ * Haptics map to physical intent only. Never fire on mount, scroll or refresh; the tour and the pins
+ * on wrapped's globe are the exceptions, where they land with what's drawn.
  * - soft: something light settled, or a button with nothing else to say
  * - tick: a discrete choice changed (tab, segmented control, nudge preset)
  * - tap: a physical action landed (shutter, selfie swap, camera flip)

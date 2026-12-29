@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -12,6 +12,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -20,11 +21,15 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useContentWidth } from '@/components/ui/Screen';
-import { Backdrop, Bites, BITES_TO_FINISH, lifted, Photo, Shade } from '@/components/wrapped/art';
+import { Backdrop, Bites, BITES_TO_FINISH, lifted, Photo, Shade, type PhotoWatch } from '@/components/wrapped/art';
 import { FinalCard, type CardDesign } from '@/components/wrapped/FinalCards';
 import { Arrive, beat, Fade, GLIDE, REST, softly, SWEEP, Unroll } from '@/components/wrapped/motion';
+import { StoryGlobe } from '@/components/wrapped/StoryGlobe';
+import type { StoryGlobeHandle } from '@/components/wrapped/StoryGlobe.types';
+import type { GlobeConfig, GlobeEvent } from '@/components/wrapped/globePage';
 import { fonts, gutter, maxContentWidth, radii, space, storyInks, storyProps, type, type StoryInk } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
+import { tourOf } from '@/lib/journey';
 import { shortDate } from '@/lib/meals';
 import { traitLean, type StorySlide } from '@/lib/recap';
 import type { StoryPhoto, YearStory } from '@/lib/wrapped';
@@ -43,6 +48,7 @@ export const SLIDE_INK: Record<StorySlide, StoryInk> = {
   months: storyInks.cream,
   meal: storyInks.teal,
   spots: storyInks.photo,
+  world: storyInks.photo,
   taste: storyInks.butter,
   people: storyInks.cream,
   plans: storyInks.teal,
@@ -61,6 +67,7 @@ export const SLIDE_HINT: Partial<Record<StorySlide, string>> = {
   months: 'tap a month',
   meal: 'take a guess',
   spots: 'tap a spot',
+  world: 'drag to spin the world',
   taste: 'tap to take a bite',
   people: 'tap a foodie',
   loved: 'tap the heart',
@@ -87,6 +94,8 @@ export type SlideProps = {
   card: CardDesign;
   /** Being shared, so there are no controls to leave room for. */
   framed: boolean;
+  /** Holds a share until what's given to it is on screen. */
+  watch: PhotoWatch;
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -503,6 +512,196 @@ function Spots(slide: SlideProps) {
     </Page>
   );
 }
+
+/** Room above the globe for its headline, and below it for the city it's at. */
+const WORLD_TOP = 84;
+const WORLD_BOTTOM = 124;
+const globeColors: GlobeConfig['colors'] = {
+  sky: storyInks.photo.bg,
+  rim: storyInks.night.pop,
+  pin: storyInks.tomato.bg,
+  pinDot: storyProps.paper,
+  route: storyInks.teal.pop,
+};
+
+/** The earth at night, stopping at each city you ate in to drop a pin on every spot. */
+function World(slide: SlideProps) {
+  const { journey, views } = slide.story;
+  const { stops } = journey;
+  const { framed, watch } = slide;
+  const styles = useInkStyles(SLIDE_INK.world);
+  const insets = useSafeAreaInsets();
+  const still = useReducedMotion();
+  const { width } = useWindowDimensions();
+  const room = useSlideRoom('world', false);
+  const globe = useRef<StoryGlobeHandle>(null);
+  const holder = useRef({}).current;
+  const [at, setAt] = useState<number | null>(null);
+  const [landed, setLanded] = useState(0);
+  const [done, setDone] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const [picture, setPicture] = useState<string | null>(null);
+  const lastBuzz = useRef(0);
+  const [config] = useState<GlobeConfig>(() => {
+    const free = room.height - WORLD_TOP - WORLD_BOTTOM;
+    return {
+      stops,
+      tour: tourOf(stops),
+      middle: { x: width / 2, y: insets.top + CHROME_TOP + 36 + WORLD_TOP + free / 2 },
+      radius: Math.max(90, Math.min(room.width / 2, free / 2)),
+      still,
+      colors: globeColors,
+    };
+  });
+  const pins = useMemo(() => stops.reduce((sum, stop) => sum + stop.pins.length, 0), [stops]);
+
+  const onEvent = (event: GlobeEvent) => {
+    if (event.type === 'stop') setAt(event.stop);
+    else if (event.type === 'leave') setAt(null);
+    else if (event.type === 'land') {
+      setLanded((n) => n + 1);
+      // Pins land faster than a phone can tap.
+      const now = Date.now();
+      if (!still && !done && now - lastBuzz.current > 90) {
+        lastBuzz.current = now;
+        buzz.soft();
+      }
+    } else if (event.type === 'done') setDone(true);
+    else if (event.type === 'picture') setPicture(event.uri);
+    else if (event.type === 'error') {
+      setBroken(true);
+      setAt(null);
+      setDone(true);
+      watch.done(holder);
+    }
+  };
+
+  // Android can't take a picture of a web view's drawing, so a shared slide shows a still the globe took of itself.
+  useEffect(() => {
+    if (!framed || broken) return;
+    watch.start(holder);
+    globe.current?.tell({ type: 'picture' });
+    return () => {
+      watch.done(holder);
+      setPicture(null);
+      setAt(null);
+    };
+  }, [framed, broken, watch, holder]);
+
+  const pan = usePanGesture({
+    minDistance: 8,
+    onActivate: () => scheduleOnRN(grab),
+    onUpdate: (e) => scheduleOnRN(spin, e.changeX, e.changeY),
+    onDeactivate: (e) => scheduleOnRN(fling, e.velocityX, e.velocityY),
+    onFinalize: () => scheduleOnRN(slide.onDrag, false),
+  });
+  function grab() {
+    setAt(null);
+    slide.onTouch();
+    slide.onDrag(true);
+  }
+  function spin(dx: number, dy: number) {
+    globe.current?.tell({ type: 'spin', dx, dy });
+  }
+  function fling(vx: number, vy: number) {
+    globe.current?.tell({ type: 'fling', vx, vy });
+  }
+
+  const stop = framed || at === null ? null : stops[at];
+  const view = stop && views[stop.key];
+  const finished = done || framed;
+  const spots = finished ? journey.spots : Math.round((Math.min(landed, pins) / pins) * journey.spots);
+  const only = stops.length === 1 ? stops[0] : null;
+  const print = Math.min(118, config.radius * 0.72);
+  const top = [...stops].sort((a, b) => b.plates - a.plates).slice(0, 3);
+  const place = (entry: (typeof stops)[number]) => entry.city ?? 'off the map';
+  return (
+    <Page
+      {...slide}
+      name="world"
+      back={
+        <>
+          {broken ? null : <StoryGlobe ref={globe} config={config} onEvent={onEvent} />}
+          {picture ? (
+            <Image source={{ uri: picture }} style={StyleSheet.absoluteFill} contentFit="cover" onDisplay={() => watch.done(holder)} onError={() => watch.done(holder)} />
+          ) : null}
+          <Shade from="top" height="26%" />
+          <Shade height="34%" />
+          {stop && view ? (
+            <View pointerEvents="none" style={[props.pinned, { left: config.middle.x - print / 2, top: config.middle.y - print - 62 }]}>
+              <Arrive key={stop.key} delay={260} dy={34} from={0.7} duration={620}>
+                <View style={[props.print, lifted]}>
+                  <Photo photo={view} small ink={SLIDE_INK.world} style={{ width: print - 10, height: print - 10, borderRadius: radii.md }} />
+                </View>
+              </Arrive>
+            </View>
+          ) : null}
+        </>
+      }
+    >
+      <View pointerEvents="none" style={styles.worldTop}>
+        <Arrive step={0}>
+          <Text style={styles.lead}>{journey.countries > 1 ? `${journey.countries} countries, one appetite` : 'everywhere you ate'}</Text>
+          <Text style={styles.headline} numberOfLines={1} adjustsFontSizeToFit accessibilityLabel={worldLine(journey)}>
+            <Text style={styles.pop}>{spots.toLocaleString()}</Text> {journey.spots === 1 ? 'spot' : 'spots'}
+            {finished && stops.length > 1 && journey.cities > 1 ? ` in ${plural(journey.cities, 'city', 'cities')}` : ''}
+          </Text>
+        </Arrive>
+      </View>
+      <GestureDetector gesture={pan}>
+        <View style={styles.flex} />
+      </GestureDetector>
+      <View pointerEvents="box-none" style={styles.worldBottom}>
+        {stop || only ? (
+          <Arrive key={(stop ?? only)?.key} dy={10} duration={460} pointerEvents="none">
+            <Text style={[styles.headline, styles.centered]} numberOfLines={1} adjustsFontSizeToFit>
+              {place((stop ?? only)!)}
+            </Text>
+            <Text style={[styles.note, styles.centered]} numberOfLines={1}>
+              {stopNote((stop ?? only)!)}
+            </Text>
+          </Arrive>
+        ) : null}
+        {finished && !only ? (
+          <Arrive style={styles.cities}>
+            {top.map((entry) => {
+              const i = stops.indexOf(entry);
+              const picked = !framed && i === at;
+              return (
+                <PressableScale
+                  key={entry.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${place(entry)}, ${plural(entry.plates, 'plate')}`}
+                  accessibilityState={{ selected: picked }}
+                  pressedScale={0.94}
+                  disabled={broken}
+                  onPress={() => {
+                    buzz.tick();
+                    setAt(i);
+                    globe.current?.tell({ type: 'go', stop: i });
+                    slide.onTouch();
+                  }}
+                  style={[styles.city, picked && styles.cityPicked]}
+                >
+                  <Text style={[styles.cityName, picked && styles.cityNamePicked]} numberOfLines={1}>
+                    {place(entry)}
+                  </Text>
+                </PressableScale>
+              );
+            })}
+          </Arrive>
+        ) : null}
+      </View>
+    </Page>
+  );
+}
+
+const worldLine = ({ spots, cities, countries }: YearStory['journey']) =>
+  [plural(spots, 'spot'), plural(cities, 'city', 'cities'), plural(countries, 'country', 'countries')].join(', ');
+
+/** What there is to say about a stop, under its name. */
+const stopNote = ({ city, country, plates }: YearStory['journey']['stops'][number]) =>
+  `${country && country !== city ? `${country} · ` : ''}${plural(plates, 'plate')}`;
 
 /** Your favorite food, there to be eaten. */
 function Taste(slide: SlideProps) {
@@ -1267,6 +1466,7 @@ const BODIES: Record<StorySlide, (props: SlideProps) => ReactNode> = {
   months: Months,
   meal: Meal,
   spots: Spots,
+  world: World,
   taste: Taste,
   people: People,
   plans: Plans,
@@ -1387,6 +1587,13 @@ function createStyles(ink: StoryInk, width: number) {
     row: { flexDirection: 'row', alignItems: 'baseline', gap: space.lg },
     rowName: { flex: 1, fontFamily: fonts.serifMedium, fontSize: 23, lineHeight: 28, letterSpacing: -0.3, color: ink.text },
     rowCount: { fontFamily: fonts.serifMedium, fontSize: 23, lineHeight: 28, color: ink.text },
+    worldTop: { height: WORLD_TOP - space.md - space.sm },
+    worldBottom: { height: WORLD_BOTTOM - space.md, justifyContent: 'flex-end', gap: space.md },
+    cities: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
+    city: { flexShrink: 1, height: 36, paddingHorizontal: 13, borderRadius: radii.pill, justifyContent: 'center', backgroundColor: ink.shape },
+    cityPicked: { backgroundColor: ink.text },
+    cityName: { fontFamily: fonts.semibold, fontSize: 13.5, color: ink.text },
+    cityNamePicked: { color: ink.bg },
     faces: { flexDirection: 'row', justifyContent: 'center', gap: space.md },
     face: { padding: 2, borderRadius: radii.pill, borderWidth: 2, borderColor: 'transparent' },
     facePicked: { borderColor: ink.pop },
@@ -1432,6 +1639,9 @@ const props = StyleSheet.create({
   handle: { width: 44, height: 5, borderRadius: 3, backgroundColor: storyInks.teal.soft },
   // The photo clips itself, so what casts the shadow has to be around it.
   tile: { borderRadius: radii.xl, backgroundColor: storyInks.photo.bg },
+  pinned: { position: 'absolute' },
+  /** A photo print, white edge and all, standing over the city it's from. */
+  print: { padding: 5, borderRadius: radii.lg, backgroundColor: storyProps.paper },
   caption: { position: 'absolute', left: space.lg, right: space.lg, bottom: space.md },
   captionTitle: { fontFamily: fonts.serifMedium, fontSize: 25, lineHeight: 30, letterSpacing: -0.5, color: storyInks.photo.text },
   captionNote: { ...type.meta, color: storyInks.photo.soft },

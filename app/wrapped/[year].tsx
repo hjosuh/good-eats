@@ -24,6 +24,7 @@ import {
   SLIDE_WAITS,
   StorySlideView,
 } from '@/components/wrapped/StorySlides';
+import { usePhotosSettled } from '@/components/wrapped/art';
 import { Arrive, softly, Turning, TURN_MS } from '@/components/wrapped/motion';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -35,6 +36,7 @@ import { buzz } from '@/lib/haptics';
 import { localDate } from '@/lib/meals';
 import { prefetchPhotos } from '@/lib/prefetchPhotos';
 import { recapPeriod, storySlides, type StorySlide } from '@/lib/recap';
+import { tourMs } from '@/lib/journey';
 import { shareView } from '@/lib/shareView';
 import { loadYearStory, type YearStory } from '@/lib/wrapped';
 
@@ -75,6 +77,7 @@ export default function WrappedStoryScreen() {
   const [sharing, setSharing] = useState(false);
   const [active, setActive] = useState(true);
   const page = useRef<ComponentRef<typeof View>>(null);
+  const { watch, settled } = usePhotosSettled();
   const shownAt = useRef(0);
   const pressedAt = useRef({ x: 0, y: 0 });
   const { width } = useWindowDimensions();
@@ -93,8 +96,8 @@ export default function WrappedStoryScreen() {
       .then((loaded) => {
         if (!alive) return;
         // In the order they come up.
-        const { cover, stack, months, meals, spots, taste, people } = loaded;
-        const photos = [cover, ...stack.slice(0, 6), ...months, ...Object.values(meals), ...spots, taste, ...people, ...stack];
+        const { cover, stack, months, meals, spots, views, taste, people } = loaded;
+        const photos = [cover, ...stack.slice(0, 6), ...months, ...Object.values(meals), ...spots, ...Object.values(views), taste, ...people, ...stack];
         prefetchPhotos([...photos.map((photo) => photo?.url), ...[...months, ...spots, cover].map((photo) => photo?.small)]);
         setStory(loaded);
         if (startAtCard) {
@@ -152,7 +155,8 @@ export default function WrappedStoryScreen() {
   const position = useStoryTimer({
     index,
     touches,
-    length: (slide && READING_MS[slide]) ?? SLIDE_MS,
+    // Time to see the whole trip and then look around.
+    length: slide === 'world' && story ? tourMs(story.journey.stops.length) + 5500 : ((slide && READING_MS[slide]) ?? SLIDE_MS),
     running: !!slide && !last && !waiting && active && !holding && !dragging && !sharing && !error,
     onDone: () => go(1),
   });
@@ -173,6 +177,7 @@ export default function WrappedStoryScreen() {
     try {
       const settling = Math.max(FRAMED_MS, shownAt.current + SLIDE_SETTLED_MS - Date.now());
       await new Promise((resolve) => setTimeout(resolve, settling));
+      await settled();
       await shareView(page, 'share your wrapped');
       buzz.success();
     } catch (err) {
@@ -237,6 +242,7 @@ export default function WrappedStoryScreen() {
                       onDrag={setDragging}
                       card={card}
                       framed={sharing && !leaving}
+                      watch={watch}
                     />
                   </Turning>
                 );
@@ -337,7 +343,7 @@ export default function WrappedStoryScreen() {
 }
 
 function slidesOf(story: YearStory) {
-  return storySlides(story.recap, { loved: !!story.loved, stack: story.stack.length, plans: story.plans.count });
+  return storySlides(story.recap, { loved: !!story.loved, stack: story.stack.length, plans: story.plans.count, stops: story.journey.stops.length });
 }
 
 /**
