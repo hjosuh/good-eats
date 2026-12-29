@@ -93,8 +93,13 @@ export type PlaceList = {
   featured_rank: number | null;
   updated_at: string;
   item_count?: number;
+  /** The photo picked for this list, if any. */
+  photo_path?: string | null;
+  /** What to show on the list's card: its own photo, else the latest review photo from its spots. */
   cover_photo?: string | null;
   has_place?: boolean;
+  /** Whether you may take the spot asked about off this list. */
+  can_remove?: boolean;
   is_member?: boolean;
   owner?: MiniProfile | null;
 };
@@ -104,6 +109,8 @@ export type ListItem = {
   place_id: string;
   note: string | null;
   added_by: string;
+  /** Null when their profile is hidden from you. */
+  adder?: MiniProfile | null;
   created_at: string;
   place: PlaceBase;
 };
@@ -321,6 +328,7 @@ function reviewPhotoPath(userId: string) {
   return `${userId}/${Crypto.randomUUID()}.jpg`;
 }
 
+/** Lists keep their photo here too: same public bucket, same folder per person. */
 export function uploadReviewPhoto(userId: string, shot: Shot) {
   return uploadJpeg(reviewPhotoPath(userId), shot, 'review-photos');
 }
@@ -461,7 +469,7 @@ export async function loadList(id: string) {
 export async function listItems(id: string) {
   const { data, error } = await supabase
     .from('place_list_items')
-    .select('*, place:places(*)')
+    .select(`*, place:places(*), adder:profiles!place_list_items_added_by_fkey(${PROFILE_COLUMNS})`)
     .eq('list_id', id)
     .order('created_at', { ascending: false });
   fail(error);
@@ -489,6 +497,7 @@ export async function createList(input: {
   emoji: string | null;
   description: string | null;
   visibility: ListVisibility;
+  photo_path?: string | null;
 }) {
   const { data, error } = await supabase.from('place_lists').insert(input).select('*').single();
   fail(error);
@@ -497,15 +506,17 @@ export async function createList(input: {
 
 export async function updateList(
   id: string,
-  patch: Partial<Pick<PlaceList, 'title' | 'emoji' | 'description' | 'visibility'>>
+  patch: Partial<Pick<PlaceList, 'title' | 'emoji' | 'description' | 'visibility' | 'photo_path'>>
 ) {
   const { error } = await supabase.from('place_lists').update(patch).eq('id', id);
   fail(error);
 }
 
-export async function deleteList(id: string) {
+/** Deletes a list, then its photo file. */
+export async function deleteList(id: string, photo?: string | null) {
   const { error } = await supabase.from('place_lists').delete().eq('id', id);
   fail(error);
+  if (photo) discardReviewPhotos([photo]).catch(() => {});
 }
 
 export async function addToList(listId: string, placeId: string, userId: string) {

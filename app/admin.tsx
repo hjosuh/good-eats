@@ -108,7 +108,8 @@ export default function AdminScreen() {
   }
 
   function open(r: ReportGroup) {
-    if (r.photoUrl) {
+    // A list's photo is on its card already, so tapping one opens the list itself.
+    if (r.photoUrl && r.target_type !== 'list') {
       // The plate itself may not be yours to open, but its photos are while the report is.
       buzz.tick();
       setPhoto({
