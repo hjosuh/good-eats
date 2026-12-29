@@ -178,7 +178,9 @@ function fail(error: { message: string } | null) {
 }
 
 /** Turns a picked map venue into a tracked spot; places without a map id (OpenStreetMap or Apple Maps) can't be rated. */
-export async function ensurePlace(place: Pick<PinnedPlace, 'name' | 'address' | 'lat' | 'lng' | 'ref'>) {
+export async function ensurePlace(
+  place: Pick<PinnedPlace, 'name' | 'address' | 'lat' | 'lng' | 'ref' | 'cuisines' | 'category'>
+) {
   if (!place.ref) throw new Error('only named spots can be rated');
   const { data, error } = await supabase.rpc('upsert_place', {
     p_source_id: place.ref,
@@ -186,6 +188,8 @@ export async function ensurePlace(place: Pick<PinnedPlace, 'name' | 'address' | 
     p_lat: place.lat,
     p_lng: place.lng,
     p_address: place.address,
+    p_cuisines: place.cuisines ?? null,
+    p_category: place.category ?? null,
   });
   fail(error);
   return data as string;

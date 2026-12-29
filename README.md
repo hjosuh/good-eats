@@ -342,6 +342,12 @@ bucket (JPEG, 2 MB, owner-only writes under `<user id>/`) and constrains `profil
 path in the owner's own folder, so profiles can't point clients at arbitrary URLs. The app builds the
 public URL from that path; each upload gets a new file name, so cached avatars never go stale.
 
+**Cuisine labels** (`20261229062000_better_cuisine_labels.sql`): `places.map_cuisine` is what a spot's name or the map
+says it serves, and `places.cuisine` is the label people see: the reviewers' most common pick, else that guess. A name
+that plainly says boba, coffee, ice cream, donuts or juice keeps that label until three reviewers agree on a country.
+The rules live twice, in `lib/spotKind.ts` and `private.cuisine_rules`; `tests/cuisines.test.mjs` fails if they differ.
+Apply this migration before shipping an app version that has it: the app sends `upsert_place` two new arguments.
+
 **Recs** live in six migrations:
 - `20261205134106_recs_places_ratings_reviews.sql`:
   - `places`: one row per venue, keyed by its OpenStreetMap `N/W/R` ref or (since the migration below) its Apple Maps `apple:<id>` ref.
@@ -394,8 +400,8 @@ Featured lists are set with the sparkle button in the header of a public list, b
 - Explore — a full-screen map (Apple Maps / OpenFreeMap on Android) with a **rated by circle / explore** toggle:
   - **rated by circle** shows spots your foodies have rated, as score pins (yours, else your circle's, else the average).
   - **explore** shows every restaurant, café and bar on the map. Rated ones keep their score pins, and the rest show an emoji badge for what they are (☕ café, 🍕 pizza, 🍸 bar, 🍣 sushi…). The first switch searches the area in view, and after the map moves a **search this area** pill searches again (on a map wider than about 28 km it asks you to zoom in first).
-  - Every pin carries its lowercase name, like the labels on a maps app. `lib/mapLabels.ts` lays the pins out (rated and selected spots first) so pins and names never overlap, putting a name below, right, left or above its pin, wherever it fits on screen. Where it's too crowded for another name, a spot joins the nearest pin, which then reads "cobblestones +3"; tapping it zooms in on those spots and lists them in a "4 spots here" card. What a spot is comes from `lib/spotKind.ts`: its rated cuisine, else the map's cuisine tags, else its name, else the map's category.
-  - Filters: cuisine, circle 4+, **has reviews**, want to try, 🌙 late night and $–$$$$. They describe rated spots, so while a filter is on only rated spots show. **has reviews** keeps the spots someone reviewed on Good Eats (Apple Maps and OpenStreetMap don't share review data), and tapping a row in list mode then opens its reviews.
+  - Every pin carries its lowercase name, like the labels on a maps app. `lib/mapLabels.ts` lays the pins out (rated and selected spots first) so pins and names never overlap, putting a name below, right, left or above its pin, wherever it fits on screen. Where it's too crowded for another name, a spot joins the nearest pin, which then reads "cobblestones +3"; tapping it zooms in on those spots and lists them in a "4 spots here" card. What a spot is comes from `lib/spotKind.ts`: its saved cuisine, else a well-known name, else the map's cuisine tags, else its name, else the map's category.
+  - Filters: cuisine (66 in groups, `CUISINE_GROUPS` in `lib/scores.ts`; japanese also finds ramen and sushi), circle 4+, **has reviews**, want to try, 🌙 late night and $–$$$$. They describe rated spots, so while a filter is on only rated spots show. **has reviews** keeps the spots someone reviewed on Good Eats (Apple Maps and OpenStreetMap don't share review data), and tapping a row in list mode then opens its reviews.
   - Tap a pin (or its name) for a card: the name, "🍣 sushi · $$ · address · distance", the score or "no ratings yet · be the first", save to want-to-try, and action pills: **reviews** (with how many), **information**, **directions**, **call** and the **website** (when the map knows them). An unrated spot is added to Good Eats when you open or save it.
   - **reviews** opens the spot's reviews on Good Eats (`app/reviews/[placeId].tsx`), most helpful or newest first, with **write a review** and **see google reviews**, which opens the spot on Google Maps.
   - **information** shows what the maps know about the spot. On iPhone (iOS 18 and later) that is Apple's own place card inside the app (photos, the Apple Maps rating, hours, phone and website); on older iPhones it opens the spot in Apple Maps, and on Android the spot's Google Maps page (Google's rating and reviews).

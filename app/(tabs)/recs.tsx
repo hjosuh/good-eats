@@ -518,7 +518,7 @@ function SpotSearch({ query, near }: { query: string; near: Point | null }) {
             <PlaceRow
               key={h.ref}
               first={i === 0}
-              place={{ ...(h.stats ?? {}), id: h.stats?.id ?? h.ref, name: h.name, address: h.address, km: h.km }}
+              place={{ ...(h.stats ?? {}), id: h.stats?.id ?? h.ref, name: h.name, address: h.address, category: h.category, km: h.km }}
               onPress={() => open(h)}
               right={opening === h.ref ? <Text style={styles.opening}>opening…</Text> : undefined}
             />

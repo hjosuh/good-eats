@@ -12,38 +12,100 @@ export const REVIEW_MAX_PHOTOS = 6;
 export const REVIEW_MAX_DISHES = 5;
 export const DISH_MAX = 40;
 
-export const CUISINES = [
-  'american',
-  'bakery',
-  'bbq',
-  'breakfast',
-  'burgers',
-  'cafe',
-  'chinese',
-  'dessert',
-  'french',
-  'greek',
-  'indian',
-  'italian',
-  'japanese',
-  'korean',
-  'mediterranean',
-  'mexican',
-  'middle eastern',
-  'pizza',
-  'ramen',
-  'seafood',
-  'sushi',
-  'thai',
-  'vegan',
-  'vietnamese',
-  'other',
+/**
+ * Every cuisine a spot can be, in the groups the picker shows. The database's `cuisine` domain holds the same
+ * values, and its `private.is_origin` the first group (tests/cuisines.test.mjs keeps them in step).
+ */
+export const CUISINE_GROUPS = [
+  {
+    title: 'from around the world',
+    cuisines: [
+      'african',
+      'american',
+      'asian',
+      'brazilian',
+      'british',
+      'burmese',
+      'cambodian',
+      'caribbean',
+      'chinese',
+      'cuban',
+      'eastern european',
+      'ethiopian',
+      'filipino',
+      'french',
+      'german',
+      'greek',
+      'hawaiian',
+      'indian',
+      'indonesian',
+      'italian',
+      'japanese',
+      'korean',
+      'lao',
+      'latin american',
+      'malaysian',
+      'mediterranean',
+      'mexican',
+      'middle eastern',
+      'nepalese',
+      'pakistani',
+      'peruvian',
+      'portuguese',
+      'spanish',
+      'taiwanese',
+      'thai',
+      'turkish',
+      'vietnamese',
+    ],
+  },
+  {
+    title: 'what you’re craving',
+    cuisines: [
+      'bbq',
+      'breakfast',
+      'burgers',
+      'chicken',
+      'diner',
+      'dumplings',
+      'fast food',
+      'hot pot',
+      'noodles',
+      'pizza',
+      'poke',
+      'ramen',
+      'salads',
+      'sandwiches',
+      'seafood',
+      'southern',
+      'steakhouse',
+      'sushi',
+      'vegan',
+    ],
+  },
+  {
+    title: 'drinks & sweets',
+    cuisines: ['bagels', 'bakery', 'bar', 'boba', 'cafe', 'dessert', 'donuts', 'ice cream', 'juice'],
+  },
 ] as const;
 
-export type Cuisine = (typeof CUISINES)[number];
+export type Cuisine = (typeof CUISINE_GROUPS)[number]['cuisines'][number] | 'other';
+
+export const CUISINES: readonly Cuisine[] = [...CUISINE_GROUPS.flatMap((group): readonly Cuisine[] => group.cuisines), 'other'];
+
+/** Dishes that say less than people expect on their own: a ramen shop should also say it's japanese. */
+const SAID_IN_FULL: Partial<Record<Cuisine, string>> = {
+  ramen: 'japanese · ramen',
+  sushi: 'japanese · sushi',
+};
 
 export function isCuisine(value: unknown): value is Cuisine {
   return typeof value === 'string' && (CUISINES as readonly string[]).includes(value);
+}
+
+/** How a cuisine reads next to a spot's name; nothing for "other", which tells nobody anything. */
+export function cuisineLabel(cuisine: unknown): string | null {
+  return isCuisine(cuisine) && cuisine !== 'other' ? (SAID_IN_FULL[cuisine] ?? cuisine) : null;
 }
 
 /** Postgres numerics can arrive as numbers or strings; anything else is "no score". */
@@ -97,7 +159,7 @@ export function priceLabel(price: unknown): string {
 
 /** "japanese · $$", skipping whatever isn't known. */
 export function placeTags(cuisine: unknown, price: unknown): string {
-  return [isCuisine(cuisine) ? cuisine : null, priceLabel(price) || null].filter(Boolean).join(' · ');
+  return [cuisineLabel(cuisine), priceLabel(price) || null].filter(Boolean).join(' · ');
 }
 
 /** How close two people's ratings run, in words. `match` is 0–100. */

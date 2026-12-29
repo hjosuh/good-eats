@@ -16,6 +16,9 @@ export type PinnedPlace = Place & {
    * Apple Maps' ("apple:I64EB217C811B5150") for places only Apple knows.
    */
   ref?: string;
+  /** What the map says it serves and what kind of place it is, which helps label its cuisine. */
+  cuisines?: string[];
+  category?: string;
 };
 
 /** A search result, with how wide (in degrees) a map should be to show it comfortably. */
@@ -111,7 +114,7 @@ type Feature = {
   food: boolean;
   /** Apple Maps only: a restaurant, cafe, bakery or bar, rather than a market. */
   eatery?: boolean;
-  /** Apple Maps only: what else the map knows about the place. */
+  /** What else the map knows about the place. */
   details?: SpotDetails;
   /** A whole state or country. */
   region: boolean;
@@ -170,6 +173,7 @@ function readFeature(item: unknown): Feature | null {
   const kind = text(properties.type);
   const key = text(properties.osm_key);
   const venue = Boolean(name) && !NOT_STOPS.has(kind) && !TRANSIT_KEYS.has(key);
+  const food = venue && Boolean(FOOD_TAGS[key]?.has(text(properties.osm_value)));
   const osmId = properties.osm_id;
   return {
     point: { lat, lng },
@@ -182,7 +186,8 @@ function readFeature(item: unknown): Feature | null {
     country: text(properties.country),
     road: kind === 'street',
     venue,
-    food: venue && Boolean(FOOD_TAGS[key]?.has(text(properties.osm_value))),
+    food,
+    details: food ? spotDetails({ category: properties.osm_value }) : undefined,
     region: REGIONS.has(kind),
   };
 }
@@ -261,6 +266,7 @@ function named(feature: Feature): PlaceHit | null {
     span: feature.span,
   };
   if (feature.venue && isPlaceRef(feature.id)) hit.ref = feature.id;
+  if (feature.food && feature.details?.category) hit.category = feature.details.category;
   return hit;
 }
 
@@ -376,6 +382,7 @@ export function parsePlaces(body: unknown, { query = '', near = null, apple }: P
     if (!ours) return true;
     if (theirs.hit.ref && !OSM_REF.test(ours.hit.ref ?? '')) ours.hit.ref = theirs.hit.ref;
     ours.feature.food ||= theirs.feature.food;
+    ours.hit.category ??= theirs.hit.category;
     return false;
   });
   const fitted = [...fromApple, ...fromOsm].map((candidate) => ({ ...candidate, match: fit(search, candidate) }));

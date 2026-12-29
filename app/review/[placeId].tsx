@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Chip, ErrorLine, ScoreBadge } from '@/components/recs/kit';
+import { CuisineSheet } from '@/components/recs/CuisineSheet';
 import { PhotoGrid } from '@/components/recs/PhotoGrid';
 import { RatingSlider } from '@/components/recs/RatingSlider';
 import { Button } from '@/components/ui/Button';
@@ -30,7 +31,6 @@ import {
   type PlaceDetail,
 } from '@/lib/recs';
 import {
-  CUISINES,
   DISH_MAX,
   REVIEW_MAX_DISHES,
   REVIEW_MAX_PHOTOS,
@@ -64,6 +64,7 @@ export default function ReviewScreen() {
   const [dish, setDish] = useState('');
   const [price, setPrice] = useState<number | null>(null);
   const [cuisine, setCuisine] = useState<string | null>(null);
+  const [cuisineOpen, setCuisineOpen] = useState(false);
   const [vibes, setVibes] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -479,9 +480,16 @@ export default function ReviewScreen() {
       <View style={styles.block}>
         <Text style={styles.label}>cuisine</Text>
         <View style={styles.chips}>
-          {CUISINES.map((c) => (
-            <Chip key={c} label={c} active={cuisine === c} onPress={() => setCuisine(cuisine === c ? null : c)} />
-          ))}
+          <Chip
+            label={cuisine ?? 'pick a cuisine'}
+            ios="fork.knife"
+            md="restaurant"
+            active={!!cuisine}
+            onPress={() => {
+              Keyboard.dismiss();
+              setCuisineOpen(true);
+            }}
+          />
         </View>
       </View>
 
@@ -521,6 +529,17 @@ export default function ReviewScreen() {
         </Text>
       ) : null}
       {mine ? <Button label="delete review" variant="plain" size="sm" onPress={remove} /> : null}
+      <CuisineSheet
+        open={cuisineOpen}
+        value={cuisine}
+        none="not sure"
+        other
+        onClose={() => setCuisineOpen(false)}
+        onPick={(next) => {
+          setCuisine(next);
+          setCuisineOpen(false);
+        }}
+      />
     </Screen>
   );
 }
