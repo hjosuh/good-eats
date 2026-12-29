@@ -18,6 +18,8 @@ export type GlobeCommand =
   | { type: 'go'; stop: number }
   | { type: 'spin'; dx: number; dy: number }
   | { type: 'fling'; vx: number; vy: number }
+  /** Closer or further by `by` times, around the spot under the fingers, in points from the page's top left. */
+  | { type: 'zoom'; by: number; x: number; y: number }
   /** Stop where the whole trip can be seen and send a picture of it. */
   | { type: 'picture' };
 
@@ -107,7 +109,7 @@ function ease(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;}
 function settle(t){return 1-Math.pow(1-t,3);}
 
 var stops=C.stops.map(function(s){return{at:vec(s.lat,s.lng),pins:s.pins.map(function(p){return{at:vec(p.lat,p.lng),big:1+Math.min(.45,Math.log2(p.count)*.11),drop:-1,told:false};})};});
-var CLOSE=stops.length>1?4:4.6;
+var CLOSE=stops.length>1?4:4.6,NEAREST=9,FURTHEST=.85;
 // Where the whole trip fits: over the middle of the stops, as close as the furthest one allows.
 var whole=(function(){
   if(stops.length===1)return{at:stops[0].at,zoom:CLOSE};
@@ -233,7 +235,7 @@ function wake(){if(!frame&&loaded)frame=requestAnimationFrame(step);}
 function step(real){
   frame=0;
   // A stall slows the trip down instead of skipping part of it.
-  var dt=last?Math.min(50,real-last):16;last=real;clock+=dt;var now=clock;
+  var dt=last?Math.min(100,real-last):16;last=real;clock+=dt;var now=clock;
   while(queue.length&&queue[0].at<=now)queue.shift().run(now);
   if(shown<1)shown=Math.min(1,shown+dt/700);
   if(flight){
@@ -249,6 +251,13 @@ var clock=0;
 window.__globe=function(m){
   if(!loaded&&m.type!=='picture')return;
   if(m.type==='spin'){if(!finished)skip();flight=null;touched=true;spin.x=spin.y=0;turn(m.dx,m.dy);}
+  else if(m.type==='zoom'){
+    if(!finished)skip();flight=null;touched=true;spin.x=spin.y=0;
+    var to=clamp(cam.zoom*m.by,FURTHEST,NEAREST),by=to/cam.zoom,fx=m.x-C.middle.x,fy=m.y-C.middle.y,reach=C.radius*cam.zoom*.9,off=Math.hypot(fx,fy);
+    // Fingers out past the edge of the globe zoom around the edge.
+    if(off>reach){fx*=reach/off;fy*=reach/off;}
+    cam.zoom=to;turn(fx*(1-by),fy*(1-by));
+  }
   else if(m.type==='fling'){spin.x=clamp(m.vx,-2600,2600);spin.y=clamp(m.vy,-2600,2600);}
   else if(m.type==='go'){if(!finished)skip();touched=true;var s=stops[m.stop];if(s){if(C.still){cam.at=s.at;cam.zoom=CLOSE;spin.x=spin.y=0;}else fly(s.at,CLOSE,1100,null,clock);}}
   else if(m.type==='picture'){
