@@ -6,6 +6,7 @@ import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { MapFocus } from '@/components/PlaceMap.types';
 import { ExploreMap } from '@/components/recs/ExploreMap';
+import { CuisineSheet } from '@/components/recs/CuisineSheet';
 import { hasPill, type MapSpot } from '@/components/recs/ExploreMap.types';
 import {
   Card,
@@ -53,7 +54,7 @@ import {
   type PlaceStats,
   type ScoredPlace,
 } from '@/lib/recs';
-import { CUISINES, boxAround, formatScore, priceLabel, toScore, type Box } from '@/lib/scores';
+import { boxAround, formatScore, priceLabel, toScore, type Box } from '@/lib/scores';
 import { spotKind } from '@/lib/spotKind';
 import { userPoint } from '@/lib/userLocation';
 import { vibeLabel, VIBES } from '@/lib/vibes';
@@ -410,31 +411,6 @@ function FilterChips({
   );
 }
 
-function CuisineSheet({
-  open,
-  value,
-  onClose,
-  onPick,
-}: {
-  open: boolean;
-  value: string | null | undefined;
-  onClose: () => void;
-  onPick: (cuisine: string | null) => void;
-}) {
-  const styles = useStyles();
-  return (
-    <Sheet open={open} onClose={onClose}>
-      <Text style={styles.sheetTitle}>cuisine</Text>
-      <View style={styles.cuisines}>
-        <Chip label="any" active={!value} onPress={() => onPick(null)} />
-        {CUISINES.map((c) => (
-          <Chip key={c} label={c} active={value === c} onPress={() => onPick(c)} />
-        ))}
-      </View>
-    </Sheet>
-  );
-}
-
 function withDistance<T extends ScoredPlace>(places: T[], me: Point | null): T[] {
   if (!me) return places;
   return places.map((p) => ({ ...p, km: distanceMeters(me, p) / 1000 }));
@@ -777,6 +753,7 @@ function ExploreMapScreen({ start }: { start: { focus: MapFocus; me: Point | nul
       </View>
 
       <CuisineSheet
+        none="any"
         open={cuisineOpen}
         value={filters.cuisine}
         onClose={() => setCuisineOpen(false)}
@@ -1076,6 +1053,7 @@ function ExploreList({ me, ready }: { me: Point | null; ready: boolean }) {
         />
       )}
       <CuisineSheet
+        none="any"
         open={cuisineOpen}
         value={filters.cuisine}
         onClose={() => setCuisineOpen(false)}

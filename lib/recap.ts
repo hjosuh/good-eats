@@ -570,7 +570,7 @@ export function buildYearRecap(plates: RecapPlate[], period: RecapPeriod, earlie
 }
 
 export type StorySlide =
-  'cover' | 'plates' | 'months' | 'meal' | 'spots' | 'taste' | 'people' | 'plans' | 'loved' | 'photos' | 'personality' | 'traits' | 'profile' | 'card';
+  'cover' | 'plates' | 'months' | 'meal' | 'spots' | 'world' | 'taste' | 'people' | 'plans' | 'loved' | 'photos' | 'personality' | 'traits' | 'profile' | 'card';
 
 /** Fewest photos worth a stack of their own. */
 export const STACK_MIN = 3;
@@ -609,13 +609,14 @@ export function buildPlansRecap(plans: RecapPlan[]): PlansRecap {
 }
 
 /** The story's slides, in order. A slide with nothing to say is left out rather than shown empty. */
-export function storySlides(year: YearRecap, extras: { loved: boolean; stack: number; plans: number }): StorySlide[] {
+export function storySlides(year: YearRecap, extras: { loved: boolean; stack: number; plans: number; stops: number }): StorySlide[] {
   const slides: [StorySlide, boolean][] = [
     ['cover', true],
     ['plates', true],
     ['months', year.months.length > 1],
     ['meal', !!year.topMeal && year.plates >= 3],
     ['spots', year.topSpots.length > 0],
+    ['world', extras.stops > 0],
     ['taste', year.topCuisines.length > 0 || !!year.topDish],
     ['people', year.topCompanions.length > 0],
     ['plans', extras.plans > 0],

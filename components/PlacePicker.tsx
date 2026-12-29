@@ -19,7 +19,7 @@ import { userPoint } from '@/lib/userLocation';
 
 type Results = { status: 'idle' | 'loading' | 'ready' | 'error'; places: PlaceHit[] };
 // `name` stays null while the spot is being looked up.
-type Pin = { point: Point; name: string | null; address: string | null; ref?: string };
+type Pin = { point: Point; name: string | null; address: string | null; ref?: string; category?: string };
 
 const IDLE: Results = { status: 'idle', places: [] };
 // Degrees across: a few city blocks.
@@ -160,6 +160,7 @@ export function PlacePicker({
             name: place.name,
             address: place.address,
             ref: place.ref,
+            category: place.category,
           });
         }
       },
@@ -171,7 +172,7 @@ export function PlacePicker({
 
   function choose(hit: PlaceHit) {
     buzz.tick();
-    const place: PinnedPlace = { name: hit.name, address: hit.address, lat: hit.lat, lng: hit.lng, ref: hit.ref };
+    const place: PinnedPlace = { name: hit.name, address: hit.address, lat: hit.lat, lng: hit.lng, ref: hit.ref, category: hit.category };
     if (!canShowMap) {
       onSelect(place);
       return;
@@ -179,7 +180,7 @@ export function PlacePicker({
     moved.current = true;
     lookup.current?.abort();
     setNotice(null);
-    setPin({ point: { lat: hit.lat, lng: hit.lng }, name: hit.name, address: hit.address, ref: hit.ref });
+    setPin({ point: { lat: hit.lat, lng: hit.lng }, name: hit.name, address: hit.address, ref: hit.ref, category: hit.category });
     setFocus({ lat: hit.lat, lng: hit.lng, span: hit.span });
     setShowResults(false);
     Keyboard.dismiss();
@@ -212,13 +213,13 @@ export function PlacePicker({
   function confirm() {
     if (!pin || pin.name === null) return;
     buzz.tick();
-    onSelect({ name: pin.name, address: pin.address, lat: pin.point.lat, lng: pin.point.lng, ref: pin.ref });
+    onSelect({ name: pin.name, address: pin.address, lat: pin.point.lat, lng: pin.point.lng, ref: pin.ref, category: pin.category });
   }
 
   function chooseNearby(spot: PinnedPlace) {
     buzz.tick();
     Keyboard.dismiss();
-    onSelect({ name: spot.name, address: spot.address, lat: spot.lat, lng: spot.lng, ref: spot.ref });
+    onSelect({ name: spot.name, address: spot.address, lat: spot.lat, lng: spot.lng, ref: spot.ref, cuisines: spot.cuisines, category: spot.category });
   }
 
   const typed = term.trim().length > 0;

@@ -286,7 +286,7 @@ function because friendships are only readable by the two people in them; anon c
 `20261209211418_pymk_rank_on_public_signals.sql` replaces that function so the fill-in order uses only public
 ratings and reviews, never posts. Ranking by recent posts would let anyone work out whether a non-foodie had
 posted.
-`20261228203000_suggest_reviewers_not_strangers.sql` stops filling in with strangers: it returns foodies of your
+`20261228234557_suggest_reviewers_not_strangers.sql` stops filling in with strangers: it returns foodies of your
 foodies, or, when you share no one, people who have left public reviews (most first) with a `review_count`.
 
 `20261215010000_circle_requests_addressee_only.sql` (live) closes a hole where either side of a foodie request
@@ -342,6 +342,12 @@ bucket (JPEG, 2 MB, owner-only writes under `<user id>/`) and constrains `profil
 path in the owner's own folder, so profiles can't point clients at arbitrary URLs. The app builds the
 public URL from that path; each upload gets a new file name, so cached avatars never go stale.
 
+**Cuisine labels** (`20261229054129_better_cuisine_labels.sql`): `places.map_cuisine` is what a spot's name or the map
+says it serves, and `places.cuisine` is the label people see: the reviewers' most common pick, else that guess. A name
+that plainly says boba, coffee, ice cream, donuts or juice keeps that label until three reviewers agree on a country.
+The rules live twice, in `lib/spotKind.ts` and `private.cuisine_rules`; `tests/cuisines.test.mjs` fails if they differ.
+Apply this migration before shipping an app version that has it: the app sends `upsert_place` two new arguments.
+
 **Recs** live in six migrations:
 - `20261205134106_recs_places_ratings_reviews.sql`:
   - `places`: one row per venue, keyed by its OpenStreetMap `N/W/R` ref or (since the migration below) its Apple Maps `apple:<id>` ref.
@@ -394,8 +400,8 @@ Featured lists are set with the sparkle button in the header of a public list, b
 - Explore — a full-screen map (Apple Maps / OpenFreeMap on Android) with a **rated by circle / explore** toggle:
   - **rated by circle** shows spots your foodies have rated, as score pins (yours, else your circle's, else the average).
   - **explore** shows every restaurant, café and bar on the map. Rated ones keep their score pins, and the rest show an emoji badge for what they are (☕ café, 🍕 pizza, 🍸 bar, 🍣 sushi…). The first switch searches the area in view, and after the map moves a **search this area** pill searches again (on a map wider than about 28 km it asks you to zoom in first).
-  - Every pin carries its lowercase name, like the labels on a maps app. `lib/mapLabels.ts` lays the pins out (rated and selected spots first) so pins and names never overlap, putting a name below, right, left or above its pin, wherever it fits on screen. Where it's too crowded for another name, a spot joins the nearest pin, which then reads "cobblestones +3"; tapping it zooms in on those spots and lists them in a "4 spots here" card. What a spot is comes from `lib/spotKind.ts`: its rated cuisine, else the map's cuisine tags, else its name, else the map's category.
-  - Filters: cuisine, circle 4+, **has reviews**, want to try, 🌙 late night and $–$$$$. They describe rated spots, so while a filter is on only rated spots show. **has reviews** keeps the spots someone reviewed on Good Eats (Apple Maps and OpenStreetMap don't share review data), and tapping a row in list mode then opens its reviews.
+  - Every pin carries its lowercase name, like the labels on a maps app. `lib/mapLabels.ts` lays the pins out (rated and selected spots first) so pins and names never overlap, putting a name below, right, left or above its pin, wherever it fits on screen. Where it's too crowded for another name, a spot joins the nearest pin, which then reads "cobblestones +3"; tapping it zooms in on those spots and lists them in a "4 spots here" card. What a spot is comes from `lib/spotKind.ts`: its saved cuisine, else a well-known name, else the map's cuisine tags, else its name, else the map's category.
+  - Filters: cuisine (66 in groups, `CUISINE_GROUPS` in `lib/scores.ts`; japanese also finds ramen and sushi), circle 4+, **has reviews**, want to try, 🌙 late night and $–$$$$. They describe rated spots, so while a filter is on only rated spots show. **has reviews** keeps the spots someone reviewed on Good Eats (Apple Maps and OpenStreetMap don't share review data), and tapping a row in list mode then opens its reviews.
   - Tap a pin (or its name) for a card: the name, "🍣 sushi · $$ · address · distance", the score or "no ratings yet · be the first", save to want-to-try, and action pills: **reviews** (with how many), **information**, **directions**, **call** and the **website** (when the map knows them). An unrated spot is added to Good Eats when you open or save it.
   - **reviews** opens the spot's reviews on Good Eats (`app/reviews/[placeId].tsx`), most helpful or newest first, with **write a review** and **see google reviews**, which opens the spot on Google Maps.
   - **information** shows what the maps know about the spot. On iPhone (iOS 18 and later) that is Apple's own place card inside the app (photos, the Apple Maps rating, hours, phone and website); on older iPhones it opens the spot in Apple Maps, and on Android the spot's Google Maps page (Google's rating and reviews).
@@ -437,9 +443,11 @@ Featured lists are set with the sparkle button in the header of a public list, b
   **want to try** saves the spot in one tap
 - Wrapped — from the You tab. **Year** plays a full-screen story (`app/wrapped/[year].tsx`) told with your own food
   photos on plain colors: lift the lid off your top plate, drag plates around, guess your top meal, tap months, spots and
-  foodies for a plate from each, see how many plans actually happened and who showed up, take bites out of your favorite cuisine, swipe through the year, and slice a plate in two for
+  foodies for a plate from each, watch a night-time earth fly to each city you ate in and drop a pin on every spot (drag to spin it, pinch to zoom), see how many plans actually happened and who showed up, take bites out of your favorite cuisine, swipe through the year, and slice a plate in two for
   your food personality, what makes you it, and what someone like that is like. It ends on a card in four designs (receipt, menu, photo, bento). Tap to move, hold
   to pause, share any slide as an image; slides with nothing to say are skipped, and a missing photo leaves plain color.
+  The globe is one page in a web view (`components/wrapped/globePage.ts`) with its picture and city list in `lib/globe`, so it needs no map service: NASA
+  Black Marble and Blue Marble, Natural Earth coastlines, and GeoNames cities (CC BY 4.0). A spot is named after the city that pulls hardest within 60 km.
   It has no music: Apple doesn't allow song previews behind photos (guideline 5.2.5). **Months** has one shareable card a month, the size of a phone story: your best plate, a calendar with a photo on each day you posted (tap one to make it the cover), and what stood out. Quiet months show larger photos instead of a calendar. Only years and months with plates are offered
 - Weekly digest — a Sunday push with your circle's week: plates, new spots, top-rated spot
 - Reports queue — app admins see Settings → admin → reports queue: open reports grouped by what was reported,
@@ -550,11 +558,11 @@ Offline, or while `private.invite_site` is empty, the app sends `DOWNLOAD_PAGE` 
 build, change the APK link in `get/android/index.html` there. To put the personal links up, in this order:
 
 1. Merge `get/card/` in `hourzn/good-eats-policy` (the drawing code and fonts `invite-card` loads and checks).
-2. Apply `20261228230000_personal_invite_links.sql`, then deploy `invite-card` with `verify_jwt` off.
+2. Apply `20261228225943_personal_invite_links.sql`, then deploy `invite-card` with `verify_jwt` off.
 3. In `invite-page/`: `npx expo export -p web`, then `eas deploy --prod --environment production`. It uses this
    project's `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 4. Check a link by hand, then put the page's address in `private.invite_site` (see the migration). Links start going
-   out then. The app only accepts `*.expo.app` addresses (`PERSONAL_LINK` in `lib/invite.ts`).
+   out then. It is `https://good-eats.expo.app` now, so after changing the page only step 3 is needed. The app only accepts `*.expo.app` addresses (`PERSONAL_LINK` in `lib/invite.ts`).
 
 `textInvite` uses the system contact picker, which on iPhone needs no contacts
 permission; the picked name and number stay on the phone. Nobody can tell the app whether a text was really sent, so
@@ -618,7 +626,7 @@ lib/                 supabase client (+ sessionFetch: refreshes a lost session i
                      recs (places, ratings, reviews, lists, recs, explore RPCs), scores (score maths, taste labels,
                      map boxes, push routes), confirm (cross-platform confirm dialog),
                      plates (edit/delete), plateQueue + retry + draftFiles (offline posting queue), activity,
-                     mentions, contacts + phoneNumbers, foodMap, recap (wrapped's numbers and slide order), wrapped (loads them), useStorySong, shareView, search, monitoring (Sentry)
+                     mentions, contacts + phoneNumbers, foodMap, journey (spots to cities, for wrapped's globe), recap (wrapped's numbers and slide order), wrapped (loads them), useStorySong, shareView, search, monitoring (Sentry)
 supabase/migrations/ schema, RLS, push triggers, nudges
 supabase/functions/  invite (public redirect for old invite links), invite-card (preview pictures), delete-account, send-sms
 invite-page/         the web page behind personal invite links (its own small Expo web project)

@@ -146,7 +146,7 @@ test('food personality follows the strongest habit', () => {
 
 test('storySlides leaves out slides with nothing to say', () => {
   const one = buildYearRecap([plate('a', '2026-06-01')], year, new Set(), '2026-12-15');
-  assert.deepEqual(storySlides(one, { loved: false, stack: 1, plans: 0 }), ['cover', 'plates', 'card']);
+  assert.deepEqual(storySlides(one, { loved: false, stack: 1, plans: 0, stops: 0 }), ['cover', 'plates', 'card']);
   const full = buildYearRecap(
     Array.from({ length: 6 }, (_, i) =>
       plate(`p${i}`, `2026-0${i + 1}-02`, {
@@ -161,10 +161,10 @@ test('storySlides leaves out slides with nothing to say', () => {
     new Set(),
     '2026-12-15'
   );
-  assert.deepEqual(storySlides(full, { loved: true, stack: 6, plans: 2 }), [
-    'cover', 'plates', 'months', 'meal', 'spots', 'taste', 'people', 'plans', 'loved', 'photos', 'personality', 'traits', 'profile', 'card',
+  assert.deepEqual(storySlides(full, { loved: true, stack: 6, plans: 2, stops: 1 }), [
+    'cover', 'plates', 'months', 'meal', 'spots', 'world', 'taste', 'people', 'plans', 'loved', 'photos', 'personality', 'traits', 'profile', 'card',
   ]);
-  assert.ok(!storySlides(full, { loved: false, stack: 2, plans: 0 }).some((slide) => slide === 'loved' || slide === 'photos'));
+  assert.ok(!storySlides(full, { loved: false, stack: 2, plans: 0, stops: 0 }).some((slide) => slide === 'loved' || slide === 'photos'));
 });
 
 test('spread keeps the first and last and never repeats', () => {

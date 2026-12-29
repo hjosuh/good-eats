@@ -27,6 +27,11 @@ select pg_temp.expect_error($$update public.place_reviews set vibes = array['nig
 select pg_temp.assert_true((select vibes = array['date_night', 'cozy'] from public.places where id = 'e0000000-0000-4000-8000-0000000000d1'),
   'a spot''s vibes roll up from its reviews, most picked first');
 
+-- Reviews run to 2000 characters.
+update public.place_reviews set body = rpad('so good ', 2000, 'yum ') || ' ' where id = 'e0000000-0000-4000-8000-0000000000e1';
+select pg_temp.expect_error($$update public.place_reviews set body = repeat('a', 2001) where id = 'e0000000-0000-4000-8000-0000000000e1'$$, '23514');
+select pg_temp.expect_error($$update public.place_reviews set body = '  ' where id = 'e0000000-0000-4000-8000-0000000000e1'$$, '23514');
+
 -- Cyd's review gets two thumbs up, so it leads for ben (who has no review here).
 insert into public.review_votes (review_id, user_id, vote) values
   ('e0000000-0000-4000-8000-0000000000e2', 'a0000000-0000-4000-8000-000000000001', 1),

@@ -1,5 +1,7 @@
-import { spotKey } from '@/lib/foodMap';
+import { foodSpots, spotKey } from '@/lib/foodMap';
+import { CITIES } from '@/lib/globe/cities';
 import { thumbPath } from '@/lib/imageSource';
+import { buildJourney, cityAt, kmApart, parseCities, tourOf, type Journey } from '@/lib/journey';
 import { localDate, mealOfHour, plateMeal } from '@/lib/meals';
 import { reportError } from '@/lib/monitoring';
 import { signPaths } from '@/lib/photos';
@@ -242,6 +244,9 @@ export type YearStory = {
   /** Avatar paths of the foodies you ate with, by the name the recap uses. */
   faces: Record<string, string | null>;
   plans: PlansRecap;
+  /** Every city you ate in, and a plate from each one the globe stops at, by the stop's key. */
+  journey: Journey;
+  views: Record<string, StoryPhoto | null>;
 };
 
 const same = (a: string | null | undefined, b: string | undefined) => !!b && a?.trim().toLowerCase() === b.toLowerCase();
@@ -271,8 +276,19 @@ export async function loadYearStory(userId: string, period: RecapPeriod): Promis
     .reverse()
     .map(({ period: month }) => pick((row) => row.eaten_on >= month.start && row.eaten_on < month.end));
   const stackRows = spread(rows, STACK);
+  const cities = parseCities(CITIES);
+  const journey = buildJourney(foodSpots(rows), cities);
+  const viewed = tourOf(journey.stops).map((i) => journey.stops[i]);
+  const viewRows = viewed.map((stop) =>
+    pick((row) => {
+      if (!spotKey(row)) return false;
+      const at = { lat: row.location_lat as number, lng: row.location_lng as number };
+      const city = cityAt(cities, at);
+      return city ? city.lat === stop.lat && city.lng === stop.lng : !stop.city && kmApart(at, stop) < 60;
+    })
+  );
 
-  const photo = await signPhotos([coverRow, tasteRow, ...mealRows, ...spotRows, ...peopleRows, ...monthRows, ...stackRows]);
+  const photo = await signPhotos([coverRow, tasteRow, ...mealRows, ...spotRows, ...peopleRows, ...monthRows, ...stackRows, ...viewRows]);
   const cover = photo(coverRow);
   return {
     recap,
@@ -286,6 +302,8 @@ export async function loadYearStory(userId: string, period: RecapPeriod): Promis
     taste: photo(tasteRow),
     faces: Object.fromEntries(rows.flatMap((row) => row.tags ?? []).map((tag) => [tagName(tag), tag.profiles?.avatar_url ?? null])),
     plans: buildPlansRecap(plans),
+    journey,
+    views: Object.fromEntries(viewed.map((stop, i) => [stop.key, photo(viewRows[i])])),
   };
 }
 
