@@ -98,6 +98,12 @@ export default function CaptureScreen() {
   const nearby = useNearbySpots(food !== null && !pickedDay);
   const flash = useSharedValue(0);
   const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }));
+  // One switch for both photos. Off for each new plate, and it stays put between the food photo and the selfie.
+  const [flashOn, setFlashOn] = useState(false);
+  // The turn a photo is being taken in. A photo with flash takes longer, so a second tap has to wait for it.
+  const shooting = useRef<number | null>(null);
+  // Android's screen flash only covers the viewfinder, so the rest of the screen turns white with it.
+  const [screenLit, setScreenLit] = useState(false);
   const [zoomRange, setZoomRange] = useState<ZoomRange>(NO_ZOOM);
   const [zoom, setZoom] = useState(1);
   const pinchFrom = useRef(1);
@@ -150,10 +156,12 @@ export default function CaptureScreen() {
   }
 
   async function snap() {
-    if (!cameraRef.current || busy) return;
+    if (!cameraRef.current || busy || shooting.current === turn.current) return;
     const mine = turn.current;
+    shooting.current = mine;
     setError(null);
     buzz.tap();
+    if (Platform.OS === 'android' && flashOn && facing === 'front') setScreenLit(true);
     flash.value = withSequence(withTiming(0.9, { duration: 50 }), withTiming(0, { duration: 220 }));
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
@@ -164,6 +172,9 @@ export default function CaptureScreen() {
       if (mine !== turn.current) return;
       buzz.error();
       setError(errorText(err, 'capture failed.'));
+    } finally {
+      if (shooting.current === mine) shooting.current = null;
+      setScreenLit(false);
     }
   }
 
@@ -538,7 +549,25 @@ export default function CaptureScreen() {
           <View style={styles.stepPill}>
             <Text style={styles.stepText}>{stepLabel}</Text>
           </View>
-          <View style={styles.glassSpacer} />
+          <PressableScale
+            accessibilityRole="switch"
+            accessibilityLabel="flash"
+            accessibilityState={{ checked: flashOn }}
+            pressedScale={0.9}
+            hitSlop={6}
+            onPress={() => {
+              buzz.tick();
+              setFlashOn((on) => !on);
+            }}
+            style={[styles.glass, flashOn && styles.glassOn]}
+          >
+            <Icon
+              ios={flashOn ? 'bolt.fill' : 'bolt.slash.fill'}
+              md={flashOn ? 'flash_on' : 'flash_off'}
+              color={flashOn ? '#050607' : '#fff'}
+              size={18}
+            />
+          </PressableScale>
         </View>
 
         {filing.backdated ? (
@@ -568,6 +597,9 @@ export default function CaptureScreen() {
                   ref={cameraRef}
                   style={StyleSheet.absoluteFill}
                   facing={facing}
+                  // "screen" lights up the display for the front camera and fires the real flash for the back one.
+                  // Switching to "on" for the back would race the lens change on Android, which can throw.
+                  flash={flashOn ? 'screen' : 'off'}
                   zoomFactor={zoom}
                   onCameraReady={readZoomRange}
                   onAvailableLensesChanged={readZoomRange}
@@ -633,6 +665,8 @@ export default function CaptureScreen() {
               pressedScale={0.9}
               onPress={() => {
                 buzz.tick();
+                // A photo cut off by the flip may never finish, so it can't hold up the shutter.
+                shooting.current = null;
                 setFacing((f) => (f === 'back' ? 'front' : 'back'));
               }}
               style={styles.side}
@@ -641,6 +675,7 @@ export default function CaptureScreen() {
             </PressableScale>
           </View>
         </View>
+        {screenLit ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flash]} /> : null}
         {whenSheet}
       </View>
     </SwipeBack>
@@ -676,8 +711,9 @@ const useStyles = makeStyles((c) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  glassSpacer: {
-    width: 40,
+  glassOn: {
+    backgroundColor: '#FFD60A',
+    borderColor: '#FFD60A',
   },
   zoomRow: {
     position: 'absolute',
