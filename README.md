@@ -342,7 +342,7 @@ bucket (JPEG, 2 MB, owner-only writes under `<user id>/`) and constrains `profil
 path in the owner's own folder, so profiles can't point clients at arbitrary URLs. The app builds the
 public URL from that path; each upload gets a new file name, so cached avatars never go stale.
 
-**Cuisine labels** (`20261229060000_better_cuisine_labels.sql`): `places.map_cuisine` is what a spot's name or the map
+**Cuisine labels** (`20261229060100_better_cuisine_labels.sql`): `places.map_cuisine` is what a spot's name or the map
 says it serves, and `places.cuisine` is the label people see: the reviewers' most common pick, else that guess. A name
 that plainly says boba, coffee, ice cream, donuts or juice keeps that label until three reviewers agree on a country.
 The rules live twice, in `lib/spotKind.ts` and `private.cuisine_rules`; `tests/cuisines.test.mjs` fails if they differ.
