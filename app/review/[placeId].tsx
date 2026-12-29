@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Chip, ErrorLine, ScoreBadge } from '@/components/recs/kit';
+import { PhotoGrid } from '@/components/recs/PhotoGrid';
 import { RatingSlider } from '@/components/recs/RatingSlider';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -17,13 +18,13 @@ import { confirmDestructive } from '@/lib/confirm';
 import { errorText } from '@/lib/copy';
 import { buzz } from '@/lib/haptics';
 import { shortDate } from '@/lib/meals';
+import { insertPicked, movePhoto } from '@/lib/photoOrder';
 import { signPaths } from '@/lib/photos';
 import {
   copyPlatePhoto,
   deleteReview,
   discardReviewPhotos,
   placeDetail,
-  reviewPhotoUrl,
   saveReview,
   uploadReviewPhoto,
   type PlaceDetail,
@@ -130,12 +131,15 @@ export default function ReviewScreen() {
     const take = shots.slice(0, Math.max(0, room));
     setUploading((n) => n + take.length);
     setError(null);
+    const batch: (string | undefined)[] = [];
     await Promise.all(
-      take.map(async (shot) => {
+      take.map(async (shot, i) => {
         try {
           const path = await uploadReviewPhoto(user.id, shot);
           fresh.current.add(path);
-          setPhotos((prev) => [...prev, path]);
+          batch[i] = path;
+          const done = [...batch];
+          setPhotos((prev) => insertPicked(prev, done, i));
         } catch (err) {
           buzz.error();
           setError(errorText(err, 'a photo did not upload.'));
@@ -154,6 +158,7 @@ export default function ReviewScreen() {
         mediaTypes: ['images'],
         quality: 0.9,
         allowsMultipleSelection: true,
+        orderedSelection: true,
         selectionLimit: room,
       });
       if (!result.canceled) await addShots(result.assets.map((a) => ({ uri: a.uri, width: a.width })));
@@ -326,59 +331,44 @@ export default function ReviewScreen() {
             {missing > 0 ? `add ${missing} more` : `${photos.length} of ${REVIEW_MAX_PHOTOS}`}
           </Text>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tiles}>
-          {photos.map((path, i) => (
-            <View key={path} style={styles.tile}>
-              <Image
-                source={{ uri: reviewPhotoUrl(path) }}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-                transition={imageFade(160)}
-              />
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel={`remove photo ${i + 1}`}
-                hitSlop={6}
-                pressedScale={0.9}
-                onPress={() => removePhoto(path)}
-                style={styles.tileRemove}
-              >
-                <Icon ios="xmark" md="close" size={11} color="#FFFFFF" />
-              </PressableScale>
-            </View>
-          ))}
+        <PhotoGrid
+          photos={photos}
+          onMove={(path, to) => setPhotos((prev) => movePhoto(prev, path, to))}
+          onRemove={removePhoto}
+        >
           {Array.from({ length: uploading }, (_, i) => (
-            <Skeleton key={`up-${i}`}>
-              <Bone w={TILE} h={TILE} r={radii.md} />
+            <Skeleton key={`up-${i}`} style={styles.fill}>
+              <Bone w="100%" h="100%" r={radii.md} />
             </Skeleton>
           ))}
           {room > 0 ? (
-            <>
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel="add photos from your library"
-                pressedScale={0.96}
-                onPress={pickLibrary}
-                style={[styles.tile, styles.addTile]}
-              >
-                <Icon ios="photo.on.rectangle" md="photo_library" size={20} color={colors.accent} />
-                <Text style={styles.addText}>library</Text>
-              </PressableScale>
-              {Platform.OS !== 'web' ? (
-                <PressableScale
-                  accessibilityRole="button"
-                  accessibilityLabel="take a photo"
-                  pressedScale={0.96}
-                  onPress={takePhoto}
-                  style={[styles.tile, styles.addTile]}
-                >
-                  <Icon ios="camera" md="photo_camera" size={20} color={colors.accent} />
-                  <Text style={styles.addText}>camera</Text>
-                </PressableScale>
-              ) : null}
-            </>
+            <PressableScale
+              key="library"
+              accessibilityRole="button"
+              accessibilityLabel="add photos from your library"
+              pressedScale={0.96}
+              onPress={pickLibrary}
+              style={styles.addTile}
+            >
+              <Icon ios="photo.on.rectangle" md="photo_library" size={20} color={colors.accent} />
+              <Text style={styles.addText}>library</Text>
+            </PressableScale>
           ) : null}
-        </ScrollView>
+          {room > 0 && Platform.OS !== 'web' ? (
+            <PressableScale
+              key="camera"
+              accessibilityRole="button"
+              accessibilityLabel="take a photo"
+              pressedScale={0.96}
+              onPress={takePhoto}
+              style={styles.addTile}
+            >
+              <Icon ios="camera" md="photo_camera" size={20} color={colors.accent} />
+              <Text style={styles.addText}>camera</Text>
+            </PressableScale>
+          ) : null}
+        </PhotoGrid>
+        {photos.length > 1 ? <Text style={styles.hint}>hold and drag to reorder. the first photo is the cover.</Text> : null}
         {detail.my_visits.length && room > 0 ? (
           <>
             <Text style={styles.hint}>or use your plates from here</Text>
@@ -607,25 +597,12 @@ const useStyles = makeStyles((c) => ({
   tiles: {
     gap: space.sm,
   },
-  tile: {
-    width: TILE,
-    height: TILE,
-    borderRadius: radii.md,
-    overflow: 'hidden',
-    backgroundColor: c.fill,
-  },
-  tileRemove: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  fill: {
+    flex: 1,
   },
   addTile: {
+    flex: 1,
+    borderRadius: radii.md,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
