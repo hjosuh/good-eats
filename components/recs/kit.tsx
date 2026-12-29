@@ -224,8 +224,8 @@ function placeMeta(place: RowPlace) {
   return [...what, shortAddress(place.address), distanceLabel(place.km)].filter(Boolean).join(' · ');
 }
 
-function socialLine(place: Partial<ScoredPlace>) {
-  const parts: string[] = [];
+function socialLine(place: Partial<ScoredPlace>, addedBy?: string | null) {
+  const parts: string[] = addedBy ? [`added by ${addedBy}`] : [];
   const circleCount = place.circle_count ?? 0;
   if (circleCount > 0) parts.push(`${circleCount} ${circleCount === 1 ? 'foodie' : 'foodies'}`);
   const count = place.rating_count ?? 0;
@@ -245,6 +245,7 @@ function PlaceRowView({
   rank,
   first,
   note,
+  addedBy,
   score,
   caption,
   right,
@@ -254,6 +255,8 @@ function PlaceRowView({
   rank?: number;
   first?: boolean;
   note?: string | null;
+  /** Who put it on a shared list. */
+  addedBy?: string | null;
   score?: number | null;
   caption?: string;
   right?: ReactNode;
@@ -262,7 +265,7 @@ function PlaceRowView({
   const styles = useStyles();
   const lead = score !== undefined ? { score, caption: caption ?? '' } : leadScore(place);
   const meta = placeMeta(place);
-  const social = socialLine(place);
+  const social = socialLine(place, addedBy);
   return (
     <PressableScale
       accessibilityRole="button"
@@ -289,7 +292,12 @@ function PlaceRowView({
           <Text style={styles.note} numberOfLines={2}>
             “{note}”
           </Text>
-        ) : social ? (
+        ) : null}
+        {note && addedBy ? (
+          <Text style={styles.faint} numberOfLines={1}>
+            added by {addedBy}
+          </Text>
+        ) : !note && social ? (
           <Text style={styles.faint} numberOfLines={1}>
             {social}
           </Text>

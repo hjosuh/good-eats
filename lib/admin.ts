@@ -22,7 +22,7 @@ export type ReportGroup = {
 
 function photoUrl(r: ReportGroup, plates: Map<string, string>, selfies: Map<string, string>) {
   if (!r.photo) return null;
-  if (r.target_type === 'review') return reviewPhotoUrl(r.photo);
+  if (r.target_type === 'review' || r.target_type === 'list') return reviewPhotoUrl(r.photo);
   if (r.target_type === 'profile') return avatarUrl(r.photo);
   return (r.target_type === 'reaction' ? selfies : plates).get(r.photo) ?? null;
 }
