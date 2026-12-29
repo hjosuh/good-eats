@@ -437,7 +437,7 @@ Featured lists are set with the sparkle button in the header of a public list, b
   **want to try** saves the spot in one tap
 - Wrapped — from the You tab. **Year** plays a full-screen story (`app/wrapped/[year].tsx`) told with your own food
   photos on plain colors: lift the lid off your top plate, drag plates around, guess your top meal, tap months, spots and
-  foodies for a plate from each, watch a night-time earth fly to each city you ate in and drop a pin on every spot (drag to spin it), see how many plans actually happened and who showed up, take bites out of your favorite cuisine, swipe through the year, and slice a plate in two for
+  foodies for a plate from each, watch a night-time earth fly to each city you ate in and drop a pin on every spot (drag to spin it, pinch to zoom), see how many plans actually happened and who showed up, take bites out of your favorite cuisine, swipe through the year, and slice a plate in two for
   your food personality, what makes you it, and what someone like that is like. It ends on a card in four designs (receipt, menu, photo, bento). Tap to move, hold
   to pause, share any slide as an image; slides with nothing to say are skipped, and a missing photo leaves plain color.
   The globe is one page in a web view (`components/wrapped/globePage.ts`) with its picture and city list in `lib/globe`, so it needs no map service: NASA

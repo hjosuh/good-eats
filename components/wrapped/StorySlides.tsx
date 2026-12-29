@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, usePanGesture, usePinchGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   interpolate,
@@ -26,7 +26,7 @@ import { FinalCard, type CardDesign } from '@/components/wrapped/FinalCards';
 import { Arrive, beat, Fade, GLIDE, REST, softly, SWEEP, Unroll } from '@/components/wrapped/motion';
 import { StoryGlobe } from '@/components/wrapped/StoryGlobe';
 import type { StoryGlobeHandle } from '@/components/wrapped/StoryGlobe.types';
-import type { GlobeConfig, GlobeEvent } from '@/components/wrapped/globePage';
+import type { GlobeCommand, GlobeConfig, GlobeEvent } from '@/components/wrapped/globePage';
 import { fonts, gutter, maxContentWidth, radii, space, storyInks, storyProps, type, type StoryInk } from '@/constants/theme';
 import { buzz } from '@/lib/haptics';
 import { tourOf } from '@/lib/journey';
@@ -67,7 +67,7 @@ export const SLIDE_HINT: Partial<Record<StorySlide, string>> = {
   months: 'tap a month',
   meal: 'take a guess',
   spots: 'tap a spot',
-  world: 'drag to spin the world',
+  world: 'drag to spin, pinch to zoom',
   taste: 'tap to take a bite',
   people: 'tap a foodie',
   loved: 'tap the heart',
@@ -542,12 +542,14 @@ function World(slide: SlideProps) {
   const [broken, setBroken] = useState(false);
   const [picture, setPicture] = useState<string | null>(null);
   const lastBuzz = useRef(0);
-  const [config] = useState<GlobeConfig>(() => {
+  const [config] = useState<GlobeConfig & { top: number }>(() => {
     const free = room.height - WORLD_TOP - WORLD_BOTTOM;
+    const top = insets.top + CHROME_TOP + 36 + WORLD_TOP;
     return {
+      top,
       stops,
       tour: tourOf(stops),
-      middle: { x: width / 2, y: insets.top + CHROME_TOP + 36 + WORLD_TOP + free / 2 },
+      middle: { x: width / 2, y: top + free / 2 },
       radius: Math.max(90, Math.min(room.width / 2, free / 2)),
       still,
       colors: globeColors,
@@ -588,24 +590,51 @@ function World(slide: SlideProps) {
     };
   }, [framed, broken, watch, holder]);
 
-  const pan = usePanGesture({
-    minDistance: 8,
-    onActivate: () => scheduleOnRN(grab),
-    onUpdate: (e) => scheduleOnRN(spin, e.changeX, e.changeY),
-    onDeactivate: (e) => scheduleOnRN(fling, e.velocityX, e.velocityY),
-    onFinalize: () => scheduleOnRN(slide.onDrag, false),
-  });
-  function grab() {
+  const tell = (command: GlobeCommand) => globe.current?.tell(command);
+  const held = useRef(new Set<'pan' | 'pinch'>()).current;
+  const grab = (by: 'pan' | 'pinch') => {
+    held.add(by);
     setAt(null);
     slide.onTouch();
     slide.onDrag(true);
-  }
-  function spin(dx: number, dy: number) {
-    globe.current?.tell({ type: 'spin', dx, dy });
-  }
-  function fling(vx: number, vy: number) {
-    globe.current?.tell({ type: 'fling', vx, vy });
-  }
+  };
+  const letGo = (by: 'pan' | 'pinch') => {
+    held.delete(by);
+    // One can end after the other has begun.
+    slide.onDrag(held.size > 0);
+  };
+  const pan = usePanGesture({
+    runOnJS: true,
+    minDistance: 8,
+    // Two fingers are a pinch, which moves the globe along with them itself.
+    maxPointers: 1,
+    onActivate: () => grab('pan'),
+    onUpdate: (e) => tell({ type: 'spin', dx: e.changeX, dy: e.changeY }),
+    onDeactivate: (e) => tell({ type: 'fling', vx: e.velocityX, vy: e.velocityY }),
+    onFinalize: () => letGo('pan'),
+  });
+  const between = useRef<{ x: number; y: number; scale: number } | null>(null);
+  const pinch = usePinchGesture({
+    runOnJS: true,
+    onActivate: () => {
+      between.current = null;
+      grab('pinch');
+    },
+    onUpdate: (e) => {
+      // The globe's page fills the screen, and the fingers are measured from the open middle of the slide.
+      const x = (width - room.width) / 2 + e.focalX;
+      const y = config.top + e.focalY;
+      const was = between.current;
+      between.current = { x, y, scale: e.scale };
+      // A finger landing or lifting moves the middle of the pinch in one jump.
+      if (was && Math.hypot(x - was.x, y - was.y) < 40) tell({ type: 'spin', dx: x - was.x, dy: y - was.y });
+      // Measured against the last one that got here, so none is lost when the phone is busy.
+      const by = e.scale / (was?.scale ?? 1);
+      if (by > 0) tell({ type: 'zoom', by, x, y });
+    },
+    onFinalize: () => letGo('pinch'),
+  });
+  const touch = useSimultaneousGestures(pan, pinch);
 
   const stop = framed || at === null ? null : stops[at];
   const view = stop && views[stop.key];
@@ -648,7 +677,7 @@ function World(slide: SlideProps) {
           </Text>
         </Arrive>
       </View>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={touch}>
         <View style={styles.flex} />
       </GestureDetector>
       <View pointerEvents="box-none" style={styles.worldBottom}>
