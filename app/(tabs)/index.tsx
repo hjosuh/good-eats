@@ -11,6 +11,7 @@ import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen, useTabBarSpace } from '@/components/ui/Screen';
 import { ActivityBell } from '@/components/ActivityBell';
+import { RateUs } from '@/components/RateUs';
 import { WaitingPlates } from '@/components/WaitingPlates';
 import { FirstRunCard } from '@/components/FirstRunCard';
 import { InviteFriends } from '@/components/InviteFriends';
@@ -386,6 +387,7 @@ export default function FeedScreen() {
         <ActivityBell />
       </View>
 
+      <RateUs />
       <WaitingPlates />
       <RequestsCard onAccepted={refresh} />
       <HowWasIt reload={loads} />
